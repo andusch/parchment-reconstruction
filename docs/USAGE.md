@@ -239,7 +239,7 @@ uv run prw rank \
   --uncertainty 0.1
 ```
 
-Exit `0`. `record` is `physical_join_order`. This leaf and this pair print 32 joins. Each `score` is less than or equal to the previous score. Every `epistemic_class` is `hypothesis`. Every `channel` is `physical`. `envelope.algorithm_name` is `pairwise_rigid_join`. The envelope omits `random_seed`. The first row is the highest physical score in this list. It is a hypothesis.
+Exit `0`. `record` is `physical_join_order`. `slice` is `top_n`. `n` is `10`. `hypothesis_count` is `32`. `joins` has the first 10 rows of that order. Each `score` is less than or equal to the previous score. Every `epistemic_class` is `hypothesis`. Every `channel` is `physical`. `envelope.algorithm_name` is `pairwise_rigid_join`. The envelope omits `random_seed`, and the parameter blob does not store `n`. The first row is the highest physical score in the census. It is a hypothesis. `--n 32` prints all 32 rows in the same order. The score and the parameter hash stay the same. `--n 0` exits `2`. Stdout is empty. Stderr is `N is an integer greater than or equal to 1.`
 
 The pair is the first and third fragment names in sorted order. With lighting variation `0` the other two files repeat those two rasters. Ranking both copies of one raster exits `2`. The hashes and the review flags are [Multi-fragment pool](pilot-multi-fragment-pool.md).
 
@@ -436,7 +436,7 @@ uv run prw-review \
   --uncertainty 0.1
 ```
 
-The window needs a display. The list labels every row `hypothesis`, including rank 1. The sketch draws the two outlines in fragment-local millimetres. It does not draw the TIFF. Reject, Keep as hypothesis, and Defer append a validation decision. The other rows stay. Reject sets the status `rejected-via-ValidationDecision` and does not change the join's epistemic class. Keep and Defer do not change that class or the status.
+The window needs a display. It lists the same top-N prefix `prw rank` prints. The default is 10 of the 32 hypotheses on this pair. The heading says `Showing 10 of 32 hypotheses.` `--n` asks for another length. The list labels every shown row `hypothesis`, including rank 1. Rank numbers are positions in the full order. The sketch draws the two outlines in fragment-local millimetres. It does not draw the TIFF. Reject, Keep as hypothesis, and Defer append a validation decision. The other hypotheses stay, including ones outside the prefix. Reject sets the status `rejected-via-ValidationDecision` and does not change the join's epistemic class. Keep and Defer do not change that class or the status.
 
 `Load synthetic pair` writes a disposable leaf under a temporary directory outside the checkout and ranks the first and third sorted fragment files, the same pair as section 7. It does not read `benchmarks/labels.json`. The worked transcript is [Multi-fragment pool](pilot-multi-fragment-pool.md). The one-command generator for that leaf is [samples/fragmented-leaf](../samples/fragmented-leaf/README.md).
 

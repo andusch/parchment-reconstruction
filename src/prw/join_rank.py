@@ -12,6 +12,10 @@ latest status is ``invalidated`` is omitted. A join from a ``failed`` or
 ``cancelled`` run is omitted. A join with no ``physical`` score is omitted.
 A join with no status event is refused. A list that also contains an
 assembly or a reading is refused.
+
+``HUMAN_REVIEW_COUNT`` is the default length of the human-facing prefix.
+That prefix is a slice of this order. It is not a second score and it is
+not written into the pairwise join parameter blob.
 """
 
 from __future__ import annotations
@@ -29,6 +33,18 @@ from prw.provenance import (
 )
 
 _OMITTED_RUN = frozenset({"failed", "cancelled"})
+HUMAN_REVIEW_COUNT = 10
+
+
+def require_review_count(value: object) -> int:
+    """Return a prefix length of at least 1.
+
+    The length selects how many already-sorted hypotheses a person sees.
+    It does not rescore them.
+    """
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError("N is an integer greater than or equal to 1.")
+    return value
 
 
 def _events(events: StatusStream | Sequence[StatusEvent]) -> tuple[StatusEvent, ...]:

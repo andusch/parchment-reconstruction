@@ -100,6 +100,8 @@ The stage does not create a join that geometry rejected. Supplied letters may be
 
 The fusion policy is accepted ([Q-SCI-09](#q-sci-09), closed by [P6-01](../tasks/P6-01.md) and [ADR-0009](adr/0009-separate-score-channels.md) option 2). Channels stay stored separately. The accepted default sort is a declared weighted sum in the parameter blob. This close-out does not implement the sum or write weights. Until a later ticket implements it, presentation keeps the channels separate and does not invent a fused key.
 
+`prw rank` prints a prefix of the physical join order, and `prw-review` lists that same prefix. The default length is 10. `--n` asks for another length, at least 1. The printed object keeps `record` `physical_join_order`. `joins` is the prefix. `slice` is `top_n`. `n` is the requested length. `hypothesis_count` is the number of hypotheses in the full order, so a short list still names the census. A shorter order is printed whole. Each join stays epistemic class `hypothesis`. The prefix does not rescore the joins and is not written into the pairwise join parameter blob. Recall and the other commands read the full order. Rank 1 remains the first row of that order. It is a hypothesis.
+
 ## Invariants
 
 - Never edit source pixels.

@@ -51,7 +51,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Segment a lossless master](./segment-lossless-master.md) covers a non-fixture TIFF outline, a rank of two such files, and unchanged bytes.
 - [Name a millimetre frame](./frame-polygon.md) covers the centroid origin of a caller square.
 - [Trace chord edges](./edge-chords.md) covers millimetre chords and a missing scale.
-- [Rank joins](./rank-joins.md) covers physical order, a missing scale, `--claimed-ppi`, `--border-mount-treatment not_above_frame_split`, a BenchmarkLabel path, two copies of one raster, and a missing image.
+- [Rank joins](./rank-joins.md) covers physical order, the top-N print, `--n`, a missing scale, `--claimed-ppi`, `--border-mount-treatment not_above_frame_split`, a BenchmarkLabel path, two copies of one raster, and a missing image.
 - [Write join recall](./recall-joins.md) covers the sorted-id pair, the doctor-exported pair, and a rejected `--claimed-ppi`.
 - [Score an outline](./agree-outline.md) covers a caller polygon and a refused BenchmarkLabel path.
 - [Search assemblies](./assemble-search.md) covers a kept pair, a missing N, a missing page rectangle, and a rejected `--claimed-ppi`.

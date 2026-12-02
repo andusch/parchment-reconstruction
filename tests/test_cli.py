@@ -1105,6 +1105,109 @@ def test_rank_prints_physical_order_and_refuses_a_join_file(tmp_path: Path) -> N
     assert (benchmarks / "labels.json").read_bytes() == labels
 
 
+def _rank_pair(fragments: list[Path], *extra: str) -> subprocess.CompletedProcess[str]:
+    return _run(
+        "rank",
+        "--image",
+        "piece-a",
+        str(fragments[0]),
+        "--image",
+        "piece-b",
+        str(fragments[2]),
+        "--foreground-threshold",
+        "1",
+        "--code-version",
+        "test-code",
+        *extra,
+    )
+
+
+def test_rank_prints_a_top_n_slice_and_keeps_the_score(tmp_path: Path) -> None:
+    benchmarks, _fragment, _payload, _leaf = _synthetic_leaf(tmp_path)
+    fragments = sorted((tmp_path / "images").glob("fragment-*.tif"))
+    assert len(fragments) >= 3
+    labels = (benchmarks / "labels.json").read_bytes()
+    scale = ("--pixels-per-mm", "10", "--uncertainty", "0.1")
+
+    default = _rank_pair(fragments, *scale)
+    assert default.returncode == 0, default.stderr
+    printed = json.loads(default.stdout)
+    assert printed["record"] == "physical_join_order"
+    assert printed["slice"] == "top_n"
+    assert printed["n"] == 10
+    assert printed["hypothesis_count"] == 32
+    assert len(printed["joins"]) == 10
+    scores = [item["score"] for item in printed["joins"]]
+    assert scores == sorted(scores, reverse=True)
+    assert {item["epistemic_class"] for item in printed["joins"]} == {"hypothesis"}
+    assert {item["channel"] for item in printed["joins"]} == {"physical"}
+    assert "pose" not in default.stdout
+    assert "correct_join" not in default.stdout
+    blob = json.loads(printed["envelope"]["parameter_blob"])
+    assert "n" not in blob
+    assert blob["score"] == "negative_chord_gap_plus_curve_and_overlap"
+    assert "length_unit" not in printed
+    assert "calibration" not in printed
+
+    wider = _rank_pair(fragments, *scale, "--n", "100")
+    assert wider.returncode == 0, wider.stderr
+    full = json.loads(wider.stdout)
+    assert full["slice"] == "top_n"
+    assert full["n"] == 100
+    assert full["hypothesis_count"] == 32
+    assert len(full["joins"]) == 32
+    full_scores = [item["score"] for item in full["joins"]]
+    assert full_scores == sorted(full_scores, reverse=True)
+    assert full_scores[:10] == scores
+    assert [item["id"] for item in full["joins"][:10]] == [
+        item["id"] for item in printed["joins"]
+    ]
+    assert full["envelope"]["parameter_hash"] == printed["envelope"]["parameter_hash"]
+    assert json.loads(full["envelope"]["parameter_blob"]) == blob
+
+    short = _rank_pair(fragments, *scale, "--n", "3")
+    assert short.returncode == 0, short.stderr
+    prefix = json.loads(short.stdout)
+    assert prefix["n"] == 3
+    assert prefix["hypothesis_count"] == 32
+    assert [item["id"] for item in prefix["joins"]] == [
+        item["id"] for item in full["joins"][:3]
+    ]
+    assert [item["score"] for item in prefix["joins"]] == full_scores[:3]
+    assert prefix["envelope"]["parameter_hash"] == printed["envelope"]["parameter_hash"]
+
+    refused = _rank_pair(fragments, *scale, "--n", "0")
+    assert refused.returncode == 2
+    assert refused.stdout == ""
+    assert refused.stderr.strip() == "N is an integer greater than or equal to 1."
+    assert "Traceback" not in refused.stderr
+
+    claimed = _rank_pair(fragments, "--claimed-ppi", "400")
+    assert claimed.returncode == 0, claimed.stderr
+    claim_body = json.loads(claimed.stdout)
+    assert claim_body["record"] == "physical_join_order"
+    assert claim_body["slice"] == "top_n"
+    assert claim_body["n"] == 10
+    assert claim_body["hypothesis_count"] >= len(claim_body["joins"])
+    assert len(claim_body["joins"]) == min(10, claim_body["hypothesis_count"])
+    assert claim_body["frame"] == "source_pixels"
+    assert claim_body["length_unit"] == "px"
+    assert claim_body["calibration"] == "absent"
+    assert claim_body["claimed_resolution"]["calibration"] == "absent"
+    assert (
+        claim_body["claimed_resolution"]["evidence_description"] == "claimed resolution"
+    )
+    claim_blob = json.loads(
+        claim_body["claimed_resolution"]["envelope"]["parameter_blob"]
+    )
+    assert claim_blob["populates_calibration"] is False
+    assert "pixels_per_mm" not in claim_blob
+    assert "pixels_per_mm" not in claimed.stdout
+    assert "n" not in json.loads(claim_body["envelope"]["parameter_blob"])
+    assert {item["epistemic_class"] for item in claim_body["joins"]} == {"hypothesis"}
+    assert (benchmarks / "labels.json").read_bytes() == labels
+
+
 def test_recall_writes_only_a_new_report(tmp_path: Path) -> None:
     benchmarks, _fragment, _payload, _leaf = _synthetic_leaf(tmp_path)
     images = tmp_path / "images"

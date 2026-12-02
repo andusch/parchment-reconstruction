@@ -143,7 +143,7 @@ for index, item in enumerate(fragments):
     )
 write(
     "rank.args",
-    ["rank", *pool, *scale, "--minimum-edge-length-mm", "6"],
+    ["rank", *pool, *scale, "--minimum-edge-length-mm", "6", "--n", "12"],
 )
 write(
     "recall-1.args",
