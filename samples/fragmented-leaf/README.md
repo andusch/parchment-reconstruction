@@ -20,12 +20,12 @@ Lighting variation `0` paints two rasters and writes each one twice. Sorted by f
 
 ## Rank
 
-The script prints a `prw rank` command for that pair. Exit `0`. `record` is `physical_join_order`. `joins` has 32 rows. Every `epistemic_class` is `hypothesis`. Every `channel` is `physical`. The first row is the highest physical score in this list. It is a hypothesis.
+The script prints a `prw rank` command for that pair. Exit `0`. `record` is `physical_join_order`. `slice` is `top_n`. `n` is `10`. `hypothesis_count` is `32`. `joins` has the first 10 rows. Every `epistemic_class` is `hypothesis`. Every `channel` is `physical`. The first row is the highest physical score in the census. It is a hypothesis.
 
 Ranking the first and second sorted names exits `2`. Stderr is `A join cites two distinct edge ids.`
 
 ## Review
 
-The script prints the same flags for `prw-review`. The window needs a display and the `ui` group (`uv sync` installs it). The list labels every row `hypothesis`, including rank 1. Reject hypothesis, Keep as hypothesis, and Defer append a decision. The other rows stay.
+The script prints the same flags for `prw-review`. The window needs a display and the `ui` group (`uv sync` installs it). It lists the same top 10. The heading says `Showing 10 of 32 hypotheses.` The list labels every shown row `hypothesis`, including rank 1. Reject hypothesis, Keep as hypothesis, and Defer append a decision. The other hypotheses stay.
 
 `benchmarks/labels.json` is not an image path. The window does not write a project directory.

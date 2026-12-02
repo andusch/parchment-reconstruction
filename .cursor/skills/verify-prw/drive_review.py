@@ -103,6 +103,7 @@ def _capture(window: ReviewWindow) -> dict[str, object]:
         "code_version": window.code_version.text(),
         "legend": window.legend.text(),
         "lines_before": lines_before,
+        "list_heading": window.list_heading.text(),
         "note": window.decision_note.text(),
         "outlines": window.outlines.text(),
         "status": window.status.text(),

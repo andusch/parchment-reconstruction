@@ -51,7 +51,7 @@ from prw.ingest import (
     VerifiedBytes,
     ingest_bytes,
 )
-from prw.join_rank import physical_join_order
+from prw.join_rank import HUMAN_REVIEW_COUNT, physical_join_order, require_review_count
 from prw.join_recall import write_join_recall
 from prw.joins import JoinHypothesis
 from prw.language import (
@@ -221,9 +221,18 @@ def _parser() -> argparse.ArgumentParser:
 
     rank = commands.add_parser(
         "rank",
-        help="Print pairwise joins in physical order. Unfrozen.",
+        help="Print the top join hypotheses in physical order. Unfrozen.",
     )
     _add_pool_arguments(rank)
+    rank.add_argument(
+        "--n",
+        type=int,
+        default=HUMAN_REVIEW_COUNT,
+        help=(
+            "How many hypotheses to print from the start of the physical "
+            "order. Default 10. This does not change the score."
+        ),
+    )
 
     recall = commands.add_parser(
         "recall",
@@ -867,6 +876,7 @@ def _cmd_edge(args: argparse.Namespace) -> int:
 
 
 def _cmd_rank(args: argparse.Namespace) -> int:
+    review_count = require_review_count(args.n)
     prepared = _pool(
         args,
         "A BenchmarkLabel join file is not a rank path.",
@@ -890,6 +900,7 @@ def _cmd_rank(args: argparse.Namespace) -> int:
         result,
         physical_join_order(result.joins, (result.run,), result.proposed),
         _claim_for_chords(args, prepared),
+        review_count=review_count,
     )
     return 0
 
@@ -1525,9 +1536,16 @@ def _print_ranked(
     result: PairwiseJoins,
     ordered: Sequence[JoinHypothesis],
     claim: ClaimedResolution | None = None,
+    *,
+    review_count: int,
 ) -> None:
+    count = require_review_count(review_count)
+    shown = tuple(ordered[:count])
     payload: dict[str, Any] = {
         "record": "physical_join_order",
+        "slice": "top_n",
+        "n": count,
+        "hypothesis_count": len(ordered),
         "joins": [
             {
                 "id": join.id,
@@ -1537,7 +1555,7 @@ def _print_ranked(
                 "score": join.scores[0].value,
                 "channel": join.scores[0].channel,
             }
-            for join in ordered
+            for join in shown
         ],
         "envelope": _envelope_payload(result.run.provenance),
     }

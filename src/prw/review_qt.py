@@ -9,6 +9,7 @@ process stay [Q-ENG-06](../../docs/OPEN_QUESTIONS.md#q-eng-06).
 from __future__ import annotations
 
 import argparse
+import sys
 import tempfile
 import threading
 import uuid
@@ -41,8 +42,10 @@ from PySide6.QtWidgets import (
 )
 
 from prw import __version__
+from prw.join_rank import HUMAN_REVIEW_COUNT, require_review_count
 from prw.review import (
     DECISION_NOTE,
+    EMPTY_JOINS,
     LOCAL_OPERATOR,
     REVIEW_BANNER,
     DecisionWord,
@@ -52,8 +55,9 @@ from prw.review import (
     ReviewFailure,
     ReviewSession,
     failure_line,
-    hypothesis_lines,
     load_ranked_joins,
+    review_list_heading,
+    shown_hypothesis_lines,
 )
 from prw.synthetic_tear import generate_synthetic_leaf
 
@@ -158,6 +162,7 @@ class ReviewWindow(QMainWindow):
         self._session: ReviewSession | None = None
         self._thread: _RankThread | None = None
         self._demo: tempfile.TemporaryDirectory[str] | None = None
+        self._review_count = HUMAN_REVIEW_COUNT
 
         self.banner = QLabel(REVIEW_BANNER)
         self.banner.setWordWrap(True)
@@ -228,7 +233,9 @@ class ReviewWindow(QMainWindow):
 
         left = QWidget()
         left_layout = QVBoxLayout(left)
-        left_layout.addWidget(QLabel("Ranked join hypotheses"))
+        self.list_heading = QLabel("Ranked join hypotheses")
+        self.list_heading.setWordWrap(True)
+        left_layout.addWidget(self.list_heading)
         left_layout.addWidget(self.hypotheses, stretch=1)
         decisions = QHBoxLayout()
         decisions.addWidget(reject)
@@ -266,12 +273,14 @@ class ReviewWindow(QMainWindow):
         uncertainty: float,
         minimum_edge_length_mm: float,
         code_version: str,
+        review_count: int = HUMAN_REVIEW_COUNT,
     ) -> None:
         self.threshold.setText(str(foreground_threshold))
         self.pixels_per_mm.setText(str(pixels_per_mm))
         self.uncertainty.setText(str(uncertainty))
         self.minimum_edge.setText(str(minimum_edge_length_mm))
         self.code_version.setText(code_version)
+        self._review_count = require_review_count(review_count)
 
     def add_pool_image(self, label: str, path: Path) -> None:
         self._images.append(PoolImage(label=label, path=path))
@@ -373,6 +382,7 @@ class ReviewWindow(QMainWindow):
     def _on_rank_failed(self, message: str) -> None:
         self._remember_thread()
         self._session = None
+        self.list_heading.setText("Ranked join hypotheses")
         self.status.setText(message)
         self._fill((message,), ())
         self._on_selected()
@@ -389,9 +399,9 @@ class ReviewWindow(QMainWindow):
         self.banner.setText(session.banner())
         self.decision_note.setText(session.decision_note())
         self.outlines.setText(session.outline_line())
-        rows = session.rows()
-        self._fill(hypothesis_lines(session), tuple(row.join_id for row in rows))
+        self._show_ranked_list(session)
         self.status.setText("Ranked hypotheses.")
+        rows = session.rows()
         if rows:
             self._select(str(rows[0].join_id))
         else:
@@ -400,6 +410,7 @@ class ReviewWindow(QMainWindow):
     def _show_failure(self, failure: ReviewFailure) -> None:
         self.banner.setText(REVIEW_BANNER)
         self.decision_note.setText(DECISION_NOTE)
+        self.list_heading.setText("Ranked join hypotheses")
         self.outlines.setText("No outline was loaded.")
         line = failure_line(failure)
         self.status.setText(line)
@@ -418,11 +429,27 @@ class ReviewWindow(QMainWindow):
             actor=LOCAL_OPERATOR,
             decided_at=_utc_now(),
         )
-        rows = session.rows()
-        self._fill(hypothesis_lines(session), tuple(row.join_id for row in rows))
+        self._show_ranked_list(session)
         self._select(str(join_id))
         self.status.setText(
             "Recorded a validation decision. The other hypotheses stay."
+        )
+
+    def _show_ranked_list(self, session: ReviewSession) -> None:
+        """List the same top-N prefix ``prw rank`` prints.
+
+        The session still holds every join. Rank numbers stay the positions
+        in the full physical order.
+        """
+        rows = session.rows()
+        shown = rows[: require_review_count(self._review_count)]
+        self.list_heading.setText(review_list_heading(len(shown), len(rows)))
+        if not shown:
+            self._fill((EMPTY_JOINS,), ())
+            return
+        self._fill(
+            shown_hypothesis_lines(session, self._review_count),
+            tuple(row.join_id for row in shown),
         )
 
     def _on_selected(self) -> None:
@@ -547,6 +574,11 @@ def _utc_now() -> str:
 def run(argv: Sequence[str] | None = None) -> int:
     """Show the window. Image flags, when present, start one rank."""
     args = _parser().parse_args(None if argv is None else list(argv))
+    try:
+        review_count = require_review_count(args.n)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     app = QApplication(["prw-review"])
     window = ReviewWindow()
     window.set_parameters(
@@ -555,6 +587,7 @@ def run(argv: Sequence[str] | None = None) -> int:
         uncertainty=args.uncertainty,
         minimum_edge_length_mm=args.minimum_edge_length_mm,
         code_version=args.code_version,
+        review_count=review_count,
     )
     for label, raw_path in args.images:
         window.add_pool_image(label, Path(raw_path))
@@ -568,8 +601,9 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="prw-review",
         description=(
-            "Show ranked join hypotheses. The command is unfrozen and is "
-            "not a stable interface. Rank 1 is a hypothesis."
+            "Show ranked join hypotheses. The list is the top N of the "
+            "physical order. The default N is 10. The command is unfrozen "
+            "and is not a stable interface. Rank 1 is a hypothesis."
         ),
     )
     parser.add_argument(
@@ -586,4 +620,13 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--uncertainty", type=float, default=0.1)
     parser.add_argument("--minimum-edge-length-mm", type=float, default=0.0)
     parser.add_argument("--code-version", default=__version__)
+    parser.add_argument(
+        "--n",
+        type=int,
+        default=HUMAN_REVIEW_COUNT,
+        help=(
+            "How many hypotheses to list from the start of the physical "
+            "order. Default 10. This does not change the score."
+        ),
+    )
     return parser

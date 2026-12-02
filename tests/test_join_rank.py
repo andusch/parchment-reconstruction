@@ -5,7 +5,7 @@ import uuid
 import pytest
 
 from prw.identity import hash_value
-from prw.join_rank import physical_join_order
+from prw.join_rank import physical_join_order, require_review_count
 from prw.joins import JoinHypothesis
 from prw.provenance import (
     AlgorithmRun,
@@ -195,3 +195,14 @@ def test_two_completed_runs_are_refused() -> None:
     right = _join(second, second_envelope, 2.0)
     with pytest.raises(ValueError, match="one run"):
         physical_join_order((left, right), (first, second), _status((left, right)))
+
+
+def test_review_count_is_a_positive_integer() -> None:
+    assert require_review_count(10) == 10
+    assert require_review_count(1) == 1
+    with pytest.raises(ValueError, match="N is an integer"):
+        require_review_count(0)
+    with pytest.raises(ValueError, match="N is an integer"):
+        require_review_count(True)
+    with pytest.raises(ValueError, match="N is an integer"):
+        require_review_count(1.5)
