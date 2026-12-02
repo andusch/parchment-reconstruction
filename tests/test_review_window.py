@@ -78,6 +78,7 @@ def main() -> int:
         "legend": window.legend.text(),
         "title": window.windowTitle(),
         "outlines": window.outlines.text(),
+        "list_heading": window.list_heading.text(),
         "status": window.status.text(),
         "thread_id": window.last_rank_thread_id,
         "ui_thread_id": threading.get_ident(),
@@ -128,6 +129,8 @@ def test_review_window_shows_hypotheses_and_keeps_alternatives(tmp_path: Path) -
     after_reject = report["lines_after_reject"]
     after_keep = report["lines_after_keep"]
     assert before[0].startswith("Rank 1 hypothesis")
+    assert len(before) == 10
+    assert report["list_heading"] == "Showing 10 of 32 hypotheses."
     assert all("hypothesis" in line for line in before)
     assert all("correct_join" not in line for line in before)
     assert len(after_reject) == len(before)

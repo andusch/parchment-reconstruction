@@ -7,16 +7,19 @@ import io
 import json
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
 import pytest
 
+from prw.edge_chord import CONTOUR_VERTEX_BUDGET
 from prw.identity import hash_value
 from prw.joins import JoinHypothesis
 from prw.outline_agreement import polygon_iou
 from prw.synthetic_tear import (
     SyntheticLeaf,
+    _uncompressed_grayscale_tiff,
     fragment_polygon_in_source_pixels,
     generate_synthetic_leaf,
 )
@@ -285,6 +288,285 @@ def test_segment_with_scale_prints_a_millimetre_outline(tmp_path: Path) -> None:
     assert outline["envelope"]["algorithm_name"] == "caller_supplied_scale"
     assert "polygon" in outline
     assert "correct_join" not in scaled.stdout
+
+
+def test_claimed_ppi_stays_a_claim_and_the_speckle_fill_is_labeled(
+    tmp_path: Path,
+) -> None:
+    _benchmarks, fragment, payload = _fragment(tmp_path)
+    digest = hash_value(payload)
+    plain = _run(
+        "segment",
+        str(fragment),
+        "--label",
+        "shelf-4",
+        "--foreground-threshold",
+        "1",
+        "--code-version",
+        "test-code",
+        "--expected",
+        digest,
+    )
+    treated = _run(
+        "segment",
+        str(fragment),
+        "--label",
+        "shelf-4",
+        "--foreground-threshold",
+        "1",
+        "--enclosed-background-treatment",
+        "fill_without_4_interior",
+        "--code-version",
+        "test-code",
+        "--expected",
+        digest,
+        "--claimed-ppi",
+        "400",
+    )
+    assert plain.returncode == 0, plain.stderr
+    assert treated.returncode == 0, treated.stderr
+    plain_body = json.loads(plain.stdout)
+    body = json.loads(treated.stdout)
+    assert body["frame"] == "source_pixels"
+    assert body["polygon"] == plain_body["polygon"]
+    assert body["epistemic_class"] == "interpretation"
+    assert body["envelope"]["algorithm_name"] == "fragment_outline"
+    assert json.loads(body["envelope"]["parameter_blob"]) == {
+        "enclosed_background_treatment": "fill_without_4_interior",
+        "foreground_threshold": 1,
+    }
+    claim = body["claimed_resolution"]
+    assert claim["evidence_description"] == "claimed resolution"
+    assert claim["claimed_resolution_ppi"] == 400.0
+    assert claim["calibration"] == "absent"
+    claim_blob = json.loads(claim["envelope"]["parameter_blob"])
+    assert claim_blob == {
+        "claimed_resolution_ppi": 400.0,
+        "evidence_description": "claimed resolution",
+        "populates_calibration": False,
+    }
+    assert "pixels_per_mm" not in treated.stdout
+    assert "25.4" not in treated.stdout
+    assert claim["envelope"]["algorithm_name"] == "claimed_resolution_scale"
+    assert "random_seed" not in claim["envelope"]
+
+    mixed = _run(
+        "segment",
+        str(fragment),
+        "--label",
+        "shelf-4",
+        "--foreground-threshold",
+        "1",
+        "--code-version",
+        "test-code",
+        "--claimed-ppi",
+        "400",
+        "--pixels-per-mm",
+        "15.748",
+        "--uncertainty",
+        "0",
+    )
+    assert mixed.returncode == 2
+    assert mixed.stdout == ""
+    assert "claimed_resolution_ppi is not a measured pixels_per_mm." in mixed.stderr
+
+    images = tmp_path / "images"
+    fragments = sorted(images.glob("fragment-*.tif"))
+    ranked = _run(
+        "rank",
+        "--image",
+        "piece-a",
+        str(fragments[0]),
+        "--image",
+        "piece-b",
+        str(fragments[2]),
+        "--foreground-threshold",
+        "1",
+        "--code-version",
+        "test-code",
+        "--claimed-ppi",
+        "400",
+    )
+    assert ranked.returncode == 0, ranked.stderr
+    ranked_body = json.loads(ranked.stdout)
+    assert ranked_body["record"] == "physical_join_order"
+    assert ranked_body["joins"]
+    assert ranked_body["frame"] == "source_pixels"
+    assert ranked_body["length_unit"] == "px"
+    assert ranked_body["calibration"] == "absent"
+    assert {item["epistemic_class"] for item in ranked_body["joins"]} == {"hypothesis"}
+    claim = ranked_body["claimed_resolution"]
+    assert claim["calibration"] == "absent"
+    assert claim["evidence_description"] == "claimed resolution"
+    assert claim["claimed_resolution_ppi"] == 400.0
+    assert json.loads(claim["envelope"]["parameter_blob"]) == {
+        "claimed_resolution_ppi": 400.0,
+        "evidence_description": "claimed resolution",
+        "populates_calibration": False,
+    }
+    assert json.loads(ranked_body["envelope"]["parameter_blob"])["length_unit"] == "px"
+    assert "pixels_per_mm" not in ranked.stdout
+    assert "25.4" not in ranked.stdout
+    assert "pose" not in ranked.stdout
+
+
+def _disk_tiff(
+    path: Path,
+    *,
+    width: int,
+    height: int,
+    center_x: int,
+    center_y: int,
+    radius: int,
+) -> None:
+    samples = bytearray(width * height)
+    limit = radius * radius
+    for y_coord in range(height):
+        dy_coord = y_coord - center_y
+        for x_coord in range(width):
+            dx_coord = x_coord - center_x
+            if dx_coord * dx_coord + dy_coord * dy_coord <= limit:
+                samples[y_coord * width + x_coord] = 255
+    path.write_bytes(_uncompressed_grayscale_tiff(width, height, bytes(samples)))
+
+
+def _mounted_tiff(path: Path, *, width: int, height: int, x0: int) -> None:
+    samples = bytearray([20]) * (width * height)
+    for y_coord in range(2, height - 2):
+        for x_coord in range(x0, x0 + 4):
+            samples[y_coord * width + x_coord] = 180
+    path.write_bytes(_uncompressed_grayscale_tiff(width, height, bytes(samples)))
+
+
+def test_border_mount_treatment_is_named_and_a_claim_ranks_in_pixels(
+    tmp_path: Path,
+) -> None:
+    mounted = tmp_path / "mounted.tif"
+    _mounted_tiff(mounted, width=10, height=8, x0=2)
+    segmented = _run(
+        "segment",
+        str(mounted),
+        "--label",
+        "shelf-4",
+        "--foreground-threshold",
+        "1",
+        "--border-mount-treatment",
+        "not_above_frame_split",
+        "--code-version",
+        "test-code",
+    )
+    assert segmented.returncode == 0, segmented.stderr
+    body = json.loads(segmented.stdout)
+    assert body["record"] == "FragmentOutlineRevision"
+    assert body["epistemic_class"] == "interpretation"
+    assert body["producer"] == "machine"
+    assert body["frame"] == "source_pixels"
+    assert body["polygon"] == [[2.0, 2.0], [5.0, 2.0], [5.0, 5.0], [2.0, 5.0]]
+    assert [0.0, 0.0] not in body["polygon"]
+    assert json.loads(body["envelope"]["parameter_blob"]) == {
+        "border_mount_treatment": "not_above_frame_split",
+        "foreground_threshold": 1,
+    }
+    assert body["envelope"]["algorithm_name"] == "fragment_outline"
+    assert body["envelope"]["algorithm_version"] == "1"
+    assert body["envelope"]["model_hash"] == "absent"
+    assert "random_seed" not in body["envelope"]
+    assert "correct_join" not in segmented.stdout
+
+    omitted = _run(
+        "segment",
+        str(mounted),
+        "--label",
+        "shelf-4",
+        "--foreground-threshold",
+        "1",
+        "--code-version",
+        "test-code",
+    )
+    assert omitted.returncode == 0, omitted.stderr
+    plain = json.loads(omitted.stdout)
+    assert plain["polygon"][0] == [0.0, 0.0]
+    assert json.loads(plain["envelope"]["parameter_blob"]) == {
+        "foreground_threshold": 1
+    }
+
+    other = tmp_path / "mounted-b.tif"
+    _mounted_tiff(other, width=12, height=9, x0=3)
+    ranked = _run(
+        "rank",
+        "--image",
+        "piece-a",
+        str(mounted),
+        "--image",
+        "piece-b",
+        str(other),
+        "--foreground-threshold",
+        "1",
+        "--border-mount-treatment",
+        "not_above_frame_split",
+        "--enclosed-background-treatment",
+        "fill_without_4_interior",
+        "--claimed-ppi",
+        "400",
+        "--code-version",
+        "test-code",
+    )
+    assert ranked.returncode == 0, ranked.stderr
+    ranked_body = json.loads(ranked.stdout)
+    assert ranked_body["record"] == "physical_join_order"
+    assert ranked_body["joins"]
+    assert ranked_body["frame"] == "source_pixels"
+    assert ranked_body["length_unit"] == "px"
+    assert ranked_body["calibration"] == "absent"
+    assert ranked_body["claimed_resolution"]["calibration"] == "absent"
+    assert (
+        json.loads(ranked_body["claimed_resolution"]["envelope"]["parameter_blob"])[
+            "populates_calibration"
+        ]
+        is False
+    )
+    assert "pixels_per_mm" not in ranked.stdout
+    assert "25.4" not in ranked.stdout
+
+    supported = _run(
+        "segment",
+        str(mounted),
+        "--label",
+        "shelf-4",
+        "--foreground-threshold",
+        "1",
+        "--border-mount-treatment",
+        "frame_mode_support",
+        "--code-version",
+        "test-code",
+    )
+    assert supported.returncode == 0, supported.stderr
+    support_body = json.loads(supported.stdout)
+    assert support_body["record"] == "FragmentOutlineRevision"
+    assert support_body["polygon"] == [[2.0, 2.0], [5.0, 2.0], [5.0, 5.0], [2.0, 5.0]]
+    assert json.loads(support_body["envelope"]["parameter_blob"]) == {
+        "border_mount_treatment": "frame_mode_support",
+        "foreground_threshold": 1,
+        "frame_inset_divisor": 10,
+        "mat_mode_offset": 32,
+        "support_inradius": 1,
+    }
+    assert "random_seed" not in support_body["envelope"]
+
+    rejected = _run(
+        "segment",
+        str(mounted),
+        "--label",
+        "shelf-4",
+        "--foreground-threshold",
+        "1",
+        "--border-mount-treatment",
+        "ceiling_46",
+        "--code-version",
+        "test-code",
+    )
+    assert rejected.returncode == 2
+    assert rejected.stdout == ""
 
 
 def _first_fragment(images: Path) -> tuple[Path, list[str]]:
@@ -790,11 +1072,15 @@ def test_rank_prints_physical_order_and_refuses_a_join_file(tmp_path: Path) -> N
         "--code-version",
         "test-code",
     )
-    assert missing.returncode == 1
-    failure = json.loads(missing.stdout)
-    assert failure["record"] == "FailedPairwiseJoin"
-    assert failure["status"] == "failed"
-    assert "joins" not in failure
+    assert missing.returncode == 0, missing.stderr
+    unscaled = json.loads(missing.stdout)
+    assert unscaled["record"] == "physical_join_order"
+    assert unscaled["joins"]
+    assert unscaled["frame"] == "source_pixels"
+    assert unscaled["length_unit"] == "px"
+    assert unscaled["calibration"] == "absent"
+    assert "claimed_resolution" not in unscaled
+    assert "pixels_per_mm" not in missing.stdout
     assert "pose" not in missing.stdout
     assert "translation" not in missing.stdout
     assert (benchmarks / "labels.json").read_bytes() == labels
@@ -816,6 +1102,109 @@ def test_rank_prints_physical_order_and_refuses_a_join_file(tmp_path: Path) -> N
     assert refused.returncode == 2
     assert "BenchmarkLabel join file" in refused.stderr
     assert refused.stdout == ""
+    assert (benchmarks / "labels.json").read_bytes() == labels
+
+
+def _rank_pair(fragments: list[Path], *extra: str) -> subprocess.CompletedProcess[str]:
+    return _run(
+        "rank",
+        "--image",
+        "piece-a",
+        str(fragments[0]),
+        "--image",
+        "piece-b",
+        str(fragments[2]),
+        "--foreground-threshold",
+        "1",
+        "--code-version",
+        "test-code",
+        *extra,
+    )
+
+
+def test_rank_prints_a_top_n_slice_and_keeps_the_score(tmp_path: Path) -> None:
+    benchmarks, _fragment, _payload, _leaf = _synthetic_leaf(tmp_path)
+    fragments = sorted((tmp_path / "images").glob("fragment-*.tif"))
+    assert len(fragments) >= 3
+    labels = (benchmarks / "labels.json").read_bytes()
+    scale = ("--pixels-per-mm", "10", "--uncertainty", "0.1")
+
+    default = _rank_pair(fragments, *scale)
+    assert default.returncode == 0, default.stderr
+    printed = json.loads(default.stdout)
+    assert printed["record"] == "physical_join_order"
+    assert printed["slice"] == "top_n"
+    assert printed["n"] == 10
+    assert printed["hypothesis_count"] == 32
+    assert len(printed["joins"]) == 10
+    scores = [item["score"] for item in printed["joins"]]
+    assert scores == sorted(scores, reverse=True)
+    assert {item["epistemic_class"] for item in printed["joins"]} == {"hypothesis"}
+    assert {item["channel"] for item in printed["joins"]} == {"physical"}
+    assert "pose" not in default.stdout
+    assert "correct_join" not in default.stdout
+    blob = json.loads(printed["envelope"]["parameter_blob"])
+    assert "n" not in blob
+    assert blob["score"] == "negative_chord_gap_plus_curve_and_overlap"
+    assert "length_unit" not in printed
+    assert "calibration" not in printed
+
+    wider = _rank_pair(fragments, *scale, "--n", "100")
+    assert wider.returncode == 0, wider.stderr
+    full = json.loads(wider.stdout)
+    assert full["slice"] == "top_n"
+    assert full["n"] == 100
+    assert full["hypothesis_count"] == 32
+    assert len(full["joins"]) == 32
+    full_scores = [item["score"] for item in full["joins"]]
+    assert full_scores == sorted(full_scores, reverse=True)
+    assert full_scores[:10] == scores
+    assert [item["id"] for item in full["joins"][:10]] == [
+        item["id"] for item in printed["joins"]
+    ]
+    assert full["envelope"]["parameter_hash"] == printed["envelope"]["parameter_hash"]
+    assert json.loads(full["envelope"]["parameter_blob"]) == blob
+
+    short = _rank_pair(fragments, *scale, "--n", "3")
+    assert short.returncode == 0, short.stderr
+    prefix = json.loads(short.stdout)
+    assert prefix["n"] == 3
+    assert prefix["hypothesis_count"] == 32
+    assert [item["id"] for item in prefix["joins"]] == [
+        item["id"] for item in full["joins"][:3]
+    ]
+    assert [item["score"] for item in prefix["joins"]] == full_scores[:3]
+    assert prefix["envelope"]["parameter_hash"] == printed["envelope"]["parameter_hash"]
+
+    refused = _rank_pair(fragments, *scale, "--n", "0")
+    assert refused.returncode == 2
+    assert refused.stdout == ""
+    assert refused.stderr.strip() == "N is an integer greater than or equal to 1."
+    assert "Traceback" not in refused.stderr
+
+    claimed = _rank_pair(fragments, "--claimed-ppi", "400")
+    assert claimed.returncode == 0, claimed.stderr
+    claim_body = json.loads(claimed.stdout)
+    assert claim_body["record"] == "physical_join_order"
+    assert claim_body["slice"] == "top_n"
+    assert claim_body["n"] == 10
+    assert claim_body["hypothesis_count"] >= len(claim_body["joins"])
+    assert len(claim_body["joins"]) == min(10, claim_body["hypothesis_count"])
+    assert claim_body["frame"] == "source_pixels"
+    assert claim_body["length_unit"] == "px"
+    assert claim_body["calibration"] == "absent"
+    assert claim_body["claimed_resolution"]["calibration"] == "absent"
+    assert (
+        claim_body["claimed_resolution"]["evidence_description"] == "claimed resolution"
+    )
+    claim_blob = json.loads(
+        claim_body["claimed_resolution"]["envelope"]["parameter_blob"]
+    )
+    assert claim_blob["populates_calibration"] is False
+    assert "pixels_per_mm" not in claim_blob
+    assert "pixels_per_mm" not in claimed.stdout
+    assert "n" not in json.loads(claim_body["envelope"]["parameter_blob"])
+    assert {item["epistemic_class"] for item in claim_body["joins"]} == {"hypothesis"}
     assert (benchmarks / "labels.json").read_bytes() == labels
 
 
@@ -1147,3 +1536,173 @@ def test_assembly_reports_write_only_a_new_file(tmp_path: Path) -> None:
     assert "correct_join" not in present.stdout
     assert not (tmp_path / "originals").exists()
     assert not (benchmarks / "manifest.json").exists()
+
+
+def test_recall_still_refuses_a_claim_and_an_unscaled_pool(tmp_path: Path) -> None:
+    benchmarks, _fragment, _payload, _leaf = _synthetic_leaf(tmp_path)
+    images = tmp_path / "images"
+    fragments = sorted(images.glob("fragment-*.tif"))
+    claimed = _run(
+        "recall",
+        "--image",
+        "piece-a",
+        str(fragments[0]),
+        "--image",
+        "piece-b",
+        str(fragments[2]),
+        "--benchmarks",
+        str(benchmarks),
+        "--k",
+        "1",
+        "--foreground-threshold",
+        "1",
+        "--code-version",
+        "test-code",
+        "--claimed-ppi",
+        "400",
+    )
+    assert claimed.returncode == 2
+    assert claimed.stdout == ""
+    assert "A claimed resolution does not populate calibration." in claimed.stderr
+
+    unscaled = _run(
+        "recall",
+        "--image",
+        "piece-a",
+        str(fragments[0]),
+        "--image",
+        "piece-b",
+        str(fragments[2]),
+        "--benchmarks",
+        str(benchmarks),
+        "--k",
+        "1",
+        "--foreground-threshold",
+        "1",
+        "--code-version",
+        "test-code",
+    )
+    assert unscaled.returncode == 1
+    failure = json.loads(unscaled.stdout)
+    assert failure["record"] == "FailedPairwiseJoin"
+    assert "joins" not in failure
+
+
+def test_a_millimetre_minimum_without_a_scale_is_rejected(tmp_path: Path) -> None:
+    _benchmarks, fragment, _payload, _leaf = _synthetic_leaf(tmp_path)
+    images = tmp_path / "images"
+    fragments = sorted(images.glob("fragment-*.tif"))
+    ranked = _run(
+        "rank",
+        "--image",
+        "piece-a",
+        str(fragments[0]),
+        "--image",
+        "piece-b",
+        str(fragments[2]),
+        "--foreground-threshold",
+        "1",
+        "--code-version",
+        "test-code",
+        "--claimed-ppi",
+        "400",
+        "--minimum-edge-length-mm",
+        "6",
+    )
+    assert ranked.returncode == 2
+    assert ranked.stdout == ""
+    assert (
+        "minimum_edge_length_mm applies only when pixels_per_mm is measured."
+        in ranked.stderr
+    )
+    assert fragment.is_file()
+
+
+def test_rank_finishes_on_a_dense_outline(tmp_path: Path) -> None:
+    wide = tmp_path / "wide.tif"
+    tall = tmp_path / "tall.tif"
+    _disk_tiff(wide, width=240, height=240, center_x=120, center_y=120, radius=100)
+    _disk_tiff(tall, width=240, height=240, center_x=110, center_y=125, radius=78)
+    traced = _run(
+        "edge",
+        str(wide),
+        "--label",
+        "wide",
+        "--foreground-threshold",
+        "1",
+        "--code-version",
+        "test-code",
+        "--pixels-per-mm",
+        "1",
+        "--uncertainty",
+        "0.1",
+        "--minimum-edge-length-mm",
+        "0",
+    )
+    assert traced.returncode == 0, traced.stderr
+    uncapped = json.loads(traced.stdout)
+    assert len(uncapped["edges"]) > CONTOUR_VERTEX_BUDGET
+    assert "contour_vertex_budget" not in uncapped["envelope"]["parameter_blob"]
+
+    started = time.monotonic()
+    ranked = _run(
+        "rank",
+        "--image",
+        "wide",
+        str(wide),
+        "--image",
+        "tall",
+        str(tall),
+        "--foreground-threshold",
+        "1",
+        "--code-version",
+        "test-code",
+        "--pixels-per-mm",
+        "1",
+        "--uncertainty",
+        "0.1",
+    )
+    elapsed = time.monotonic() - started
+    assert ranked.returncode == 0, ranked.stderr
+    body = json.loads(ranked.stdout)
+    assert body["record"] == "physical_join_order"
+    assert body["joins"]
+    assert len(body["joins"]) <= CONTOUR_VERTEX_BUDGET * CONTOUR_VERTEX_BUDGET * 2
+    assert elapsed < 15.0
+    assert "length_unit" not in body
+    assert "calibration" not in body
+    join_blob = json.loads(body["envelope"]["parameter_blob"])
+    assert "length_unit" not in join_blob
+    assert "pixels_per_mm" not in ranked.stdout
+
+    claimed = _run(
+        "rank",
+        "--image",
+        "wide",
+        str(wide),
+        "--image",
+        "tall",
+        str(tall),
+        "--foreground-threshold",
+        "1",
+        "--code-version",
+        "test-code",
+        "--claimed-ppi",
+        "400",
+    )
+    assert claimed.returncode == 0, claimed.stderr
+    pixel = json.loads(claimed.stdout)
+    assert pixel["frame"] == "source_pixels"
+    assert pixel["length_unit"] == "px"
+    assert pixel["calibration"] == "absent"
+    assert pixel["joins"]
+    assert len(pixel["joins"]) <= CONTOUR_VERTEX_BUDGET * CONTOUR_VERTEX_BUDGET * 2
+    assert pixel["claimed_resolution"]["calibration"] == "absent"
+    assert (
+        json.loads(pixel["claimed_resolution"]["envelope"]["parameter_blob"])[
+            "populates_calibration"
+        ]
+        is False
+    )
+    assert "pixels_per_mm" not in claimed.stdout
+    assert "25.4" not in claimed.stdout

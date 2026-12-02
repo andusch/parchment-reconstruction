@@ -13,6 +13,7 @@ from prw.outlines import Fragment, FragmentOutlineRevision
 from prw.pairwise_join import (
     ALGORITHM_NAME,
     ALGORITHM_VERSION,
+    POSE_NAME,
     SCORE_NAME,
     FailedPairwiseJoin,
     FragmentChords,
@@ -317,6 +318,7 @@ def test_one_edge_pair_yields_two_poses_and_one_length_score() -> None:
     assert result.run.provenance.algorithm_version == ALGORITHM_VERSION
     parsed = json.loads(content["parameter_blob"])
     assert parsed["score"] == SCORE_NAME
+    assert parsed["seat"] == POSE_NAME
     assert content["parameter_hash"] == hash_value(content["parameter_blob"].encode())
     assert content["parameter_hash"].startswith("sha256:")
     assert content["model_hash"] == ABSENT
@@ -434,3 +436,179 @@ def test_module_does_not_reference_labels_json() -> None:
 
     source = Path(inspect.getfile(pairwise_join)).read_text(encoding="utf-8")
     assert "labels.json" not in source
+
+
+def test_curve_and_overlap_rank_a_shared_side_above_a_chord_tie() -> None:
+    project_id = uuid.uuid4()
+    shared = _fragment(project_id, "shared", "catalogued")
+    mate = _fragment(project_id, "mate", "confirmed")
+    other = _fragment(project_id, "other", "catalogued")
+    chord: Chord = ((0.0, 0.0), (2.0, 0.0))
+    wide = ((0.0, 0.0), (10.0, 0.0), (10.0, 4.0), (0.0, 4.0))
+    same_width = ((0.0, 0.0), (10.0, 0.0), (10.0, 6.0), (0.0, 6.0))
+    different = ((0.0, 0.0), (7.0, 0.0), (7.0, 3.0), (0.0, 3.0))
+    left = _chords(shared, _edge_envelope(b"shared"), (chord,), calibrate=True)
+    matched = _chords(mate, _edge_envelope(b"mate"), (chord,), calibrate=True)
+    unmatched = _chords(other, _edge_envelope(b"other"), (chord,), calibrate=True)
+    left = FragmentChords(
+        fragment=left.fragment,
+        frame=left.frame,
+        edges=left.edges,
+        envelope=left.envelope,
+        observation=left.observation,
+        transform=left.transform,
+        outline=wide,
+    )
+    matched = FragmentChords(
+        fragment=matched.fragment,
+        frame=matched.frame,
+        edges=matched.edges,
+        envelope=matched.envelope,
+        observation=matched.observation,
+        transform=matched.transform,
+        outline=same_width,
+    )
+    unmatched = FragmentChords(
+        fragment=unmatched.fragment,
+        frame=unmatched.frame,
+        edges=unmatched.edges,
+        envelope=unmatched.envelope,
+        observation=unmatched.observation,
+        transform=unmatched.transform,
+        outline=different,
+    )
+    shared_run = _propose(PairwiseJoinLog(), (left, matched))
+    other_run = _propose(PairwiseJoinLog(), (left, unmatched))
+    assert isinstance(shared_run, PairwiseJoins)
+    assert isinstance(other_run, PairwiseJoins)
+    shared_scores = [join.scores[0].value for join in shared_run.joins]
+    other_scores = [join.scores[0].value for join in other_run.joins]
+    assert shared_scores[0] != shared_scores[1]
+    assert max(shared_scores) > max(other_scores)
+    assert max(shared_scores) == 0.0
+    assert all(score <= 0.0 for score in (*shared_scores, *other_scores))
+    blob = json.loads(shared_run.run.provenance.parameter_blob)
+    assert blob["score"] == SCORE_NAME
+    assert blob["seat"] == POSE_NAME
+    assert blob["curve_samples"] == 8
+    assert len(blob["outline_ids"]) == 2
+
+
+def test_an_overlapping_flat_is_replaced_by_the_opposed_exterior_seat() -> None:
+    project_id = uuid.uuid4()
+    first = _fragment(project_id, "left", "catalogued")
+    second = _fragment(project_id, "right", "confirmed")
+    # The chord is a short run through the middle, not a rectangle side.
+    # Both endpoint pairings leave the rectangles overlapping.
+    chord: Chord = ((14.0, 10.0), (16.0, 10.0))
+    other: Chord = ((26.0, 10.0), (28.0, 10.0))
+    outline = ((0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (0.0, 20.0))
+    left = _chords(first, _edge_envelope(b"left-flat"), (chord,), calibrate=True)
+    right = _chords(second, _edge_envelope(b"right-flat"), (other,), calibrate=True)
+    left = FragmentChords(
+        fragment=left.fragment,
+        frame=left.frame,
+        edges=left.edges,
+        envelope=left.envelope,
+        observation=left.observation,
+        transform=left.transform,
+        outline=outline,
+    )
+    right = FragmentChords(
+        fragment=right.fragment,
+        frame=right.frame,
+        edges=right.edges,
+        envelope=right.envelope,
+        observation=right.observation,
+        transform=right.transform,
+        outline=outline,
+    )
+    result = _propose(PairwiseJoinLog(), (left, right))
+    assert isinstance(result, PairwiseJoins)
+    scores = [join.scores[0].value for join in result.joins]
+    assert scores[0] != scores[1]
+    assert max(scores) == 0.0
+    assert min(scores) < -1.0
+    winner = max(
+        zip(result.joins, result.transforms, strict=True),
+        key=lambda item: item[0].scores[0].value,
+    )
+    _join, transform = winner
+    # The flat alignment translates by the chord-midpoint gap, about (12, 0)
+    # or its reverse. The exterior seat translates by a full side.
+    assert abs(transform.translation_x) > 20.0
+    assert math.isclose(transform.translation_y, 0.0, abs_tol=1e-9)
+    assert math.isclose(transform.rotation_radians, 0.0, abs_tol=1e-9) or math.isclose(
+        abs(transform.rotation_radians), math.pi, abs_tol=1e-9
+    )
+
+
+def _centered_rectangle(width: float, height: float) -> tuple[Point, ...]:
+    half_width = width / 2.0
+    half_height = height / 2.0
+    return (
+        (-half_width, -half_height),
+        (half_width, -half_height),
+        (half_width, half_height),
+        (-half_width, half_height),
+    )
+
+
+def _lesser_bottom_on_greater_top(chord: Chord) -> float:
+    """Return the seated translation along ``+y`` from the lesser id.
+
+    Both rectangles share the flat. Heights differ by one millimetre, so the
+    best-matched sides are the equal short sides. ``+y`` is down. A negative
+    value puts the lesser id's bottom against the other rectangle's top.
+    """
+    project_id = uuid.UUID("00000000-0000-0000-0000-0000000000aa")
+    first = _fragment(project_id, "piece-a", "catalogued")
+    second = _fragment(project_id, "piece-b", "confirmed")
+    lesser, greater = sorted((first, second), key=lambda item: item.id)
+    lesser_chords = _chords(
+        lesser, _edge_envelope(b"bias-lesser"), (chord,), calibrate=True
+    )
+    greater_chords = _chords(
+        greater, _edge_envelope(b"bias-greater"), (chord,), calibrate=True
+    )
+    lesser_chords = FragmentChords(
+        fragment=lesser_chords.fragment,
+        frame=lesser_chords.frame,
+        edges=lesser_chords.edges,
+        envelope=lesser_chords.envelope,
+        observation=lesser_chords.observation,
+        transform=lesser_chords.transform,
+        outline=_centered_rectangle(44.0, 60.0),
+    )
+    greater_chords = FragmentChords(
+        fragment=greater_chords.fragment,
+        frame=greater_chords.frame,
+        edges=greater_chords.edges,
+        envelope=greater_chords.envelope,
+        observation=greater_chords.observation,
+        transform=greater_chords.transform,
+        outline=_centered_rectangle(44.0, 59.0),
+    )
+    result = _propose(PairwiseJoinLog(), (lesser_chords, greater_chords))
+    assert isinstance(result, PairwiseJoins)
+    join, transform = max(
+        zip(result.joins, result.transforms, strict=True),
+        key=lambda item: item[0].scores[0].value,
+    )
+    assert join.fragment_a_id == lesser.id
+    assert math.isclose(transform.rotation_radians, 0.0, abs_tol=1e-6)
+    return transform.translation_y
+
+
+def test_agreeing_flats_seat_the_same_end_on_either_page_edge() -> None:
+    # +y is down. A clockwise outline stores a left-edge flat pointing up and
+    # a right-edge flat pointing down. Both flats are shifted toward that
+    # corner. The seat keeps the lesser id's bottom against the other top on
+    # either edge. Following the stored walk would reverse the right edge and
+    # meet the outer borders instead.
+    right_edge: Chord = ((16.0, -20.0), (16.0, -6.0))
+    left_edge: Chord = ((-16.0, 20.0), (-16.0, 6.0))
+    right_y = _lesser_bottom_on_greater_top(right_edge)
+    left_y = _lesser_bottom_on_greater_top(left_edge)
+    assert right_y < -40.0
+    assert left_y < -40.0

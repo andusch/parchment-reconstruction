@@ -341,11 +341,37 @@ def row_line(row: ReviewJoinRow) -> str:
 
 
 def hypothesis_lines(session: ReviewSession) -> tuple[str, ...]:
-    """Lines the review list shows for this session."""
+    """Every line of the physical order. Rank is the full-list position."""
     rows = session.rows()
     if not rows:
         return (EMPTY_JOINS,)
     return tuple(row_line(row) for row in rows)
+
+
+def shown_hypothesis_lines(
+    session: ReviewSession,
+    n: int = HUMAN_REVIEW_COUNT,
+) -> tuple[str, ...]:
+    """The top-N lines the review window lists.
+
+    ``rows`` stays the full order. This prefix does not drop a hypothesis
+    and does not renumber rank. A census shorter than ``n`` is shown whole.
+    """
+    shown = session.rows()[: require_review_count(n)]
+    if not shown:
+        return (EMPTY_JOINS,)
+    return tuple(row_line(row) for row in shown)
+
+
+def review_list_heading(shown: int, total: int) -> str:
+    """Name the visible prefix and the census it was cut from."""
+    if isinstance(shown, bool) or isinstance(total, bool):
+        raise TypeError("A review count is an integer.")
+    if not isinstance(shown, int) or not isinstance(total, int):
+        raise TypeError("A review count is an integer.")
+    if shown < 0 or total < 0 or shown > total:
+        raise ValueError("A review list shows a prefix of the hypotheses.")
+    return f"Showing {shown} of {total} hypotheses."
 
 
 def failure_line(failure: ReviewFailure) -> str:
@@ -401,7 +427,7 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
         )
         if not isinstance(scaled, ScaledOutline):
             raise ValueError("A supplied scale stores a millimetre outline.")
-        traced = EdgeChordLog().build(
+        traced = EdgeChordLog().build_tractable(
             scaled.outline,
             scaled.frame,
             scaled.run.provenance,
@@ -430,6 +456,7 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
                 envelope=traced.run.provenance,
                 observation=scaled.observation,
                 transform=scaled.transform,
+                outline=scaled.outline.polygon,
             )
         )
     proposed = PairwiseJoinLog().propose(

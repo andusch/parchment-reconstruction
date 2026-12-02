@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from prw.join_rank import HUMAN_REVIEW_COUNT
 from prw.review import (
     LOCAL_OPERATOR,
     PoolImage,
@@ -19,6 +20,8 @@ from prw.review import (
     failure_line,
     hypothesis_lines,
     load_ranked_joins,
+    review_list_heading,
+    shown_hypothesis_lines,
 )
 from prw.synthetic_tear import generate_synthetic_leaf
 
@@ -142,12 +145,72 @@ def test_review_order_matches_the_headless_rank_command(tmp_path: Path) -> None:
     )
     assert completed.returncode == 0, completed.stderr
     printed = json.loads(completed.stdout)
-    assert [str(row.join_id) for row in loaded.rows()] == [
+    rows = loaded.rows()
+    assert printed["slice"] == "top_n"
+    assert printed["n"] == HUMAN_REVIEW_COUNT
+    assert printed["hypothesis_count"] == len(rows)
+    assert len(printed["joins"]) == HUMAN_REVIEW_COUNT
+    assert [str(row.join_id) for row in rows[:HUMAN_REVIEW_COUNT]] == [
         item["id"] for item in printed["joins"]
     ]
-    assert [row.score for row in loaded.rows()] == [
+    assert [row.score for row in rows[:HUMAN_REVIEW_COUNT]] == [
         float(item["score"]) for item in printed["joins"]
     ]
+    wider = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "prw.cli",
+            "rank",
+            "--image",
+            "piece-a",
+            str(found[0]),
+            "--image",
+            "piece-b",
+            str(found[2]),
+            "--foreground-threshold",
+            "1",
+            "--code-version",
+            "test-code",
+            "--pixels-per-mm",
+            "10",
+            "--uncertainty",
+            "0.1",
+            "--n",
+            str(len(rows)),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert wider.returncode == 0, wider.stderr
+    census = json.loads(wider.stdout)
+    assert census["n"] == len(rows)
+    assert census["hypothesis_count"] == len(rows)
+    assert [str(row.join_id) for row in rows] == [
+        item["id"] for item in census["joins"]
+    ]
+    assert census["envelope"]["parameter_hash"] == printed["envelope"]["parameter_hash"]
+    assert "n" not in json.loads(printed["envelope"]["parameter_blob"])
+
+
+def test_shown_lines_are_the_top_of_the_full_order(tmp_path: Path) -> None:
+    session = _session(tmp_path)
+    rows = session.rows()
+    assert len(rows) > HUMAN_REVIEW_COUNT
+    shown = shown_hypothesis_lines(session, HUMAN_REVIEW_COUNT)
+    assert len(shown) == HUMAN_REVIEW_COUNT
+    assert shown[0].startswith("Rank 1 hypothesis")
+    assert all("hypothesis" in line for line in shown)
+    assert "correct_join" not in "\n".join(shown)
+    wider = shown_hypothesis_lines(session, len(rows))
+    assert wider[:HUMAN_REVIEW_COUNT] == shown
+    assert len(hypothesis_lines(session)) == len(rows)
+    assert review_list_heading(len(shown), len(rows)) == (
+        f"Showing {HUMAN_REVIEW_COUNT} of {len(rows)} hypotheses."
+    )
+    assert session.hypothesis_ids()
+    assert len(session.hypothesis_ids()) == len(rows)
 
 
 def test_reject_and_accept_keep_every_hypothesis(tmp_path: Path) -> None:

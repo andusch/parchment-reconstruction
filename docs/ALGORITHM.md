@@ -4,7 +4,7 @@
 - Phase: P0 (contracts only)
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Geometry proposal: [ADR-0008](adr/0008-rigid-rectangular-page.md)
-- Score channels: [ADR-0009](adr/0009-separate-score-channels.md)
+- Score channels: [ADR-0009](adr/0009-separate-score-channels.md), accepted as option 2 by [P6-01](../tasks/P6-01.md)
 
 P0 states inputs, outputs, invariants, and failure behavior. It does not implement stages, and it does not publish weights as valid.
 
@@ -26,22 +26,22 @@ Stages run in order. A later stage consumes the records the earlier stage actual
 
 - **Inputs.** A verified source image and a scale target or a human measurement.
 - **Outputs.** A `CalibrationObservation` in `source_pixels`, with uncertainty, epistemic class `observed`, and a `CalibrationTransform` for that image only. Producer is `human`, `machine`, or `imported`, and the class stays `observed`.
-- **Failure.** When no scale evidence exists, do not emit millimetre placements. A claimed resolution in the file header never becomes `pixels_per_mm`. The importer warns and leaves calibration absent. Pixel-space observations may still be recorded in `source_pixels`.
+- **Failure.** When no scale evidence exists, do not emit millimetre placements. A claimed resolution in the file header never becomes `pixels_per_mm`. The importer warns and leaves calibration absent. An operator may pass that claim on `claimed_resolution_scale`. The envelope records `claimed_resolution_ppi`, evidence description `claimed resolution`, and `populates_calibration: false`. It does not write `CalibrationObservation` or `pixels_per_mm`, and it does not read the file header. Pixel-space observations may still be recorded in `source_pixels`.
 
 The target type and the acceptable scale error are [Q-SCI-10](SCAN_PROTOCOL.md#q-sci-10).
 
 ### 3. Segment fragments
 
-- **Inputs.** A verified source image.
-- **Outputs.** One `FragmentOutlineRevision` for a single 4-connected foreground component, epistemic class `interpretation`, producer `machine`, grouped by an `AlgorithmRun`. The implemented segmenter fails when it finds more than one component.
-- **Failure.** When segmentation fails, record the failed run under its own id, not the id a later completed run of the same inputs would take. Do not invent an outline. A group scan is `SourceImage.group_scan` from the [scan protocol](SCAN_PROTOCOL.md). It is not a confidence value, and it is not treated as metrologically equivalent to a one-fragment frame.
+- **Inputs.** A verified source image. The optional parameter `enclosed_background_treatment` is omitted, or `fill_without_4_interior`. The optional parameter `border_mount_treatment` is omitted, `not_above_frame_split`, or `frame_mode_support`.
+- **Outputs.** One `FragmentOutlineRevision` for a single 4-connected foreground component, epistemic class `interpretation`, producer `machine`, grouped by an `AlgorithmRun`. The implemented segmenter fails when it finds more than one component. When a treatment is omitted, that step leaves the mask unchanged. `not_above_frame_split` reclassifies as background each sample that is 4-connected to the one-pixel image frame through samples at or below the frame's Otsu split. The split is the maximum luminance of the darker class. A frame of one luminance uses that value. Samples above the split stop the flood. `frame_mode_support` uses a different ceiling: the frame's modal luminance plus 32, with ties kept at the lower luminance. Samples at or below that ceiling that are 4-connected to the frame are mat. A dark sample the flood does not reach stays in the cutting, including a sample below `foreground_threshold`. A foreground component is then reclassified as mat when its chebyshev distance to background is at most 1, or when no pixel is farther from the frame than one tenth of the shorter side. The parameter blob records `mat_mode_offset` 32, `support_inradius` 1, and `frame_inset_divisor` 10. A second component that contains a 3 by 3 block and reaches past that tenth still fails. A dark opening that does not connect to the frame is part of the cutting under this rule. The mount reclassification runs before the enclosed-background fill, and neither treatment implies the other. `fill_without_4_interior` fills an enclosed 4-connected background component that does not contain the radius-1 structuring element (a pixel and its four edge neighbors). It does not dilate the outer boundary and it does not merge foreground components. The parameter blob names each treatment when it is used. The algorithm version stays `1`.
+- **Failure.** When segmentation fails, record the failed run under its own id, not the id a later completed run of the same inputs would take. Do not invent an outline. A component that contains the structuring element stays background, and the hole check still fails. A bright sample in the mount that is not 4-connected to the cutting stays a second component. A group scan is `SourceImage.group_scan` from the [scan protocol](SCAN_PROTOCOL.md). It is not a confidence value, and it is not treated as metrologically equivalent to a one-fragment frame.
 
 
 
 ### 4. Build edge descriptors
 
 - **Inputs.** An outline and, when scale exists, the transform into `fragment_local_mm`.
-- **Outputs.** `EdgeArc` rows in `fragment_local_mm`, scoped to that outline revision, and the descriptors the join stage will consume. Descriptors are epistemic class `interpretation`, producer `machine`, and travel inside the run's provenance. The implemented algorithm `edge_chord` records descriptor `chord`: a non-millimetre outline is a failed run, and an outline with no usable side is a completed run with no edges.
+- **Outputs.** `EdgeArc` rows scoped to that outline revision, and the descriptors the join stage will consume. Descriptors are epistemic class `interpretation`, producer `machine`, and travel inside the run's provenance. The implemented algorithm `edge_chord` version `1` records descriptor `chord`. A `fragment_local_mm` outline records `minimum_edge_length_mm`. Passing that millimetre minimum with another frame is a failed run, and an outline with no usable side is a completed run with no edges. A `source_pixels` outline records `length_unit` `px` and `minimum_edge_length_px`. Those lengths are pixels. They are not millimetres, and the trace does not write a `CalibrationObservation`. When a rank trace keeps more than 48 chords, it traces again with `contour_vertex_budget` 48. That trace samples the closed ring at equal arc length, keeps at most 48 original vertices, and records `contour_spacing` in the outline's unit. `prw edge` does not apply the budget.
 - **Failure.** An outline with no usable edge yields no join that names that outline. The outline itself remains. Superseding the outline revision invalidates its edge arcs and the join candidates that cite them. Those rows stay stored and leave the rank list.
 
 Descriptor choice and numeric parameters are part of the parameter blob. P0 does not set them.
@@ -50,9 +50,9 @@ Descriptor choice and numeric parameters are part of the parameter blob. P0 does
 
 - **Inputs.** Edge descriptors for a fragment pool, and the calibration observations those edges depend on.
 - **Outputs.** `JoinHypothesis` rows with a rigid relative pose and a `physical` score. Rank follows the `physical` channel.
-- **Failure.** When millimetre calibration is missing, do not emit a millimetre pose. The stage may refuse to rank rather than rank in mixed units.
+- **Failure.** When millimetre calibration is missing, do not emit a millimetre pose. A pool whose frames are all `source_pixels`, and that has no calibration observation, is ranked in that one pixel space. The parameter blob records `length_unit` `px`. The pose translation is in pixels. A claimed resolution stays a claim: it does not populate calibration and it is not copied into `pixels_per_mm`. Mixed frames, or a millimetre frame without calibration, fail the run and emit no pose.
 
-The implemented algorithm `pairwise_rigid_join` version `1` scores each candidate by `negative_absolute_length_difference`, which is not a probability and does not mean the edges meet.
+The implemented algorithm `pairwise_rigid_join` version `1` scores each candidate by `negative_chord_gap_plus_curve_and_overlap`. The chord term is the absolute length difference of the admitted chords. When both outlines are present, the curve term samples the sides of each outline's minimum-area rectangle, and the overlap term is the intersection thickness of those rectangles under the stored pose. The stored pose is the chord alignment when that alignment has no rectangle overlap. When the lower-overlap chord alignment still overlaps, that pairing's stored pose seats the best-matched rectangle sides on the exterior, without turning the fragment over. The direction is the one most opposed to the overlapping chord alignment. When both flats are shifted off center toward the same end, an upward shift reverses that reference so the seat is not the outer borders. The score is the negative of the sum. It is not a probability and does not mean the edges meet. An uncalibrated pixel pool uses that same score in pixels. A calibrated millimetre run does not record `length_unit`.
 
 Joins in this contract are pairwise. Three fragments meeting at a point are [Q-SCI-07](#q-sci-07). Hair side and flesh side are [Q-SCI-19](#q-sci-19).
 
@@ -80,7 +80,7 @@ Page size is [Q-SCI-02](#q-sci-02). Gaps, shrinkage, and cockling are [Q-SCI-03]
 - **Outputs.** `ReadingHypothesis` and `GraphemeHypothesis` rows with text status `ocr_inferred`, epistemic class `interpretation`, producer `machine`, script and language tags, text stored in Unicode NFC, and an `htr` score channel.
 - **Failure.** A missing model, a license block, or a runtime error fails the HTR stage for that run. Physical hypotheses remain. The stage does not call a network.
 
-Script, period, and abbreviation scope are [Q-SCI-04](#q-sci-04). The model, its license, its weight hash, and any download are [Q-SCI-14](#q-sci-14). No model is approved in P0. Show-through is [Q-SCI-06](DATA_MODEL.md#q-sci-06).
+Script and abbreviation scope are [Q-SCI-04](#q-sci-04), closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md). The model, its license, the published checksum, and the download rule are [Q-SCI-14](#q-sci-14), closed by the same ADR. The runtime is [Q-ENG-03](ARCHITECTURE.md#q-eng-03). [P5-02](../tasks/P5-02.md) implements `greek_line_htr` version `1` for one operator-supplied line image and a local `medium.safetensors`. It does not detect lines. The named model emits Unicode NFD. The recognizer normalizes that output to NFC before storage. That step is an adapter. It does not change the storage rule. Kraken confidences are not stored and are not an `htr` score. No `language` score is written. Show-through is [Q-SCI-06](DATA_MODEL.md#q-sci-06). [Q-SCI-16](EVALUATION.md#q-sci-16) is closed by [P5-03](../tasks/P5-03.md). The abbreviation policy is frozen. [P5-04](../tasks/P5-04.md) reports character error rate with the unfrozen `character-error` command. The first number scores `synthetic_line_slots` version `1` on a frozen synthetic line fixture. That reader decodes code-point slots, uses no model, and is not handwriting recognition. The scored total is edit distance 1 over reference length 22. That number is a synthetic-fixture result. It does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. The card's cited Ancient Greek CER 7.21% and WER 44.03% stay citations only and are not compared with this figure. P5's official exit criteria are met. [Q-SCI-06](DATA_MODEL.md#q-sci-06) and [Q-SCI-13](DATA_MODEL.md#q-sci-13) stay open and do not block that exit.
 
 ### 9. Score language
 
@@ -88,7 +88,9 @@ Script, period, and abbreviation scope are [Q-SCI-04](#q-sci-04). The model, its
 - **Outputs.** A `language` score channel on hypotheses the physical search already admitted, plus a `ScreeningEvent` for each gate outcome (`admitted` or `excluded`).
 - **Failure.** When the stage has no eligible graphemes, it writes no language score. It does not fill the gap with generated letters. An exclusion is a `ScreeningEvent`, not a missing row that looks like a hypothesis never scored.
 
-The stage does not create a join that geometry rejected. Supplied letters are excluded unless [Q-SCI-05](#q-sci-05) is accepted.
+The stage does not create a join that geometry rejected. Supplied letters may be scored only with an explicit label and a recorded treatment ([Q-SCI-05](#q-sci-05), closed by [P6-01](../tasks/P6-01.md)). Training on scholarly restoration stays out of scope.
+
+[P6-02](../tasks/P6-02.md) implements `admitted_reading_language` version `1`. The parameter blob records the score `eligible_nfc_code_point_count`: the number of Unicode code points in eligible grapheme texts. Stored text stays Unicode NFC. The count does not strip accents and does not map final sigma. It is an uncalibrated ranking feature. It is not a probability and it is not a language model. `model_hash` is `absent`. `random_seed` is omitted. The stage reads no weights and calls no network. A hypothesis is scored only when a physical `ScreeningEvent` for that id has outcome `admitted` and at least one grapheme on a reading that is not tagged `nomen-sacrum`, `abbreviation`, or `mixed-script` has text status `human_read`, `unclear`, or `ocr_inferred`. The language gate writes `admitted` and one `language` score. Every other offered hypothesis gets `excluded` and no language score. Empty grapheme text is eligible and contributes zero. No eligible grapheme means no score, including when supplied letters are present. Those letters are not stored as graphemes. Supplied letters are added to an admitted score only when each block has a non-empty label and a non-empty treatment, both copied into the parameter blob. The score cites the existing join or assembly id. The join row is not rewritten, and the stage inserts no `JoinHypothesis`. Rank stays inside one hypothesis type. The declared weighted sum, the language-score quality report, and calibration-uncertainty propagation stay unimplemented.
 
 ### 10. Present channels
 
@@ -96,14 +98,16 @@ The stage does not create a join that geometry rejected. Supplied letters are ex
 - **Outputs.** The same records, each ranked inside its own `(run, hypothesis_type, channel)`, ready for human review. The UI shows one type and one channel at a time.
 - **Failure.** A request for a cross-type total order fails presentation. The runner does not invent a fused key.
 
-Default fusion is [Q-SCI-09](#q-sci-09). Until that question closes, presentation keeps `physical`, `htr`, and `language` separate.
+The fusion policy is accepted ([Q-SCI-09](#q-sci-09), closed by [P6-01](../tasks/P6-01.md) and [ADR-0009](adr/0009-separate-score-channels.md) option 2). Channels stay stored separately. The accepted default sort is a declared weighted sum in the parameter blob. This close-out does not implement the sum or write weights. Until a later ticket implements it, presentation keeps the channels separate and does not invent a fused key.
+
+`prw rank` prints a prefix of the physical join order, and `prw-review` lists that same prefix. The default length is 10. `--n` asks for another length, at least 1. The printed object keeps `record` `physical_join_order`. `joins` is the prefix. `slice` is `top_n`. `n` is the requested length. `hypothesis_count` is the number of hypotheses in the full order, so a short list still names the census. A shorter order is printed whole. Each join stays epistemic class `hypothesis`. The prefix does not rescore the joins and is not written into the pairwise join parameter blob. Recall and the other commands read the full order. Rank 1 remains the first row of that order. It is a hypothesis.
 
 ## Invariants
 
 - Never edit source pixels.
 - Never invent ink. A grapheme with text is a human reading or an HTR reading, and the text status says which. A reading is `interpretation`. Supplied text is a `hypothesis` on a scholarly restoration. It is not a grapheme text status.
 - Never let the language score create a join that geometry rejected.
-- Never train or score language using `supplied` text unless Q-SCI-05 is accepted.
+- Never train language on `supplied` text or on a scholarly restoration. Score `supplied` text only with an explicit label and a recorded treatment ([Q-SCI-05](#q-sci-05), closed by [P6-01](../tasks/P6-01.md)).
 - Record every parameter in the provenance envelope. Record `random_seed` when the algorithm used randomness. Omit it when the algorithm is deterministic.
 - Keep near-duplicate assemblies out of top-N only after Q-SCI-08 defines diversity. Until then, do not apply a diversity filter.
 - A top-ranked hypothesis remains a hypothesis.
@@ -118,7 +122,7 @@ These modes are expected limits of the proposal. They are not solved in P0.
 - **Bleed-through.** Ink from the other face is read as text on this face.
 - **Warping.** Cockled or shrunken parchment violates a rigid placement.
 - **Fragments from another leaf.** The pool can contain pieces that do not belong on the hypothesized page.
-- **Script mismatch.** An HTR model for a different hand or period emits `ocr_inferred` text. That text stays `interpretation`. It is not the original reading.
+- **Script mismatch.** An HTR model for a different hand or period emits `ocr_inferred` text. That text stays `interpretation`. It is not the original reading. [ADR-0010](adr/0010-local-greek-htr-runtime.md) chooses one model for all polytonic Greek. The model card does not claim majuscule, papyrus, or inscription coverage.
 - **A wrong top rank.** The highest score can be the wrong join or the wrong reading. Rank is not truth.
 
 
@@ -164,10 +168,9 @@ Real parchment often fails to meet in a rigid plane.
 
 Which Greek hands and periods are in scope, and how are nomina sacra, abbreviations, and mixed-script pages stored?
 
-Storage is already decided. Readings carry `script` and `language`. Stored text is Unicode NFC. Comparison and matching may strip accents and normalize final sigma. Storage never does those steps. A page is never forced through a Greek-only reading. The full Greek-policy ADR is Phase 5. HTR and language scoring are only meaningful inside a declared corpus of hands and conventions.
+Closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md) and [P5-01](../tasks/P5-01.md). One model covers all polytonic Greek. Separate majuscule and minuscule models are not used. Nomina sacra, abbreviations, and mixed-script pages are recorded under their own `script` or `language` tag and left unscored. Storage is unchanged. A reading carries `script` and `language`. Stored text is Unicode NFC. Comparison and matching may strip accents and normalize final sigma. Storage never does those stripping steps. PP-OCRv6 medium emits Unicode NFD. An implementation normalizes that output to NFC before storage. That step is an adapter. It is not a change to the storage rule, and this close-out does not implement it. [P5-02](../tasks/P5-02.md) normalizes model output to NFC before storage. The PP-OCR card does not say "polytonic" and does not claim majuscule, papyrus, or inscription coverage. The product scope remains one model for all polytonic Greek, and this is the chosen model.
 
-- Options: a named subset chosen before P5; all polytonic Greek in one model; separate models for majuscule and minuscule. Separately, for nomina sacra, abbreviations, and mixed-script pages: record them under their own script or language tag and leave them unscored; or defer a representation until the Phase 5 ADR.
-- Blocks: P5 model choice, and any scoring that would expand abbreviations or flatten nomina sacra.
+- Blocks: nothing further for the hand scope or for storing those pages. Scoring that expands abbreviations or flattens nomina sacra stays out. [Q-SCI-16](EVALUATION.md#q-sci-16) is closed by [P5-03](../tasks/P5-03.md). The abbreviation policy is frozen. [P5-04](../tasks/P5-04.md) reports character error rate with the unfrozen `character-error` command. The first number scores `synthetic_line_slots` version `1` on a frozen synthetic line fixture. That reader decodes code-point slots, uses no model, and is not handwriting recognition. The scored total is edit distance 1 over reference length 22. That number is a synthetic-fixture result. It does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. The card's cited Ancient Greek CER 7.21% and WER 44.03% stay citations only and are not compared with this figure. P5's official exit criteria are met. [Q-SCI-06](DATA_MODEL.md#q-sci-06) and [Q-SCI-13](DATA_MODEL.md#q-sci-13) stay open and do not block that exit.
 
 
 
@@ -175,10 +178,9 @@ Storage is already decided. Readings carry `script` and `language`. Stored text 
 
 May language scoring cross a physical gap using supplied letters?
 
-Supplied letters are scholarly restoration. Scoring them as if they were observed ink feeds the editorial guess back into the ranking.
+Closed by [P6-01](../tasks/P6-01.md). No ADR: the question does not touch evidence semantics, project format, a public API, or privacy policy. Supplied text already has epistemic class `hypothesis` on a scholarly restoration. This scoring treatment does not re-type a grapheme. Andu approved the policy on 2026-11-15 (Asia/Hong_Kong), in the Elon · Coding chat, after [P5-04](../tasks/P5-04.md) (PR #28) merged to master. Yes, include supplied text with an explicit label and a recorded treatment. Language scoring may use supplied letters only with that label and treatment. Language still does not create a join that geometry rejected. Training on scholarly restoration stays out of scope. [P6-02](../tasks/P6-02.md) implements `admitted_reading_language` version `1`. Supplied letters enter a score only with the label and treatment recorded in that run's parameter blob. The stage still does not train on scholarly restoration and does not create a join.
 
-- Options: no, score only `human_read`, `unclear`, and `ocr_inferred` text; yes, include `supplied` text with an explicit label and a recorded treatment; yes, with no distinction.
-- Blocks: P6. Until the question closes, the language stage excludes `supplied` text.
+- Blocks: nothing further for this policy. The language-score quality report, the declared weighted sum, and calibration-uncertainty propagation remain unimplemented.
 
 
 
@@ -208,10 +210,9 @@ Without a diversity rule, the top of the list can be the same placement with tin
 
 May score channels be fused for a default sort, and by which policy?
 
-A single sort key can hide a strong physical join with a weak language score, or the reverse.
+Closed by [ADR-0009](adr/0009-separate-score-channels.md), accepted as option 2, and by [P6-01](../tasks/P6-01.md). Andu accepted the ADR on 2026-11-15 (Asia/Hong_Kong), in the Elon · Coding chat, after [P5-04](../tasks/P5-04.md) (PR #28) merged to master. Store `physical`, `htr`, and `language` as separate channels, and also allow a declared weighted sum in the parameter blob as the default sort. This close-out does not pick weight values and does not write a fused value. Accepting option 2 is an algorithm change. The later implementation needs a benchmark comparison on the frozen fixture. This close-out does not write that comparison. Language scoring may annotate only hypotheses the physical search already admitted. It does not create joins. Scores remain uncalibrated ranking features. They are not probabilities.
 
-- Options: do not fuse, and let the scholar choose the sort channel; a declared weighted sum stored in the parameter blob; a learned fusion after a separate study.
-- Blocks: a fused default sort in P6. [ADR-0009](adr/0009-separate-score-channels.md) recommends separate channels until this question closes.
+- Blocks: nothing further for the fusion policy. The declared weighted sum remains unimplemented.
 
 
 
@@ -219,10 +220,9 @@ A single sort key can hide a strong physical join with a weak language score, or
 
 Which local HTR model, license, and weight hash are required, and is a download ever allowed?
 
-Weights are code-like, licensed, and large. A downloader is a network call.
+Closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md) and [P5-01](../tasks/P5-01.md). The model is PP-OCRv6 medium, file `medium.safetensors`, by Benjamin Kiessling, ALMAnaCH, Inria Paris, published 4 August 2026, v1. The canonical record is <https://zenodo.org/records/21788410> and <https://doi.org/10.5281/zenodo.21788410> (`10.5281/zenodo.21788410`). An unofficial Hub mirror is not canonical. The license is Apache License 2.0 (<https://www.apache.org/licenses/LICENSE-2.0>). Attribution and notices are required. Some training datasets are private and not redistributable. That does not change the Apache-2.0 grant on the published weights. Zenodo does not publish a SHA-256 for `medium.safetensors`. This record does not supply one. The Zenodo MD5 is `e3411a453ce3b9e9efae3f8631d85762`. That MD5 is not a provenance `model_hash`. The record states 63.8 MB. Official use on the card is Kraken >= 7.1.0, `ocr -m medium.safetensors`. Ancient Greek training sources listed on the card are EPARCHOS, HPGTR, HTR_CPgr23 (Palatinus graecus 23), and Stavronikita Monastery collections 53, 79, and 114, plus private datasets and synthetic augmentation. The card cites Ancient Greek CER 7.21% and WER 44.03% on 451 lines, greedy CTC, NFD and whitespace. Those figures are the card's. Weights are supplied from a local path in the default process. A network download is allowed only after a later, separate implementation approval. [ADR-0001](adr/0001-local-only-processing.md) stays in force. This close-out does not fetch the file and does not add it to Git. The model was chosen because it is the licensed multi-corpus Ancient Greek handwriting model. Licensed alternatives that were found are also Kraken models. The only native `.pt` candidate found had no license on its model card.
 
-- Options: a named local model, reviewed license, and a recorded weight hash, with weights provided from a local path; no model in the first releases; a download only after a separate implementation approval.
-- Blocks: P5. P0 approves no model, no weight file, and no download. See [ADR-0010](adr/0010-local-greek-htr-runtime.md).
+- Blocks: nothing further for the named model, its license, or the local-path rule. A download remains a separate implementation approval. [Q-SCI-16](EVALUATION.md#q-sci-16) is closed by [P5-03](../tasks/P5-03.md). The abbreviation policy is frozen. [P5-04](../tasks/P5-04.md) reports character error rate with the unfrozen `character-error` command. The first number scores `synthetic_line_slots` version `1` on a frozen synthetic line fixture. That reader decodes code-point slots, uses no model, and is not handwriting recognition. The scored total is edit distance 1 over reference length 22. That number is a synthetic-fixture result. It does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. The card's cited Ancient Greek CER 7.21% and WER 44.03% stay citations only and are not compared with this figure. P5's official exit criteria are met. [Q-SCI-06](DATA_MODEL.md#q-sci-06) and [Q-SCI-13](DATA_MODEL.md#q-sci-13) stay open and do not block that exit.
 
 
 

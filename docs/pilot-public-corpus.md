@@ -11,7 +11,7 @@ The operator downloads these files in a browser or another client of their own. 
 
 ## Scope
 
-The pilot is physical imagery. A museum catalogue title, culture, geography, script, or transcription stays on the institution's page. This note does not import that text as observed evidence, as a reading, or as a find-site. Ancient Greek hand-transcription, Black Sea or any other site identity, and local HTR stay out of scope. P5 remains blocked by [Q-SCI-14](OPEN_QUESTIONS.md#q-sci-14).
+The pilot is physical imagery. A museum catalogue title, culture, geography, script, or transcription stays on the institution's page. This note does not import that text as observed evidence, as a reading, or as a find-site. Ancient Greek hand-transcription, Black Sea or any other site identity, and local HTR stay out of scope for this pilot. The model choice is [ADR-0010](adr/0010-local-greek-htr-runtime.md). This note does not implement it and does not fetch weights.
 
 Re-read the terms URL on the day of download. If that page no longer states the license recorded here, leave the file out of the pilot.
 
@@ -86,4 +86,4 @@ uv run prw verify "$PILOT/downloads/object.tif" --expected "sha256:…"
 
 ## What stays open
 
-[Q-SCI-15](OPEN_QUESTIONS.md#q-sci-15) is answered only for this candidate set, and only as a license posture for local storage and checksums. An accuracy claim on real manuscripts stays blocked. Synthetic tears remain the in-repository corpus. Any further source needs its own reading of that source's terms page. Operator steps for one downloaded file are [Public import path](pilot-import-path.md). One such file, checksummed and passed to `segment` and `rank`, is [First public-leaf run](pilot-first-run.md). [Q-ENG-05](OPEN_QUESTIONS.md#q-eng-05) is closed for the TIFF library. It does not authorize a find-site, a language, or a reading.
+[Q-SCI-15](OPEN_QUESTIONS.md#q-sci-15) is answered only for this candidate set, and only as a license posture for local storage and checksums. An accuracy claim on real manuscripts stays blocked. Synthetic tears remain the in-repository corpus. Any further source needs its own reading of that source's terms page. Operator steps for one downloaded file are [Public import path](pilot-import-path.md). One such file, checksummed and passed to `segment` and `rank`, is [First public-leaf run](pilot-first-run.md). Three Cleveland cuttings that stop in segmentation are [Cleveland 1999.137 retry](pilot-cma-1999-137.md). [Q-ENG-05](OPEN_QUESTIONS.md#q-eng-05) is closed for the TIFF library. It does not authorize a find-site, a language, or a reading.

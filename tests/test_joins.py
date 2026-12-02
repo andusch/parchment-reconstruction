@@ -165,10 +165,19 @@ def test_rejected_class_and_pixel_frame() -> None:
             provenance_id=envelope.id,
             epistemic_class="observed",
         )
-    with pytest.raises(ValueError, match="fragment_local_mm"):
+    pixel_edge = EdgeArc.create(
+        outline_revision_id=outline_id,
+        frame=pixels,
+        geometry=_EDGE,
+        run_id=run.id,
+        provenance_id=envelope.id,
+    )
+    assert pixel_edge.frame_id == pixels.id
+    assert pixel_edge.epistemic_class == "interpretation"
+    with pytest.raises(ValueError, match="fragment_local_mm or source_pixels"):
         EdgeArc.create(
             outline_revision_id=outline_id,
-            frame=pixels,
+            frame=page,
             geometry=_EDGE,
             run_id=run.id,
             provenance_id=envelope.id,
@@ -183,7 +192,18 @@ def test_rejected_class_and_pixel_frame() -> None:
             provenance_id=envelope.id,
             epistemic_class="interpretation",
         )
-    with pytest.raises(ValueError, match="fragment_local_mm"):
+    pixel_pose = RigidTransform.create(
+        from_frame=pixels,
+        to_frame=pixels,
+        rotation_radians=0.0,
+        translation_x=1.0,
+        translation_y=2.0,
+        provenance_id=envelope.id,
+    )
+    assert pixel_pose.from_frame_id == pixels.id
+    assert pixel_pose.to_frame_id == pixels.id
+    assert pixel_pose.epistemic_class == "hypothesis"
+    with pytest.raises(ValueError, match="one length unit"):
         RigidTransform.create(
             from_frame=local,
             to_frame=pixels,

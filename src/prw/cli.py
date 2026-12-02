@@ -4,14 +4,21 @@ The use cases are ``prw.ingest``, ``prw.frames``, ``prw.provenance``,
 ``prw.synthetic_tear``, ``prw.segment``, ``prw.scale``,
 ``prw.outline_agreement``, ``prw.edge_chord``, ``prw.pairwise_join``,
 ``prw.join_rank``, ``prw.join_recall``, ``prw.assembly_search``,
-``prw.assembly_rank``, ``prw.placement_error``, and
-``prw.assembly_join_presence``. Command names and flags are unfrozen. They
-are not a stable interface. The project format is still Q-ENG-01 in
-``docs/OPEN_QUESTIONS.md``. This module does not import Qt, does not open
-a network connection, does not start a worker, and does not write
-``manifest.json`` or ``originals/``. A pool image is one repeated flag
-with a label and an existing path. A missing path is an error that lists
-the fragment names in the sibling ``image_manifest.json``.
+``prw.assembly_rank``, ``prw.placement_error``,
+``prw.assembly_join_presence``, ``prw.recognize``,
+``prw.synthetic_line``, ``prw.character_error``, and ``prw.language``.
+Command names and flags are unfrozen. They are not a stable interface.
+The project format is still Q-ENG-01 in ``docs/OPEN_QUESTIONS.md``. This
+module does not import Qt, does not open a network connection, does not
+start a worker, and does not write ``manifest.json`` or ``originals/``.
+A pool image is one repeated flag with a label and an existing path. A
+missing path is an error that lists the fragment names in the sibling
+``image_manifest.json``. The recognizer reads one operator-supplied line
+image and a local ``medium.safetensors`` file. It does not download
+weights. ``character-error`` reports character error rate for a line
+fixture. It does not download weights. The synthetic reader uses no model.
+``language`` scores hypotheses a physical gate already admitted. It does
+not download weights and it does not create a join.
 """
 
 from __future__ import annotations
@@ -20,7 +27,7 @@ import argparse
 import json
 import sys
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -34,9 +41,10 @@ from prw.assembly_search import (
     FailedAssemblySearch,
     FragmentOutline,
 )
+from prw.character_error import write_character_error
 from prw.edge_chord import ChordEdges, EdgeChordLog, FailedEdgeChord
 from prw.frames import CoordinateFrame, PageFrame
-from prw.identity import ABSENT, canonical_json, content_id
+from prw.identity import ABSENT, canonical_json, content_id, hash_value
 from prw.ingest import (
     MAX_INPUT_BYTES,
     IntegrityFailure,
@@ -44,9 +52,16 @@ from prw.ingest import (
     VerifiedBytes,
     ingest_bytes,
 )
-from prw.join_rank import physical_join_order
+from prw.join_rank import HUMAN_REVIEW_COUNT, physical_join_order, require_review_count
 from prw.join_recall import write_join_recall
 from prw.joins import JoinHypothesis
+from prw.language import (
+    LanguageAnnotation,
+    LanguageScoreLog,
+    LanguageScoreRun,
+    load_language_input,
+    one_hypothesis_request,
+)
 from prw.lossless_tiff import TiffDecodeFailure
 from prw.outline_agreement import write_outline_agreement
 from prw.outlines import Fragment, FragmentOutlineRevision
@@ -64,14 +79,50 @@ from prw.provenance import (
     StatusEvent,
     StatusStream,
 )
-from prw.scale import CallerScale, ScaledOutline, ScaleLog
+from prw.recognize import (
+    ALGORITHM_NAME as HTR_ALGORITHM_NAME,
+)
+from prw.recognize import (
+    ALGORITHM_VERSION as HTR_ALGORITHM_VERSION,
+)
+from prw.recognize import (
+    MINIMUM_RUNTIME,
+    WEIGHT_FILE_NAME,
+    FailedLineRecognition,
+    HtrGroupMissing,
+    LineRecognition,
+    LineRecognitionLog,
+    PreparedLine,
+    model_hash_for_weights,
+    predict_line_text,
+    prepare_line_image,
+    require_htr_group,
+    require_weight_path,
+    storage_text,
+)
+from prw.scale import (
+    CallerScale,
+    ClaimedResolution,
+    ScaledOutline,
+    ScaleLog,
+    record_claimed_resolution,
+)
 from prw.segment import (
+    FILL_WITHOUT_4_INTERIOR,
+    FRAME_MODE_SUPPORT,
+    NOT_ABOVE_FRAME_SPLIT,
     FailedSegmentation,
     SegmentationLog,
     SegmentedOutline,
     pool_project_id,
 )
-from prw.synthetic_tear import generate_synthetic_leaf
+from prw.synthetic_line import (
+    generate_synthetic_lines,
+    load_image_manifest,
+    read_synthetic_line,
+    reader_envelope,
+)
+from prw.synthetic_tear import generate_synthetic_leaf, require_fixture_destination
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -92,9 +143,11 @@ def _parser() -> argparse.ArgumentParser:
             "Headless calls for ingest, frames, provenance, the synthetic "
             "fixture generator, segmentation, caller-supplied scale, outline "
             "agreement, chord edges, pairwise joins, join recall, assembly "
-            "search, assembly rank, placement error, and end-to-end join "
-            "presence. Command names are unfrozen and are not a stable "
-            "interface. The project format is still Q-ENG-01."
+            "search, assembly rank, placement error, end-to-end join "
+            "presence, line recognition, character error, and language "
+            "scoring. Command names are unfrozen "
+            "and are not a stable interface. The project format is still "
+            "Q-ENG-01."
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -142,8 +195,7 @@ def _parser() -> argparse.ArgumentParser:
         help="Print one fragment outline. Unfrozen; not a stable interface.",
     )
     _add_segment_arguments(segment)
-    segment.add_argument("--pixels-per-mm", type=float, default=None)
-    segment.add_argument("--uncertainty", type=float, default=None)
+    _add_scale_arguments(segment)
 
     agree = commands.add_parser(
         "agree",
@@ -170,9 +222,18 @@ def _parser() -> argparse.ArgumentParser:
 
     rank = commands.add_parser(
         "rank",
-        help="Print pairwise joins in physical order. Unfrozen.",
+        help="Print the top join hypotheses in physical order. Unfrozen.",
     )
     _add_pool_arguments(rank)
+    rank.add_argument(
+        "--n",
+        type=int,
+        default=HUMAN_REVIEW_COUNT,
+        help=(
+            "How many hypotheses to print from the start of the physical "
+            "order. Default 10. This does not change the score."
+        ),
+    )
 
     recall = commands.add_parser(
         "recall",
@@ -211,12 +272,80 @@ def _parser() -> argparse.ArgumentParser:
     )
     _add_assembly_arguments(presence)
     _add_report_arguments(presence)
+
+    recognize = commands.add_parser(
+        "recognize",
+        help=(
+            "Recognize one operator-supplied line image. "
+            "Unfrozen; not a stable interface."
+        ),
+    )
+    recognize.add_argument("path", type=Path)
+    recognize.add_argument("--model", type=Path, required=True)
+    recognize.add_argument("--label", required=True)
+    recognize.add_argument("--code-version", required=True)
+    recognize.add_argument("--script", default="Grek")
+    recognize.add_argument("--language", default="grc")
+    recognize.add_argument("--expected", default=None)
+
+    character_error = commands.add_parser(
+        "character-error",
+        help=("Write a character-error report. Unfrozen; not a stable interface."),
+    )
+    character_error.add_argument("--benchmarks", type=Path, required=True)
+    character_error.add_argument("--images", type=Path, required=True)
+    character_error.add_argument("--code-version", required=True)
+    character_error.add_argument(
+        "--generate-fixture",
+        action="store_true",
+        help="Write the frozen synthetic line fixture and do not score it.",
+    )
+    character_error.add_argument(
+        "--model",
+        type=Path,
+        default=None,
+        help=(
+            "Score greek_line_htr using a local medium.safetensors. "
+            "Omit to score the synthetic line reader. Weights are not downloaded."
+        ),
+    )
+
+    language = commands.add_parser(
+        "language",
+        help=(
+            "Score the language channel on admitted hypotheses. "
+            "Unfrozen; not a stable interface."
+        ),
+    )
+    language.add_argument("--input", type=Path, default=None)
+    language.add_argument("--code-version", required=True)
+    language.add_argument("--recorded-at", required=True)
+    language.add_argument("--source-hash", action="append", default=[])
+    language.add_argument("--hypothesis-id", default=None)
+    language.add_argument("--hypothesis-type", default=None)
+    language.add_argument("--physical-run-id", default=None)
+    language.add_argument("--physical-outcome", default=None)
+    language.add_argument("--script", default=None)
+    language.add_argument("--language", dest="language_tag", default=None)
+    language.add_argument("--grapheme", action="append", default=[])
+    language.add_argument("--supplied-text", default=None)
+    language.add_argument("--supplied-label", default=None)
+    language.add_argument("--supplied-treatment", default=None)
     return parser
 
 
 def _add_scale_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--pixels-per-mm", type=float, default=None)
     parser.add_argument("--uncertainty", type=float, default=None)
+    parser.add_argument(
+        "--claimed-ppi",
+        type=float,
+        default=None,
+        help=(
+            "Operator-supplied claimed resolution in pixels per inch. "
+            "Not a measured pixels_per_mm, and not read from the file header."
+        ),
+    )
 
 
 def _add_assembly_arguments(parser: argparse.ArgumentParser) -> None:
@@ -247,8 +376,37 @@ def _add_pool_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--foreground-threshold", type=int, required=True)
     parser.add_argument("--code-version", required=True)
+    _add_enclosed_background_argument(parser)
+    _add_border_mount_argument(parser)
     _add_scale_arguments(parser)
     parser.add_argument("--minimum-edge-length-mm", type=float, default=0.0)
+
+
+def _add_border_mount_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--border-mount-treatment",
+        default=None,
+        choices=(NOT_ABOVE_FRAME_SPLIT, FRAME_MODE_SUPPORT),
+        help=(
+            "Reclassify a mounted border as background. "
+            "not_above_frame_split uses the frame Otsu split. "
+            "frame_mode_support uses the frame mode plus its recorded "
+            "offset and drops shallow residue. Omit to leave the threshold "
+            "mask unchanged."
+        ),
+    )
+
+
+def _add_enclosed_background_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--enclosed-background-treatment",
+        default=None,
+        choices=(FILL_WITHOUT_4_INTERIOR,),
+        help=(
+            "Fill enclosed background that does not contain a 4-interior "
+            "pixel. Omit to leave the hole check unchanged."
+        ),
+    )
 
 
 def _add_segment_arguments(parser: argparse.ArgumentParser) -> None:
@@ -257,6 +415,8 @@ def _add_segment_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--label", required=True)
     parser.add_argument("--foreground-threshold", type=int, required=True)
     parser.add_argument("--code-version", required=True)
+    _add_enclosed_background_argument(parser)
+    _add_border_mount_argument(parser)
 
 
 def _presented_bytes(path: Path) -> bytes:
@@ -326,6 +486,279 @@ def _missing_image_message(path: Path, names: Sequence[str] | None = None) -> st
         return f"{path} is not a fixture image."
     listed = ", ".join(present)
     return f"{path} is not a fixture image. Fragment files: {listed}."
+
+
+def _cmd_character_error(args: argparse.Namespace) -> int:
+    require_fixture_destination(args.benchmarks)
+    require_fixture_destination(args.images)
+    if args.generate_fixture:
+        if args.model is not None:
+            raise ValueError("The fixture writer does not run a model.")
+        fixture = generate_synthetic_lines(
+            args.benchmarks,
+            images_dir=args.images,
+            code_version=args.code_version,
+        )
+        provenance = fixture.envelope.content_mapping()
+        provenance["id"] = fixture.envelope.id
+        _print_record(
+            {
+                "provenance": provenance,
+                "images": [
+                    {
+                        "name": image.name,
+                        "role": "line",
+                        "content_hash": image.content_hash,
+                        "byte_length": image.byte_length,
+                    }
+                    for image in fixture.images
+                ],
+            }
+        )
+        return 0
+    manifest = load_image_manifest(args.images / "image_manifest.json")
+    if args.model is None:
+        hypotheses, envelope = _slot_hypotheses(
+            args.images, manifest, args.code_version
+        )
+    else:
+        recognized = _model_hypotheses(
+            args.benchmarks,
+            args.images,
+            manifest,
+            args.model,
+            args.code_version,
+        )
+        if isinstance(recognized, int):
+            return recognized
+        hypotheses, envelope = recognized
+    report = write_character_error(
+        args.benchmarks,
+        images_dir=args.images,
+        envelope=envelope,
+        hypotheses=hypotheses,
+    )
+    _print_record(json.loads(report.read_text(encoding="utf-8")))
+    return 0
+
+
+def _slot_hypotheses(
+    images_dir: Path,
+    manifest: Sequence[dict[str, Any]],
+    code_version: str,
+) -> tuple[dict[str, str], ProvenanceEnvelope]:
+    hypotheses: dict[str, str] = {}
+    hashes: list[str] = []
+    for entry in manifest:
+        payload = _line_payload(images_dir, entry)
+        hypotheses[str(entry["name"])] = read_synthetic_line(payload)
+        hashes.append(hash_value(payload))
+    return hypotheses, reader_envelope(source_hashes=hashes, code_version=code_version)
+
+
+def _model_hypotheses(
+    benchmarks_dir: Path,
+    images_dir: Path,
+    manifest: Sequence[dict[str, Any]],
+    model: Path,
+    code_version: str,
+) -> tuple[dict[str, str], ProvenanceEnvelope] | int:
+    weight_path = require_weight_path(model)
+    try:
+        runtime_version = require_htr_group()
+    except HtrGroupMissing as exc:
+        raise ValueError(str(exc)) from exc
+    weight_bytes = weight_path.read_bytes()
+    tags = _line_tags(benchmarks_dir / "labels.json")
+    hypotheses: dict[str, str] = {}
+    hashes: list[str] = []
+    lines: list[dict[str, str]] = []
+    decoder_name = ""
+    decoder_version = ""
+    for entry in manifest:
+        name = str(entry["name"])
+        payload = _line_payload(images_dir, entry)
+        prepared = prepare_line_image(payload, expected_hash=str(entry["content_hash"]))
+        if not isinstance(prepared, PreparedLine):
+            _print_failure(prepared)
+            return 1
+        if decoder_name == "":
+            decoder_name = prepared.decoder_name
+            decoder_version = prepared.decoder_version
+        elif (
+            prepared.decoder_name != decoder_name
+            or prepared.decoder_version != decoder_version
+        ):
+            raise ValueError("A line fixture uses one decoder.")
+        try:
+            prediction = predict_line_text(payload, weight_path)
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError(f"{type(exc).__name__}: {exc}") from exc
+        hypotheses[name] = storage_text(prediction)
+        hashes.append(prepared.content_hash)
+        pair = tags.get(name)
+        if pair is None:
+            raise ValueError("A character-error report lists every line.")
+        script, language = pair
+        lines.append({"image_name": name, "language": language, "script": script})
+    envelope = ProvenanceEnvelope.create(
+        source_hashes=hashes,
+        parameters={
+            "bidi_reordering": True,
+            "line_input": "operator_supplied",
+            "lines": lines,
+            "minimum_runtime_version": MINIMUM_RUNTIME,
+            "model_file": WEIGHT_FILE_NAME,
+            "num_line_workers": 0,
+            "padding": 16,
+            "reader": HTR_ALGORITHM_NAME,
+            "runtime": "kraken",
+            "runtime_version": runtime_version,
+            "scored": True,
+            "segmentation": "none",
+            "temperature": 1.0,
+            "text_direction": "horizontal-tb",
+            "unicode_normalization": "NFC",
+        },
+        algorithm_name=HTR_ALGORITHM_NAME,
+        algorithm_version=HTR_ALGORITHM_VERSION,
+        code_version=code_version,
+        decoder_name=decoder_name,
+        decoder_version=decoder_version,
+        model_hash=model_hash_for_weights(weight_bytes),
+    )
+    return hypotheses, envelope
+
+
+def _line_payload(images_dir: Path, entry: Mapping[str, Any]) -> bytes:
+    name = entry["name"]
+    if not isinstance(name, str):
+        raise ValueError("An image manifest lists line images.")
+    path = images_dir / name
+    try:
+        payload = path.read_bytes()
+    except OSError as exc:
+        raise ValueError(f"{path} is not a line image.") from exc
+    if hash_value(payload) != entry["content_hash"]:
+        raise ValueError("A line image does not match the fixture manifest.")
+    if len(payload) != entry["byte_length"]:
+        raise ValueError("A line image does not match the fixture manifest.")
+    return payload
+
+
+def _line_tags(path: Path) -> dict[str, tuple[str, str]]:
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError("A label file with no line row is refused.") from exc
+    if not isinstance(loaded, list):
+        raise ValueError("A label file with no line row is refused.")
+    tags: dict[str, tuple[str, str]] = {}
+    for item in loaded:
+        if not isinstance(item, dict) or item.get("kind") != "line":
+            continue
+        name = item.get("image_name")
+        script = item.get("script")
+        language = item.get("language")
+        if (
+            not isinstance(name, str)
+            or not isinstance(script, str)
+            or not isinstance(language, str)
+        ):
+            raise ValueError("A line label cites an image, a text, and tags.")
+        tags[name] = (script, language)
+    if not tags:
+        raise ValueError("A label file with no line row is refused.")
+    return tags
+
+
+def _cmd_recognize(args: argparse.Namespace) -> int:
+    weight_path = require_weight_path(args.model)
+    try:
+        runtime_version = require_htr_group()
+    except HtrGroupMissing as exc:
+        raise ValueError(str(exc)) from exc
+    presented = _line_image_bytes(args.path)
+    prepared = prepare_line_image(presented, expected_hash=args.expected)
+    if not isinstance(prepared, PreparedLine):
+        _print_failure(prepared)
+        return 1
+    weight_bytes = weight_path.read_bytes()
+    try:
+        prediction = predict_line_text(presented, weight_path)
+    except Exception as exc:
+        failed = LineRecognitionLog().fail(
+            prepared,
+            weight_bytes=weight_bytes,
+            label=args.label,
+            script=args.script,
+            language=args.language,
+            code_version=args.code_version,
+            runtime_version=runtime_version,
+            recorded_at=_utc_now(),
+            detail=f"{type(exc).__name__}: {exc}",
+        )
+        _print_failed_recognition(failed)
+        return 1
+    stored = LineRecognitionLog().store(
+        prepared,
+        weight_bytes=weight_bytes,
+        prediction=prediction,
+        label=args.label,
+        script=args.script,
+        language=args.language,
+        code_version=args.code_version,
+        runtime_version=runtime_version,
+        recorded_at=_utc_now(),
+    )
+    _print_recognition(stored)
+    return 0
+
+
+def _line_image_bytes(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError as exc:
+        raise ValueError(f"{path} is not a line image.") from exc
+
+
+def _print_recognition(result: LineRecognition) -> None:
+    _print_record(
+        {
+            "record": "ReadingHypothesis",
+            "epistemic_class": result.reading.epistemic_class,
+            "producer": result.reading.producer,
+            "script": result.reading.script,
+            "language": result.reading.language,
+            "text": result.reading.text,
+            "anchor_id": result.reading.anchor_id,
+            "graphemes": [
+                {
+                    "text": item.text,
+                    "text_status": item.text_status,
+                    "epistemic_class": item.epistemic_class,
+                    "producer": item.producer,
+                }
+                for item in result.graphemes
+            ],
+            "id": result.reading.id,
+            "envelope": _envelope_payload(result.run.provenance),
+        }
+    )
+
+
+def _print_failed_recognition(result: FailedLineRecognition) -> None:
+    _print_record(
+        {
+            "record": "FailedLineRecognition",
+            "status": "failed",
+            "run_id": result.run.id,
+            "detail": result.detail,
+            "envelope": _envelope_payload(result.run.provenance),
+        }
+    )
 
 
 def _cmd_verify(args: argparse.Namespace) -> int:
@@ -400,17 +833,19 @@ def _cmd_provenance(args: argparse.Namespace) -> int:
 
 
 def _cmd_segment(args: argparse.Namespace) -> int:
+    _require_scale_choice(args)
     presented = _presented_bytes(args.path)
     segmented = _segment_presented(args, presented)
     if not isinstance(segmented, SegmentedOutline):
-        _print_failure(segmented)
+        _print_failure(segmented, args)
         return 1
-    _require_scale_pair(args.pixels_per_mm, args.uncertainty)
+    claim = _claim_for_provenance(args, segmented.run.provenance)
     if args.pixels_per_mm is None:
         _print_outline(
             segmented.outline,
             frame=segmented.frame.kind,
             envelope=segmented.run.provenance,
+            claim=claim,
         )
         return 0
     scaled = _apply_scale(segmented, args)
@@ -423,12 +858,13 @@ def _cmd_segment(args: argparse.Namespace) -> int:
 
 
 def _cmd_edge(args: argparse.Namespace) -> int:
-    _require_scale_pair(args.pixels_per_mm, args.uncertainty)
+    _require_scale_choice(args)
     presented = _presented_bytes(args.path)
     segmented = _segment_presented(args, presented)
     if not isinstance(segmented, SegmentedOutline):
-        _print_failure(segmented)
+        _print_failure(segmented, args)
         return 1
+    claim = _claim_for_provenance(args, segmented.run.provenance)
     if args.pixels_per_mm is None:
         traced = _trace(
             segmented.outline,
@@ -440,14 +876,19 @@ def _cmd_edge(args: argparse.Namespace) -> int:
         scaled = _apply_scale(segmented, args)
         traced = _trace(scaled.outline, scaled.frame, scaled.run.provenance, args)
     if isinstance(traced, FailedEdgeChord):
-        _print_run_failure("FailedEdgeChord", traced.run.id)
+        _print_run_failure("FailedEdgeChord", traced.run.id, claim)
         return 1
     _print_edges(traced)
     return 0
 
 
 def _cmd_rank(args: argparse.Namespace) -> int:
-    prepared = _pool(args, "A BenchmarkLabel join file is not a rank path.")
+    review_count = require_review_count(args.n)
+    prepared = _pool(
+        args,
+        "A BenchmarkLabel join file is not a rank path.",
+        allow_pixels=True,
+    )
     if isinstance(prepared, int):
         return prepared
     result = PairwiseJoinLog().propose(
@@ -456,16 +897,24 @@ def _cmd_rank(args: argparse.Namespace) -> int:
         recorded_at=_utc_now(),
     )
     if isinstance(result, FailedPairwiseJoin):
-        _print_run_failure("FailedPairwiseJoin", result.run.id)
+        _print_run_failure(
+            "FailedPairwiseJoin",
+            result.run.id,
+            _claim_for_chords(args, prepared),
+        )
         return 1
     _print_ranked(
         result,
         physical_join_order(result.joins, (result.run,), result.proposed),
+        _claim_for_chords(args, prepared),
+        review_count=review_count,
     )
     return 0
 
 
 def _cmd_recall(args: argparse.Namespace) -> int:
+    _require_scale_choice(args)
+    _refuse_claimed_calibration(args)
     prepared = _pool(args, "A BenchmarkLabel join file is not a recall path.")
     if isinstance(prepared, int):
         return prepared
@@ -622,7 +1071,8 @@ def _assembly_search(
     """
     for path, _label in _image_pairs(args.images):
         _refuse_join_label_path(path, refuse_message)
-    _require_scale_pair(args.pixels_per_mm, args.uncertainty)
+    _require_scale_choice(args)
+    _refuse_claimed_calibration(args)
     page = _page_frame(args)
     if args.pixels_per_mm is None or page is None:
         return (_failed_assembly_search(args), None)
@@ -693,7 +1143,7 @@ def _millimetre_pool(args: argparse.Namespace) -> _MillimetrePool | int:
         presented = _presented_bytes(path)
         segmented = _segment_presented(args, presented, label)
         if not isinstance(segmented, SegmentedOutline):
-            _print_failure(segmented)
+            _print_failure(segmented, args)
             return 1
         scaled = _apply_scale(segmented, args)
         traced = _trace(scaled.outline, scaled.frame, scaled.run.provenance, args)
@@ -709,6 +1159,7 @@ def _millimetre_pool(args: argparse.Namespace) -> _MillimetrePool | int:
                 envelope=traced.run.provenance,
                 observation=scaled.observation,
                 transform=scaled.transform,
+                outline=scaled.outline.polygon,
             )
         )
         outlines.append(_fragment_outline(fragment, scaled))
@@ -788,7 +1239,7 @@ def _cmd_agree(args: argparse.Namespace) -> int:
     presented = _presented_bytes(args.path)
     segmented = _segment_presented(args, presented)
     if not isinstance(segmented, SegmentedOutline):
-        _print_failure(segmented)
+        _print_failure(segmented, args)
         return 1
     if args.frame != segmented.frame.kind:
         raise ValueError("Outline agreement uses the segmented outline's frame.")
@@ -817,12 +1268,85 @@ def _segment_presented(
         code_version=args.code_version,
         recorded_at=_utc_now(),
         expected_hash=getattr(args, "expected", None),
+        enclosed_background_treatment=getattr(
+            args, "enclosed_background_treatment", None
+        ),
+        border_mount_treatment=getattr(args, "border_mount_treatment", None),
     )
 
 
 def _require_scale_pair(pixels_per_mm: float | None, uncertainty: float | None) -> None:
     if (pixels_per_mm is None) != (uncertainty is None):
         raise ValueError("pixels_per_mm and uncertainty are supplied together.")
+
+
+def _claimed_ppi(args: argparse.Namespace) -> float | None:
+    return getattr(args, "claimed_ppi", None)
+
+
+def _require_scale_choice(args: argparse.Namespace) -> None:
+    claimed = _claimed_ppi(args)
+    if claimed is not None and (
+        args.pixels_per_mm is not None or args.uncertainty is not None
+    ):
+        raise ValueError("claimed_resolution_ppi is not a measured pixels_per_mm.")
+    _require_scale_pair(args.pixels_per_mm, args.uncertainty)
+
+
+def _refuse_claimed_calibration(args: argparse.Namespace) -> None:
+    if _claimed_ppi(args) is not None:
+        raise ValueError("A claimed resolution does not populate calibration.")
+
+
+def _claim_for_provenance(
+    args: argparse.Namespace, provenance: ProvenanceEnvelope
+) -> ClaimedResolution | None:
+    claimed = _claimed_ppi(args)
+    if claimed is None:
+        return None
+    return record_claimed_resolution(
+        claimed,
+        source_hashes=provenance.source_hashes,
+        code_version=provenance.code_version,
+        decoder_name=provenance.decoder_name,
+        decoder_version=provenance.decoder_version,
+        recorded_at=_utc_now(),
+    )
+
+
+def _claim_for_chords(
+    args: argparse.Namespace, chords: Sequence[FragmentChords]
+) -> ClaimedResolution | None:
+    claimed = _claimed_ppi(args)
+    if claimed is None:
+        return None
+    hashes = tuple(
+        sorted({digest for item in chords for digest in item.envelope.source_hashes})
+    )
+    decoders = {
+        (item.envelope.decoder_name, item.envelope.decoder_version) for item in chords
+    }
+    if len(decoders) == 1:
+        decoder_name, decoder_version = next(iter(decoders))
+    else:
+        decoder_name, decoder_version = ABSENT, ABSENT
+    return record_claimed_resolution(
+        claimed,
+        source_hashes=hashes,
+        code_version=args.code_version,
+        decoder_name=decoder_name,
+        decoder_version=decoder_version,
+        recorded_at=_utc_now(),
+    )
+
+
+def _claimed_payload(claim: ClaimedResolution) -> dict[str, Any]:
+    return {
+        "evidence_description": "claimed resolution",
+        "claimed_resolution_ppi": claim.claimed_resolution_ppi,
+        "calibration": ABSENT,
+        "envelope": _envelope_payload(claim.run.provenance),
+    }
 
 
 def _apply_scale(
@@ -852,14 +1376,31 @@ def _trace(
     frame: CoordinateFrame,
     envelope: ProvenanceEnvelope,
     args: argparse.Namespace,
+    *,
+    tractable: bool = False,
 ) -> ChordEdges | FailedEdgeChord:
+    """Trace chords. ``tractable`` subsamples a contour that would not finish.
+
+    ``prw edge`` and assembly search leave ``tractable`` false, so a zero
+    millimetre minimum still lists every positive-length side.
+    """
+    recorded_at = _utc_now()
+    if tractable:
+        return EdgeChordLog().build_tractable(
+            outline,
+            frame,
+            envelope,
+            minimum_edge_length_mm=args.minimum_edge_length_mm,
+            code_version=args.code_version,
+            recorded_at=recorded_at,
+        )
     return EdgeChordLog().build(
         outline,
         frame,
         envelope,
         minimum_edge_length_mm=args.minimum_edge_length_mm,
         code_version=args.code_version,
-        recorded_at=_utc_now(),
+        recorded_at=recorded_at,
     )
 
 
@@ -878,19 +1419,21 @@ def _image_pairs(images: Sequence[Sequence[str]]) -> tuple[tuple[Path, str], ...
 def _pool(
     args: argparse.Namespace,
     refuse_message: str,
+    *,
+    allow_pixels: bool = False,
 ) -> tuple[FragmentChords, ...] | int:
     pairs = _image_pairs(args.images)
     for path, _label in pairs:
         _refuse_join_label_path(path, refuse_message)
-    _require_scale_pair(args.pixels_per_mm, args.uncertainty)
+    _require_scale_choice(args)
     pool: list[FragmentChords] = []
     for path, label in pairs:
         presented = _presented_bytes(path)
         segmented = _segment_presented(args, presented, label)
         if not isinstance(segmented, SegmentedOutline):
-            _print_failure(segmented)
+            _print_failure(segmented, args)
             return 1
-        contribution = _chords_for(segmented, args)
+        contribution = _chords_for(segmented, args, allow_pixels=allow_pixels)
         if isinstance(contribution, FailedEdgeChord):
             _print_run_failure("FailedEdgeChord", contribution.run.id)
             return 1
@@ -901,17 +1444,47 @@ def _pool(
 def _chords_for(
     segmented: SegmentedOutline,
     args: argparse.Namespace,
+    *,
+    allow_pixels: bool = False,
 ) -> FragmentChords | FailedEdgeChord:
     fragment = segmented.fragment.confirm()
     if args.pixels_per_mm is None:
+        if not allow_pixels:
+            return FragmentChords(
+                fragment=fragment,
+                frame=segmented.frame,
+                edges=(),
+                envelope=segmented.run.provenance,
+            )
+        if args.minimum_edge_length_mm != 0.0:
+            raise ValueError(
+                "minimum_edge_length_mm applies only when pixels_per_mm is measured."
+            )
+        traced = EdgeChordLog().build_tractable(
+            segmented.outline,
+            segmented.frame,
+            segmented.run.provenance,
+            minimum_edge_length_px=0.0,
+            code_version=args.code_version,
+            recorded_at=_utc_now(),
+        )
+        if isinstance(traced, FailedEdgeChord):
+            return traced
         return FragmentChords(
             fragment=fragment,
-            frame=segmented.frame,
-            edges=(),
-            envelope=segmented.run.provenance,
+            frame=traced.frame,
+            edges=traced.edges,
+            envelope=traced.run.provenance,
+            outline=segmented.outline.polygon,
         )
     scaled = _apply_scale(segmented, args)
-    traced = _trace(scaled.outline, scaled.frame, scaled.run.provenance, args)
+    traced = _trace(
+        scaled.outline,
+        scaled.frame,
+        scaled.run.provenance,
+        args,
+        tractable=True,
+    )
     if isinstance(traced, FailedEdgeChord):
         return traced
     return FragmentChords(
@@ -921,6 +1494,7 @@ def _chords_for(
         envelope=traced.run.provenance,
         observation=scaled.observation,
         transform=scaled.transform,
+        outline=scaled.outline.polygon,
     )
 
 
@@ -968,28 +1542,49 @@ def _print_edges(result: ChordEdges) -> None:
 def _print_ranked(
     result: PairwiseJoins,
     ordered: Sequence[JoinHypothesis],
+    claim: ClaimedResolution | None = None,
+    *,
+    review_count: int,
 ) -> None:
-    _print_record(
-        {
-            "record": "physical_join_order",
-            "joins": [
-                {
-                    "id": join.id,
-                    "epistemic_class": join.epistemic_class,
-                    "fragment_a_id": join.fragment_a_id,
-                    "fragment_b_id": join.fragment_b_id,
-                    "score": join.scores[0].value,
-                    "channel": join.scores[0].channel,
-                }
-                for join in ordered
-            ],
-            "envelope": _envelope_payload(result.run.provenance),
-        }
-    )
+    count = require_review_count(review_count)
+    shown = tuple(ordered[:count])
+    payload: dict[str, Any] = {
+        "record": "physical_join_order",
+        "slice": "top_n",
+        "n": count,
+        "hypothesis_count": len(ordered),
+        "joins": [
+            {
+                "id": join.id,
+                "epistemic_class": join.epistemic_class,
+                "fragment_a_id": join.fragment_a_id,
+                "fragment_b_id": join.fragment_b_id,
+                "score": join.scores[0].value,
+                "channel": join.scores[0].channel,
+            }
+            for join in shown
+        ],
+        "envelope": _envelope_payload(result.run.provenance),
+    }
+    parameters = json.loads(result.run.provenance.parameter_blob)
+    if parameters.get("length_unit") == "px":
+        payload["frame"] = "source_pixels"
+        payload["length_unit"] = "px"
+        payload["calibration"] = ABSENT
+    if claim is not None:
+        payload["claimed_resolution"] = _claimed_payload(claim)
+    _print_record(payload)
 
 
-def _print_run_failure(record: str, run_id: uuid.UUID) -> None:
-    _print_record({"record": record, "run_id": run_id, "status": "failed"})
+def _print_run_failure(
+    record: str,
+    run_id: uuid.UUID,
+    claim: ClaimedResolution | None = None,
+) -> None:
+    payload: dict[str, Any] = {"record": record, "run_id": run_id, "status": "failed"}
+    if claim is not None:
+        payload["claimed_resolution"] = _claimed_payload(claim)
+    _print_record(payload)
 
 
 def _refuse_join_label_path(path: Path, message: str) -> None:
@@ -1008,21 +1603,23 @@ def _print_outline(
     *,
     frame: str,
     envelope: ProvenanceEnvelope,
+    claim: ClaimedResolution | None = None,
 ) -> None:
-    _print_record(
-        {
-            "record": "FragmentOutlineRevision",
-            "epistemic_class": outline.epistemic_class,
-            "producer": outline.producer,
-            "frame": frame,
-            "polygon": outline.polygon,
-            "id": outline.id,
-            "envelope": _envelope_payload(envelope),
-        }
-    )
+    payload: dict[str, Any] = {
+        "record": "FragmentOutlineRevision",
+        "epistemic_class": outline.epistemic_class,
+        "producer": outline.producer,
+        "frame": frame,
+        "polygon": outline.polygon,
+        "id": outline.id,
+        "envelope": _envelope_payload(envelope),
+    }
+    if claim is not None:
+        payload["claimed_resolution"] = _claimed_payload(claim)
+    _print_record(payload)
 
 
-def _print_failure(result: object) -> None:
+def _print_failure(result: object, args: argparse.Namespace | None = None) -> None:
     if isinstance(result, IntegrityFailure):
         _print_record(
             {
@@ -1048,13 +1645,16 @@ def _print_failure(result: object) -> None:
         _print_record({"record": "TiffDecodeFailure", "kind": result.kind})
         return
     if isinstance(result, FailedSegmentation):
-        _print_record(
-            {
-                "record": "FailedSegmentation",
-                "kind": result.kind,
-                "run_id": result.run.id,
-            }
-        )
+        payload: dict[str, Any] = {
+            "record": "FailedSegmentation",
+            "kind": result.kind,
+            "run_id": result.run.id,
+        }
+        if args is not None:
+            claim = _claim_for_provenance(args, result.run.provenance)
+            if claim is not None:
+                payload["claimed_resolution"] = _claimed_payload(claim)
+        _print_record(payload)
         return
     raise ValueError("Segmentation returned an unknown record.")
 
@@ -1163,6 +1763,108 @@ def _parse_point(text: str) -> tuple[float, float]:
         raise ValueError("A polygon vertex is x,y.") from exc
 
 
+def _cmd_language(args: argparse.Namespace) -> int:
+    if args.input is not None and _language_flags_present(args):
+        raise ValueError("Language input is a JSON file or flags, not both.")
+    if args.input is not None:
+        request = load_language_input(args.input)
+    else:
+        hypothesis_id = _cli_uuid(args.hypothesis_id, "hypothesis_id")
+        if hypothesis_id is None or args.hypothesis_type is None:
+            raise ValueError("Language input is a JSON file or one hypothesis.")
+        if args.script is None or args.language_tag is None:
+            raise ValueError("script and language are non-empty tags.")
+        request = one_hypothesis_request(
+            source_hashes=tuple(args.source_hash),
+            hypothesis_id=hypothesis_id,
+            hypothesis_type=args.hypothesis_type,
+            script=args.script,
+            language=args.language_tag,
+            graphemes=tuple(_parse_grapheme_flag(item) for item in args.grapheme),
+            physical_run_id=_cli_uuid(args.physical_run_id, "physical_run_id"),
+            physical_outcome=args.physical_outcome,
+            supplied_text=args.supplied_text,
+            supplied_label=args.supplied_label,
+            supplied_treatment=args.supplied_treatment,
+        )
+    result = LanguageScoreLog().score(
+        request,
+        code_version=args.code_version,
+        recorded_at=args.recorded_at,
+    )
+    _print_language(result)
+    return 0
+
+
+def _language_flags_present(args: argparse.Namespace) -> bool:
+    return any(
+        (
+            args.hypothesis_id is not None,
+            args.hypothesis_type is not None,
+            args.physical_outcome is not None,
+            args.physical_run_id is not None,
+            bool(args.source_hash),
+            bool(args.grapheme),
+            args.script is not None,
+            args.language_tag is not None,
+            args.supplied_text is not None,
+            args.supplied_label is not None,
+            args.supplied_treatment is not None,
+        )
+    )
+
+
+def _cli_uuid(value: str | None, label: str) -> uuid.UUID | None:
+    if value is None:
+        return None
+    try:
+        return uuid.UUID(value)
+    except ValueError as exc:
+        raise ValueError(f"{label} is a UUID.") from exc
+
+
+def _parse_grapheme_flag(token: str) -> tuple[str, str]:
+    text, separator, status = token.rpartition("=")
+    if separator != "=" or text == "" or status == "":
+        raise ValueError("A grapheme is text=text_status.")
+    return text, status
+
+
+def _print_language(result: LanguageScoreRun) -> None:
+    def annotation(item: LanguageAnnotation) -> dict[str, Any]:
+        return {
+            "hypothesis_id": item.hypothesis_id,
+            "hypothesis_type": item.hypothesis_type,
+            "score": {
+                "value": item.score.value,
+                "run_id": item.score.run_id,
+                "channel": item.score.channel,
+                "hypothesis_type": item.score.hypothesis_type,
+            },
+        }
+
+    _print_record(
+        {
+            "record": "LanguageScores",
+            "run_id": result.run.id,
+            "status": result.run.status,
+            "joins": [annotation(item) for item in result.joins],
+            "assemblies": [annotation(item) for item in result.assemblies],
+            "screening": [
+                {
+                    "id": event.id,
+                    "hypothesis_id": event.hypothesis_id,
+                    "gate": event.gate,
+                    "outcome": event.outcome,
+                    "run_id": event.run_id,
+                }
+                for event in result.screening
+            ],
+            "envelope": _envelope_payload(result.run.provenance),
+        }
+    )
+
+
 _COMMANDS = {
     "verify": _cmd_verify,
     "frame": _cmd_frame,
@@ -1177,6 +1879,9 @@ _COMMANDS = {
     "assembly-rank": _cmd_assembly_rank,
     "placement-error": _cmd_placement_error,
     "join-presence": _cmd_join_presence,
+    "recognize": _cmd_recognize,
+    "character-error": _cmd_character_error,
+    "language": _cmd_language,
 }
 
 

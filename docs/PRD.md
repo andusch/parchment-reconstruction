@@ -1,11 +1,11 @@
 # Product requirements
 
 - Status: Draft for review
-- Phase: P0 (documentation only)
+- Phase: living requirements. The checkout contains the headless CLI through the P4 assembly commands, a thin review window for ranked joins, the P5-02 line recognizer, the P5-04 synthetic character-error report, and the P6-02 language channel. P5's official exit criteria are met. The character-error number is a synthetic-fixture result: edit distance 1 over reference length 22. It does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. [Q-SCI-06](DATA_MODEL.md#q-sci-06) and [Q-SCI-13](DATA_MODEL.md#q-sci-13) stay open. P6 is not complete. The later end-state below is not shipped.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
-P0 specifies the product. It does not implement the functional requirements below.
+These requirements describe the product. The P0 exit was the documentation set. The tree now contains `src/` and the CLI named in [USAGE.md](USAGE.md). That software is the headless path through assembly reports, plus the thin join-review window. It is not the later end-state in the workflow below.
 
 ## Problem
 
@@ -68,22 +68,20 @@ Step 11 of the workflow writes one of the two bundles in [ADR-0012](adr/0012-exp
 
 The first product does not claim a recovered original, host cloud collaboration, or publish an edition by itself. Non-Greek HTR, rolls, 3D geometry, and multispectral capture are outside the first product. Multispectral capture is [Q-SCI-18](SCAN_PROTOCOL.md#q-sci-18). Rolls and irregular sheets are [Q-SCI-01](ALGORITHM.md#q-sci-01).
 
-P0 delivers none of FR-1 through FR-6 as software.
+The checkout's software is checksum verification, coordinate frames, provenance envelopes, synthetic fixtures, segmentation, outline agreement, chord edges, pairwise join ranking, join recall, assembly search, assembly rank, placement error, end-to-end join presence, a thin window that lists ranked joins, line recognition on an operator-supplied image when the optional `htr` group and a local `medium.safetensors` are present, a synthetic-fixture character-error report, and the `language` channel from [P6-02](../tasks/P6-02.md). Qt assemblies and readings, scholarly export, a stored project, and a CLI command that writes a human outline or a validation decision stay later. The declared weighted sum and the language-score quality report also stay later. [Q-SCI-16](EVALUATION.md#q-sci-16) is closed. [P5-04](../tasks/P5-04.md) reports character error rate on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. FR-1 through FR-6 remain the full workflow above. That slice is the current tree.
 
 ## Success criteria
 
-P0 succeeds when the documents in the [roadmap](ROADMAP.md#p0) exist, question IDs match across documents, ADR statuses are explicit, and no application tree exists.
-
-The later product succeeds when a scholar can complete the workflow above on local files, every displayed reading shows text status and epistemic class, and an export lets a reviewer recompute the recorded checksums and see the hypothesis labels. Numeric accuracy targets belong to [EVALUATION.md](EVALUATION.md) and stay unmet until the named benchmarks exist.
+P0 succeeded when the documents in the [roadmap](ROADMAP.md#p0) exist, question IDs match across documents, and ADR statuses are explicit. The application tree now exists. The later product succeeds when a scholar can complete the workflow above on local files, every displayed reading shows text status and epistemic class, and an export lets a reviewer recompute the recorded checksums and see the hypothesis labels. Numeric accuracy targets belong to [EVALUATION.md](EVALUATION.md) and stay unmet until the named benchmarks exist.
 
 ## Working assumptions
 
-These assumptions keep the documents coherent. Each one stays open until its question is closed.
+These assumptions keep the documents coherent. An open item stays labeled until its question is closed.
 
 - A project is a fragment pool plus one or more hypothesized pages. Multi-manuscript collections are outside the first product. Retires with [Q-PRD-02](#q-prd-02).
 - Recto and verso are both captured when both faces exist. How they constrain assembly is undecided. Related: [Q-PRD-03](#q-prd-03).
 - The first geometric discussion assumes an approximately rectangular leaf and rigid placements. See [ADR-0008](adr/0008-rigid-rectangular-page.md).
-- Physical, HTR, and language scores stay on separate channels until a fusion policy is accepted. See [ADR-0009](adr/0009-separate-score-channels.md).
+- Physical, HTR, and language scores stay stored as separate channels. The accepted default sort is a declared weighted sum in the parameter blob. [ADR-0009](adr/0009-separate-score-channels.md) is accepted as option 2. [P6-01](../tasks/P6-01.md) records that acceptance and does not implement the sum.
 
 ## Open questions
 

@@ -118,19 +118,17 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 
 ### Q-SCI-04
 
+- **Status.** Closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md) and [P5-01](../tasks/P5-01.md).
 - **Owning document.** [ALGORITHM.md](ALGORITHM.md#q-sci-04)
-- **Question.** Which Greek hands and periods are in scope, and how are nomina sacra, abbreviations, and mixed-script pages stored?
-- **Why it matters.** Storage is already decided: readings carry `script` and `language`, stored text is Unicode NFC, and comparison may strip accents and normalize final sigma. Storage never does those steps. A page is never forced through a Greek-only reading. HTR and language scoring are only meaningful inside a declared corpus of hands and conventions. The full ADR is Phase 5.
-- **Options.** A named subset chosen before P5; all polytonic Greek in one model; separate models for majuscule and minuscule. Separately, for nomina sacra, abbreviations, and mixed-script pages: record them under their own script or language tag and leave them unscored; or defer a representation until the Phase 5 ADR.
-- **Blocks.** P5 model choice, and any scoring that would expand abbreviations or flatten nomina sacra.
+- **Decision.** One model covers all polytonic Greek. Separate majuscule and minuscule models are not used. Nomina sacra, abbreviations, and mixed-script pages are recorded under their own `script` or `language` tag and left unscored. Storage is unchanged. A reading carries `script` and `language`. Stored text is Unicode NFC. Comparison and matching may strip accents and normalize final sigma. Storage never does those stripping steps. PP-OCRv6 medium emits Unicode NFD. An implementation normalizes that output to NFC before storage. That step is an adapter. It is not a change to the storage rule, and this close-out does not implement it. [P5-02](../tasks/P5-02.md) normalizes model output to NFC before storage. The PP-OCR card does not say "polytonic" and does not claim majuscule, papyrus, or inscription coverage. The product scope remains one model for all polytonic Greek, and this is the chosen model.
+- **Blocks.** Nothing further for the hand scope or for storing those pages. Scoring that expands abbreviations or flattens nomina sacra stays out. [Q-SCI-16](EVALUATION.md#q-sci-16) is closed by [P5-03](../tasks/P5-03.md). The abbreviation policy is frozen. [P5-04](../tasks/P5-04.md) reports character error rate on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number is a synthetic-fixture result. It does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. The card's cited Ancient Greek CER 7.21% and WER 44.03% stay citations only and are not compared with this figure. P5's official exit criteria are met. [Q-SCI-06](DATA_MODEL.md#q-sci-06) and [Q-SCI-13](DATA_MODEL.md#q-sci-13) stay open and do not block that exit. [Q-SCI-15](EVALUATION.md#q-sci-15) still blocks an accuracy claim on a real manuscript.
 
 ### Q-SCI-05
 
+- **Status.** Closed by [P6-01](../tasks/P6-01.md). No ADR: the question does not touch evidence semantics, project format, a public API, or privacy policy. Supplied text already has epistemic class `hypothesis` on a scholarly restoration. This scoring treatment does not re-type a grapheme. Andu approved the policy on 2026-11-15 (Asia/Hong_Kong), in the Elon · Coding chat, after [P5-04](../tasks/P5-04.md) (PR #28) merged to master.
 - **Owning document.** [ALGORITHM.md](ALGORITHM.md#q-sci-05)
-- **Question.** May language scoring cross a physical gap using supplied letters?
-- **Why it matters.** Supplied letters are scholarly restoration. Scoring them as if they were observed ink feeds the editorial guess back into the ranking.
-- **Options.** No, score only `human_read`, `unclear`, and `ocr_inferred` text; yes, include `supplied` text with an explicit label and a recorded treatment; yes, with no distinction.
-- **Blocks.** P6. Until the question closes, the language stage excludes `supplied` text.
+- **Decision.** Yes, include supplied text with an explicit label and a recorded treatment. Language scoring may use supplied letters only with that label and treatment. Language still does not create a join that geometry rejected. Training on scholarly restoration stays out of scope. [P6-02](../tasks/P6-02.md) implements `admitted_reading_language` version `1`. Supplied letters enter a score only with the label and treatment recorded in that run's parameter blob. The stage still does not train on scholarly restoration and does not create a join.
+- **Blocks.** Nothing further for this policy. The language-score quality report, the declared weighted sum, and calibration-uncertainty propagation remain unimplemented.
 
 ### Q-SCI-06
 
@@ -158,11 +156,10 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 
 ### Q-SCI-09
 
+- **Status.** Closed by [ADR-0009](adr/0009-separate-score-channels.md), accepted as option 2, and by [P6-01](../tasks/P6-01.md). Andu accepted the ADR on 2026-11-15 (Asia/Hong_Kong), in the Elon · Coding chat, after [P5-04](../tasks/P5-04.md) (PR #28) merged to master.
 - **Owning document.** [ALGORITHM.md](ALGORITHM.md#q-sci-09)
-- **Question.** May score channels be fused for a default sort, and by which policy?
-- **Why it matters.** A single sort key can hide a strong physical join with a weak language score, or the reverse.
-- **Options.** Do not fuse, and let the scholar choose the sort channel; a declared weighted sum stored in the parameter blob; a learned fusion after a separate study.
-- **Blocks.** A fused default sort in P6. [ADR-0009](adr/0009-separate-score-channels.md) recommends separate channels until this question closes.
+- **Decision.** Store `physical`, `htr`, and `language` as separate channels, and also allow a declared weighted sum in the parameter blob as the default sort. This close-out does not pick weight values and does not write a fused value. Accepting option 2 is an algorithm change. The later implementation needs a benchmark comparison on the frozen fixture. This close-out does not write that comparison. Language scoring may annotate only hypotheses the physical search already admitted. It does not create joins. Scores remain uncalibrated ranking features. They are not probabilities.
+- **Blocks.** Nothing further for the fusion policy. The declared weighted sum remains unimplemented.
 
 ### Q-SCI-10
 
@@ -196,11 +193,10 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 
 ### Q-SCI-14
 
+- **Status.** Closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md) and [P5-01](../tasks/P5-01.md).
 - **Owning document.** [ALGORITHM.md](ALGORITHM.md#q-sci-14)
-- **Question.** Which local HTR model, license, and weight hash are required, and is a download ever allowed?
-- **Why it matters.** Weights are code-like, licensed, and large. A downloader is a network call.
-- **Options.** A named local model, reviewed license, and a recorded weight hash, with weights provided from a local path; no model in the first releases; a download only after a separate implementation approval.
-- **Blocks.** P5. P0 approves no model, no weight file, and no download. See [ADR-0010](adr/0010-local-greek-htr-runtime.md).
+- **Decision.** The model is PP-OCRv6 medium, file `medium.safetensors`, by Benjamin Kiessling, ALMAnaCH, Inria Paris, published 4 August 2026, v1. The canonical record is <https://zenodo.org/records/21788410> and <https://doi.org/10.5281/zenodo.21788410> (`10.5281/zenodo.21788410`). An unofficial Hub mirror is not canonical. The license is Apache License 2.0 (<https://www.apache.org/licenses/LICENSE-2.0>). Attribution and notices are required. Some training datasets are private and not redistributable. That does not change the Apache-2.0 grant on the published weights. Zenodo does not publish a SHA-256 for `medium.safetensors`. This record does not supply one. The Zenodo MD5 is `e3411a453ce3b9e9efae3f8631d85762`. That MD5 is not a provenance `model_hash`. The record states 63.8 MB. Official use on the card is Kraken >= 7.1.0, `ocr -m medium.safetensors`. Ancient Greek training sources listed on the card are EPARCHOS, HPGTR, HTR_CPgr23 (Palatinus graecus 23), and Stavronikita Monastery collections 53, 79, and 114, plus private datasets and synthetic augmentation. The card cites Ancient Greek CER 7.21% and WER 44.03% on 451 lines, greedy CTC, NFD and whitespace. Those figures are the card's. Weights are supplied from a local path in the default process. A network download is allowed only after a later, separate implementation approval. [ADR-0001](adr/0001-local-only-processing.md) stays in force. This close-out does not fetch the file and does not add it to Git. The model was chosen because it is the licensed multi-corpus Ancient Greek handwriting model. Licensed alternatives that were found are also Kraken models. The only native `.pt` candidate found had no license on its model card.
+- **Blocks.** Nothing further for the named model, its license, or the local-path rule. A download remains a separate implementation approval. [Q-SCI-16](EVALUATION.md#q-sci-16) is closed by [P5-03](../tasks/P5-03.md). The abbreviation policy is frozen. [P5-04](../tasks/P5-04.md) reports character error rate on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number is a synthetic-fixture result. It does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. The card's cited Ancient Greek CER 7.21% and WER 44.03% stay citations only and are not compared with this figure. P5's official exit criteria are met. [Q-SCI-06](DATA_MODEL.md#q-sci-06) and [Q-SCI-13](DATA_MODEL.md#q-sci-13) stay open and do not block that exit. [Q-SCI-15](EVALUATION.md#q-sci-15) still blocks an accuracy claim on a real manuscript.
 
 ### Q-SCI-15
 
@@ -213,11 +209,10 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 
 ### Q-SCI-16
 
+- **Status.** Closed by [P5-03](../tasks/P5-03.md). No ADR: the question does not touch evidence semantics, project format, a public API, or privacy policy. Andu approved the policy on 2026-11-14 (Asia/Hong_Kong), after [P5-02](../tasks/P5-02.md) merged to master.
 - **Owning document.** [EVALUATION.md](EVALUATION.md#q-sci-16)
-- **Question.** What abbreviation policy applies to character error rate?
-- **Why it matters.** Storage is Unicode NFC. Comparison and matching may strip accents and normalize final sigma, and storage never does. Abbreviations still change the character count. A policy chosen after scoring changes the metric.
-- **Options.** Abbreviations scored as written; abbreviations expanded before scoring; a written policy that freezes one of these before the first reportable run.
-- **Blocks.** Reporting character error rate. P5 writes no character-error number until the abbreviation policy is frozen. NFC storage does not by itself make the number reportable.
+- **Decision.** Lines the operator tags as a nomen sacrum, an abbreviation, or mixed-script stay unscored and are excluded from the character-error set. Every other scored line is compared as written. Abbreviations are not expanded. [ADR-0010](adr/0010-local-greek-htr-runtime.md) already records that abbreviation expansion can be unpredictable. Storage stays Unicode NFC. This close-out does not change the storage rule. Comparison may still strip accents and normalize final sigma, as the data model already allows. Storage never does those stripping steps. The policy is frozen before any reportable run. The PP-OCRv6 medium model card's cited Ancient Greek CER 7.21% and WER 44.03% stay citations only. This close-out reports no workbench character-error number. [P5-04](../tasks/P5-04.md) later reports the synthetic-fixture rate. The scored total is edit distance 1 over reference length 22. That number does not measure Ancient Greek handwriting, scholarly acceptability, or the model card, and it is not compared with the card's cited 7.21% CER or 44.03% WER.
+- **Blocks.** Nothing further for the abbreviation policy. [P5-04](../tasks/P5-04.md) reports character error rate on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number is a synthetic-fixture result. It does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. P5's official exit criteria are met. The report is what makes the synthetic-fixture number reportable under the frozen policy. [Q-SCI-06](DATA_MODEL.md#q-sci-06) and [Q-SCI-13](DATA_MODEL.md#q-sci-13) stay open and do not block that exit. [Q-SCI-15](EVALUATION.md#q-sci-15) still blocks an accuracy claim on a real manuscript.
 
 ### Q-SCI-17
 
@@ -296,11 +291,10 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 
 ### Q-ENG-03
 
+- **Status.** Closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md) and [P5-01](../tasks/P5-01.md).
 - **Owning document.** [ARCHITECTURE.md](ARCHITECTURE.md#q-eng-03)
-- **Question.** HTR runtime: ONNX Runtime, PyTorch, or an external local binary?
-- **Why it matters.** The runtime is a dependency with a license, a distribution size, and a possible network installer. No runtime is approved.
-- **Options.** ONNX Runtime; PyTorch; an external local binary invoked without a network call; defer HTR until P5.
-- **Blocks.** P5, together with [Q-SCI-14](ALGORITHM.md#q-sci-14). See [ADR-0010](adr/0010-local-greek-htr-runtime.md).
+- **Decision.** The product-facing HTR runtime is Kraken >= 7.1.0. This supersedes an earlier lean toward PyTorch with local weights. Kraken uses PyTorch underneath. A first-party `torch.load` trainer is not the runtime. Weights are the local file `medium.safetensors` (PP-OCRv6 medium). The default process does not download them. [P5-02](../tasks/P5-02.md) adds Kraken >= 7.1.0 in the optional `htr` group and the unfrozen `recognize` command. The group is not a default group. The Kraken package license is Apache-2.0, recorded on that ticket. A weight download remains a separate approval. The weight license is Apache-2.0, recorded in the ADR. The model was chosen because it is the licensed multi-corpus Ancient Greek handwriting model. Licensed alternatives that were found are also Kraken models. The only native `.pt` candidate found had no license on its model card.
+- **Blocks.** Nothing further for the runtime choice. [Q-SCI-16](EVALUATION.md#q-sci-16) is closed by [P5-03](../tasks/P5-03.md). The abbreviation policy is frozen. [P5-04](../tasks/P5-04.md) reports character error rate on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number is a synthetic-fixture result. It does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. P5's official exit criteria are met. [Q-SCI-06](DATA_MODEL.md#q-sci-06) and [Q-SCI-13](DATA_MODEL.md#q-sci-13) stay open and do not block that exit.
 
 ### Q-ENG-04
 

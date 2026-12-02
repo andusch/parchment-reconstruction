@@ -1,6 +1,6 @@
 # Parchment workbench verification map
 
-This directory is the maintained source for verifying the user-facing behavior of the parchment-workbench CLI. Read this index before driving the app, then use the matching feature file as the recipe.
+This directory is the maintained source for verifying the user-facing behavior of the parchment-workbench CLI and the review window. Read this index before driving the app, then use the matching feature file as the recipe.
 
 ## Baseline preconditions
 
@@ -9,10 +9,11 @@ This directory is the maintained source for verifying the user-facing behavior o
 - Require the line `prw-verify ready <run-id>` before exporting variables or driving a feature.
 - The instance is `$TMPDIR/prw-verify/<run-id>/`. It is outside the checkout. Its seed is one synthetic leaf: missing-fragment percentage `0`, edge erosion `0`, rotation `0`, lighting variation `0`, random seed `3`, and `code-version` equal to `git rev-parse HEAD` at launch.
 - Export doctor fields with `eval "$(uv run python .cursor/skills/verify-prw/verify_prw.py exports --run RUN_ID)"`.
-- Run `doctor --run "$RUN_ID"` and require `prw-verify doctor ok`, version `0.0.0`, and a `commands` line of `agree,assemble,assembly-rank,edge,frame,generate,join-presence,placement-error,provenance,rank,recall,segment,verify`.
+- Run `doctor --run "$RUN_ID"` and require `prw-verify doctor ok`, version `0.0.0`, and a `commands` line of `agree,assemble,assembly-rank,character-error,edge,frame,generate,join-presence,language,placement-error,provenance,rank,recall,recognize,segment,verify`.
 - Drive only the instance this launch created. A second run id is a second instance. The same run id refuses a concurrent drive.
-- There is no Qt shell, port, account, or project database. Do not open `data/`, `scans/`, `real_data/`, or a TIFF inside the checkout.
-- `agree`, `assemble`, `assembly-rank`, `edge`, `frame`, `join-presence`, `placement-error`, and `recall` are implemented commands and have no feature file. Do not report them as verified.
+- There is no port, account, or project database. Do not open `data/`, `scans/`, `real_data/`, or a TIFF inside the checkout.
+- `prw-review` is a separate console script. It is not one of the names on the `commands` line. The review-window feature drives it. `--program` defaults to `prw`.
+- Every name on the `commands` line has a feature file. `--claimed-ppi` and `--enclosed-background-treatment fill_without_4_interior` are covered on the USAGE paths in the segment, rank, recall, and assembly features. `--border-mount-treatment not_above_frame_split` is covered on the segment and rank features. Drive the feature file. Do not report a command as verified through a different command.
 
 ## Driving conventions
 
@@ -46,7 +47,19 @@ Keep implementation details out of the map. Name only user paths, stable handles
 
 - [Verify a source image](./verify-source.md) covers a matching checksum, a mismatch, a non-TIFF, and a missing path.
 - [Generate a synthetic leaf](./generate-fixtures.md) covers writing a leaf, repeating it, and refusing a project-directory destination.
-- [Segment a fragment](./segment-outline.md) covers a pixel outline, a millimetre outline, a checksum failure, and a missing path.
+- [Segment a fragment](./segment-outline.md) covers a pixel outline, a millimetre outline, `--claimed-ppi`, `--enclosed-background-treatment fill_without_4_interior`, `--border-mount-treatment not_above_frame_split`, a checksum failure, and a missing path.
 - [Segment a lossless master](./segment-lossless-master.md) covers a non-fixture TIFF outline, a rank of two such files, and unchanged bytes.
-- [Rank joins](./rank-joins.md) covers physical order, a missing scale, a BenchmarkLabel path, and a missing image.
+- [Name a millimetre frame](./frame-polygon.md) covers the centroid origin of a caller square.
+- [Trace chord edges](./edge-chords.md) covers millimetre chords and a missing scale.
+- [Rank joins](./rank-joins.md) covers physical order, the top-N print, `--n`, a missing scale, `--claimed-ppi`, `--border-mount-treatment not_above_frame_split`, a BenchmarkLabel path, two copies of one raster, and a missing image.
+- [Write join recall](./recall-joins.md) covers the sorted-id pair, the doctor-exported pair, and a rejected `--claimed-ppi`.
+- [Score an outline](./agree-outline.md) covers a caller polygon and a refused BenchmarkLabel path.
+- [Search assemblies](./assemble-search.md) covers a kept pair, a missing N, a missing page rectangle, and a rejected `--claimed-ppi`.
+- [Rank assemblies](./assembly-rank.md) covers physical assembly order and a rejected `--claimed-ppi`.
+- [Write placement error](./placement-error.md) covers the first placement-error report and a rejected `--claimed-ppi`.
+- [Write join presence](./join-presence.md) covers the first end-to-end join-presence report and a rejected `--claimed-ppi`.
 - [Record provenance](./provenance-envelope.md) covers a deterministic envelope, a seeded envelope, and a rejected parameter.
+- [Recognize a line](./recognize-line.md) covers a missing weight path and a missing htr group. It does not download weights.
+- [Report character error](./character-error.md) covers the frozen synthetic line fixture, the first character-error report, and a missing weight path. It does not download weights.
+- [Score language](./language-score.md) covers an admitted count, a repeated run, a physical exclusion, a hypothesis with no grapheme, and supplied letters that lack a treatment.
+- [Review ranked joins](./review-window.md) covers help, an offscreen list of hypotheses, Load synthetic pair, a BenchmarkLabel path, and a missing image.

@@ -1,10 +1,12 @@
 # Roadmap
 
 - Status: Draft for review
-- Phase: P2
+- Phase: P4 commands are in the tree. P5 is Done. P5-04 reports character error rate on a frozen synthetic line fixture: edit distance 1 over reference length 22. That number does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. Q-SCI-06 and Q-SCI-13 stay open and do not block that exit. Q-SCI-15 still blocks accuracy claims on real manuscripts. [P6-01](../tasks/P6-01.md) closed [Q-SCI-05](ALGORITHM.md#q-sci-05) and [Q-SCI-09](ALGORITHM.md#q-sci-09) and accepted [ADR-0009](adr/0009-separate-score-channels.md) option 2. [P6-02](../tasks/P6-02.md) implements the `language` channel. P6 is not complete.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 
 Phases are ordered by dependency. This document sets no dates. From P1 onward, a phase that changes a stored schema includes a migration and migration tests. A phase that changes an algorithm includes a benchmark comparison, as defined in [EVALUATION.md](EVALUATION.md).
+
+P0, P1, P2, and P3 tickets are Done. P4 tickets are Done. Assembly search, assembly rank, placement error, and end-to-end join presence are headless commands. [P5-02](../tasks/P5-02.md) adds the unfrozen `recognize` command: Kraken >= 7.1.0 in the optional `htr` group, local PP-OCRv6 medium weights, and `ocr_inferred` graphemes in Unicode NFC. The default process does not download weights. [P5-03](../tasks/P5-03.md) closes [Q-SCI-16](EVALUATION.md#q-sci-16). The abbreviation policy is frozen. [P5-04](../tasks/P5-04.md) reports character error rate on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number is a synthetic-fixture result. It does not measure Ancient Greek handwriting, scholarly acceptability, or the PP-OCRv6 medium model card. The card's cited Ancient Greek CER 7.21% and WER 44.03% stay citations only and are not compared with this figure. P5's official exit criteria are met. [Q-SCI-06](DATA_MODEL.md#q-sci-06) and [Q-SCI-13](DATA_MODEL.md#q-sci-13) stay open and do not block that exit. [Q-SCI-15](EVALUATION.md#q-sci-15) still blocks an accuracy claim on a real manuscript. [P6-01](../tasks/P6-01.md) closed [Q-SCI-05](ALGORITHM.md#q-sci-05) and [Q-SCI-09](ALGORITHM.md#q-sci-09) and accepted [ADR-0009](adr/0009-separate-score-channels.md) option 2. P6 is not complete. The thin join-review window recorded under P7 does not meet that phase's exit criteria. [P6-02](../tasks/P6-02.md) implements the `language` channel as `admitted_reading_language` version `1`. The declared weighted sum, the language-score quality report, calibration-uncertainty propagation, Qt assemblies and readings, scholarly export, a stored project, and a CLI command that writes a human outline or a validation decision stay later. P6 is not complete. P7 and P8 stay later.
 
 Closing a question that touches public APIs, project format, privacy policy, or evidence semantics requires an ADR and an explicit decision. See [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md).
 
@@ -26,6 +28,8 @@ Closing a question that touches public APIs, project format, privacy policy, or 
 
 **Blocked by.** Nothing further inside P0. Questions closed by an accepted ADR stay closed. The remaining questions in the index stay open on exit.
 
+Tickets [P0-01](../tasks/P0-01.md) through [P0-06](../tasks/P0-06.md) are Done.
+
 ## P1
 
 **Goal.** Add the package, ingest, checksum verification, coordinate frames, the provenance envelope, a synthetic fixture generator, and a CLI.
@@ -37,6 +41,8 @@ Closing a question that touches public APIs, project format, privacy policy, or 
 **Blocked by.** [Q-ENG-01](ARCHITECTURE.md#q-eng-01) before a project format is accepted. Millimetre origin and axes are [ADR-0011](adr/0011-frame-conventions.md). [Q-PRD-02](PRD.md#q-prd-02) may be followed only as a labeled working assumption.
 
 Packaging ([Q-ENG-02](ARCHITECTURE.md#q-eng-02)) is closed by [P1-01](../tasks/P1-01.md). The TIFF library ([Q-ENG-05](ARCHITECTURE.md#q-eng-05)) is closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md).
+
+Tickets [P1-01](../tasks/P1-01.md) through [P1-08](../tasks/P1-08.md) are Done.
 
 ## P2
 
@@ -60,9 +66,11 @@ Tickets: [P2-01](../tasks/P2-01.md) outline records, [P2-02](../tasks/P2-02.md) 
 
 **Blocked by.** [Q-SCI-07](ALGORITHM.md#q-sci-07) only if a triple-fragment type is required. Pairwise joins may proceed under the labeled proposal. [Q-SCI-19](ALGORITHM.md#q-sci-19) blocks using hair and flesh side. [Q-PRD-07](PRD.md#q-prd-07) blocks a capacity or performance target.
 
-Tickets: [P3-01](../tasks/P3-01.md) catalogued fragments, [P3-02](../tasks/P3-02.md) join records, [P3-03](../tasks/P3-03.md) chord edges, [P3-04](../tasks/P3-04.md) pairwise proposals, [P3-05](../tasks/P3-05.md) physical rank, [P3-06](../tasks/P3-06.md) outline invalidation, [P3-07](../tasks/P3-07.md) join recall at K, and [P3-08](../tasks/P3-08.md) headless CLI.
+Tickets: [P3-01](../tasks/P3-01.md) catalogued fragments, [P3-02](../tasks/P3-02.md) join records, [P3-03](../tasks/P3-03.md) chord edges, [P3-04](../tasks/P3-04.md) pairwise proposals, [P3-05](../tasks/P3-05.md) physical rank, [P3-06](../tasks/P3-06.md) outline invalidation, [P3-07](../tasks/P3-07.md) join recall at K, and [P3-08](../tasks/P3-08.md) headless CLI. Those tickets are Done.
 
 **Pilot-06.** [PILOT-06](../tasks/PILOT-06.md) records one synthetic pool whose `prw rank` list has join hypotheses, and the `prw-review` flags that load it. The operator note is [pilot-multi-fragment-pool.md](pilot-multi-fragment-pool.md). The rows stay hypotheses. The recall exit criterion above is unchanged.
+
+**Pilot-07.** [PILOT-07](../tasks/PILOT-07.md) adds [samples/fragmented-leaf](../samples/fragmented-leaf/README.md), a one-command way to materialize that leaf outside the checkout, and records `prw-review` in the verify-prw feature map. The rows stay hypotheses.
 
 ## P4
 
@@ -74,7 +82,7 @@ Tickets: [P3-01](../tasks/P3-01.md) catalogued fragments, [P3-02](../tasks/P3-02
 
 **Blocked by.** [Q-SCI-02](ALGORITHM.md#q-sci-02), [Q-SCI-03](ALGORITHM.md#q-sci-03), and [Q-SCI-08](ALGORITHM.md#q-sci-08) for any scientific claim beyond the synthetic fixture. [Q-SCI-01](ALGORITHM.md#q-sci-01) and [Q-SCI-20](ALGORITHM.md#q-sci-20) block claims outside the rigid-leaf proposal. [Q-PRD-03](PRD.md#q-prd-03) blocks face constraints.
 
-Tickets: [P4-01](../tasks/P4-01.md) page placements, [P4-02](../tasks/P4-02.md) screening events, [P4-03](../tasks/P4-03.md) assembly rank, [P4-04](../tasks/P4-04.md) rigid search, [P4-05](../tasks/P4-05.md) placement error, [P4-06](../tasks/P4-06.md) end-to-end join presence, and [P4-07](../tasks/P4-07.md) headless CLI.
+Tickets: [P4-01](../tasks/P4-01.md) page placements, [P4-02](../tasks/P4-02.md) screening events, [P4-03](../tasks/P4-03.md) assembly rank, [P4-04](../tasks/P4-04.md) rigid search, [P4-05](../tasks/P4-05.md) placement error, [P4-06](../tasks/P4-06.md) end-to-end join presence, and [P4-07](../tasks/P4-07.md) headless CLI. Those tickets are Done. The headless commands are `assemble`, `assembly-rank`, `placement-error`, and `join-presence`.
 
 ## P5
 
@@ -84,17 +92,21 @@ Tickets: [P4-01](../tasks/P4-01.md) page placements, [P4-02](../tasks/P4-02.md) 
 
 **Non-goals.** Renaming `ocr_inferred`. Treating model scores as probabilities. A network fetch of weights.
 
-**Blocked by.** [Q-SCI-04](ALGORITHM.md#q-sci-04), [Q-SCI-14](ALGORITHM.md#q-sci-14), and an approved dependency under [Q-ENG-03](ARCHITECTURE.md#q-eng-03). The Greek storage rules are already recorded; the full ADR is this phase. [Q-SCI-16](EVALUATION.md#q-sci-16) blocks a character-error number. [Q-SCI-06](DATA_MODEL.md#q-sci-06) blocks a show-through representation. [Q-SCI-13](DATA_MODEL.md#q-sci-13) blocks emitting lacunae as a finer status.
+**Blocked by.** Nothing in [Q-SCI-04](ALGORITHM.md#q-sci-04), [Q-SCI-14](ALGORITHM.md#q-sci-14), [Q-ENG-03](ARCHITECTURE.md#q-eng-03), or [Q-SCI-16](EVALUATION.md#q-sci-16). The first three are closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md) and [P5-01](../tasks/P5-01.md). [Q-SCI-16](EVALUATION.md#q-sci-16) is closed by [P5-03](../tasks/P5-03.md). The abbreviation policy was frozen before the reportable run. [P5-04](../tasks/P5-04.md) meets the character-error exit criterion on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. The default process still does not download weights ([ADR-0001](adr/0001-local-only-processing.md)). The Greek storage rules are unchanged. The chosen model emits Unicode NFD. [P5-02](../tasks/P5-02.md) normalizes that output to NFC before storage. [Q-SCI-06](DATA_MODEL.md#q-sci-06) blocks a show-through representation and does not block this exit. [Q-SCI-13](DATA_MODEL.md#q-sci-13) blocks emitting lacunae as a finer status and does not block this exit. [Q-SCI-15](EVALUATION.md#q-sci-15) still blocks an accuracy claim on a real manuscript.
+
+Ticket [P5-01](../tasks/P5-01.md) is Done. It records the runtime decision. Ticket [P5-02](../tasks/P5-02.md) adds the unfrozen `recognize` command and the optional `htr` group. The operator supplies the line image and a local `medium.safetensors`. This slice does not detect lines and does not write an `htr` score. Ticket [P5-03](../tasks/P5-03.md) is Done. It freezes the abbreviation policy and reports no number of its own. Ticket [P5-04](../tasks/P5-04.md) is Done. The unfrozen command is `character-error`. P5's official exit criteria are met.
 
 ## P6
 
 **Goal.** Add the `language` score channel on hypotheses the physical search already admitted.
 
-**Exit criteria.** Supplied text is excluded from scoring unless that inclusion has been accepted. Channels remain separate unless a fusion policy has been accepted. Language-score quality is reported with the metric in [EVALUATION.md](EVALUATION.md), not as character error rate. Calibration uncertainty is propagated into `physical` scores. P0 recorded that requirement and did not implement it.
+**Exit criteria.** Supplied-text inclusion is accepted. Language scoring may use supplied letters only with an explicit label and a recorded treatment ([Q-SCI-05](ALGORITHM.md#q-sci-05), closed by [P6-01](../tasks/P6-01.md)). The fusion policy is accepted. The accepted default sort is a declared weighted sum in the parameter blob ([Q-SCI-09](ALGORITHM.md#q-sci-09), [ADR-0009](adr/0009-separate-score-channels.md) option 2). [P6-02](../tasks/P6-02.md) implements the `language` channel. Remaining exit: report language-score quality with the metric in [EVALUATION.md](EVALUATION.md), not as character error rate; implement the declared weighted sum, with the frozen-fixture comparison; propagate calibration uncertainty into `physical` scores. P0 recorded that requirement and did not implement it.
 
 **Non-goals.** Creating joins from language scores. Training on scholarly restoration.
 
-**Blocked by.** [Q-SCI-05](ALGORITHM.md#q-sci-05) and [Q-SCI-09](ALGORITHM.md#q-sci-09).
+**Blocked by.** Nothing further from [Q-SCI-05](ALGORITHM.md#q-sci-05) or [Q-SCI-09](ALGORITHM.md#q-sci-09). Remaining P6 work is implementation, not an open policy question.
+
+Ticket [P6-01](../tasks/P6-01.md) is Done. It writes the two approved decisions and accepts ADR-0009 option 2. Ticket [P6-02](../tasks/P6-02.md) is Done. It implements the `language` channel. It does not implement the declared sum, a language-score quality report, or calibration-uncertainty propagation. P6 is not Done.
 
 ## P7
 
@@ -102,7 +114,7 @@ Tickets: [P4-01](../tasks/P4-01.md) page placements, [P4-02](../tasks/P4-02.md) 
 
 **Exit criteria.** Detection, search, and HTR run off the UI thread. Every reading shows text status and epistemic class. Validation does not delete alternatives. Rank 1 is labeled as a hypothesis.
 
-**Pilot-05.** [PILOT-05](../tasks/PILOT-05.md) and [ADR-0015](adr/0015-thin-review-window.md) ship a thin window for ranked joins on a synthetic pool. Rank 1 is labeled a hypothesis. A decision does not delete alternatives. Rank runs on a Qt thread. That slice does not meet the exit criteria above. Readings, assemblies, HTR, a worker process, roles, a desktop target, a named reconstruction, and the sync-folder warning remain. The pool those flags load when the list has join hypotheses is [pilot-multi-fragment-pool.md](pilot-multi-fragment-pool.md) ([PILOT-06](../tasks/PILOT-06.md)).
+**Pilot-05.** [PILOT-05](../tasks/PILOT-05.md) and [ADR-0015](adr/0015-thin-review-window.md) ship a thin window for ranked joins on a synthetic pool. Rank 1 is labeled a hypothesis. A decision does not delete alternatives. Rank runs on a Qt thread. That slice does not meet the exit criteria above. Readings, assemblies, HTR, a worker process, roles, a desktop target, a named reconstruction, and the sync-folder warning remain. The pool those flags load when the list has join hypotheses is [pilot-multi-fragment-pool.md](pilot-multi-fragment-pool.md) ([PILOT-06](../tasks/PILOT-06.md)). [PILOT-07](../tasks/PILOT-07.md) drives that window from verify-prw on the offscreen platform and adds the one-command sample.
 
 **Non-goals.** Cloud collaboration and automatic publication.
 

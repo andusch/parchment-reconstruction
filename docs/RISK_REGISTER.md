@@ -27,8 +27,8 @@ Each entry is open. P0 mitigations are documentary. Residual risk stays until a 
 - **Class.** Scientific
 - **What can go wrong.** Fused scores hide a contradiction between geometry and language.
 - **Consequence.** A sort key prefers a reading that the edges do not support, or hides a sound join with a weak language score.
-- **Current mitigation.** [ADR-0009](adr/0009-separate-score-channels.md) recommends separate `physical`, `htr`, and `language` channels. Fusion waits on [Q-SCI-09](ALGORITHM.md#q-sci-09).
-- **Residual status.** Open until that question stays closed in favor of separate channels or an explicit policy.
+- **Current mitigation.** [ADR-0009](adr/0009-separate-score-channels.md) is accepted as option 2. `physical`, `htr`, and `language` stay stored separately. The accepted default sort is a declared weighted sum in the parameter blob. [P6-01](../tasks/P6-01.md) closed [Q-SCI-09](ALGORITHM.md#q-sci-09) and does not write a fused value. Until a later ticket implements the sum, presentation does not invent a fused key.
+- **Residual status.** Open until that declared sum is implemented and the frozen-fixture comparison is written. A fused key can still hide a contradiction between geometry and language.
 
 ## R-04
 
@@ -59,16 +59,16 @@ Each entry is open. P0 mitigations are documentary. Residual risk stays until a 
 - **Class.** Scientific and integrity
 - **What can go wrong.** Supplied letters leak into language scoring.
 - **Consequence.** Editorial restoration reinforces itself through the `language` channel.
-- **Current mitigation.** The language stage excludes `supplied` text unless [Q-SCI-05](ALGORITHM.md#q-sci-05) is accepted.
-- **Residual status.** Open until P6 implements that exclusion and a test locks it.
+- **Current mitigation.** [Q-SCI-05](ALGORITHM.md#q-sci-05) is closed by [P6-01](../tasks/P6-01.md). [P6-02](../tasks/P6-02.md) implements `admitted_reading_language` version `1`. Supplied letters enter a score only with an explicit label and a recorded treatment, and only when eligible graphemes are already present. A test refuses a missing label or treatment. Training on scholarly restoration stays forbidden.
+- **Residual status.** Open for any later path that scores supplied letters without copying the label and the treatment into the parameter blob. The current scorer copies both. Labeled supplied letters still enter an admitted score, which is the accepted policy.
 
 ## R-08
 
 - **Class.** Privacy and engineering
 - **What can go wrong.** HTR weights are licensed incompatibly, or the runtime calls the network.
 - **Consequence.** Redistribution violates a license, or unpublished context leaves the machine.
-- **Current mitigation.** [ADR-0010](adr/0010-local-greek-htr-runtime.md) is blocked. No model and no download are approved. [Q-SCI-14](ALGORITHM.md#q-sci-14) and [Q-ENG-03](ARCHITECTURE.md#q-eng-03) stay open.
-- **Residual status.** Open.
+- **Current mitigation.** [ADR-0010](adr/0010-local-greek-htr-runtime.md) is accepted. The runtime is Kraken >= 7.1.0. The weights are PP-OCRv6 medium, file `medium.safetensors`, Apache-2.0, read from a local path. The default process does not download them. [Q-SCI-14](ALGORITHM.md#q-sci-14) and [Q-ENG-03](ARCHITECTURE.md#q-eng-03) are closed. This checkout does not depend on Kraken, and the weight file is not in Git.
+- **Residual status.** Open. A later change could add a downloader or drop the Apache-2.0 notices. Private training datasets named on the model card are not redistributable.
 
 ## R-09
 

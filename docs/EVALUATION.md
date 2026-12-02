@@ -16,7 +16,7 @@ This document states how a later phase may claim that an algorithm change is an 
 - Synthetic tears measure geometry under the generator's cuts. They do not measure ink loss, script, or parchment warp.
 - A scholar's acceptance of rank 1 is a decision record. It is not accuracy.
 - Every algorithm change publishes a comparison against the previous benchmark record on the same frozen fixture.
-- K, fusion weights, and the abbreviation policy are selected before the evaluation set is scored. They are not selected after seeing that set. Storage stays NFC.
+- K, fusion weights, and the abbreviation policy are selected before the evaluation set is scored. They are not selected after seeing that set. The abbreviation policy is the closed decision in [Q-SCI-16](#q-sci-16). Storage stays NFC.
 
 ## BenchmarkLabel
 
@@ -81,14 +81,14 @@ Each metric has a unit and a limit on what it means. No target threshold is set 
 
 ### Character error rate
 
-- **Unit.** Character error rate after a Unicode normalization policy frozen before the run.
-- **Predeclaration.** The policy is [Q-SCI-16](#q-sci-16). No character-error number is reportable until that policy is frozen.
-- **Does not measure.** Scholarly acceptability, translation quality, or language-channel quality.
+- **Unit.** Character error rate after the Unicode policy in [Q-SCI-16](#q-sci-16), frozen before any reportable run.
+- **Predeclaration.** [Q-SCI-16](#q-sci-16) is closed by [P5-03](../tasks/P5-03.md). Lines the operator tags as a nomen sacrum, an abbreviation, or mixed-script stay unscored and are excluded from the character-error set. The tag tokens are `nomen-sacrum`, `abbreviation`, and `mixed-script`, on the line's `script` or `language`. Every other scored line is compared as written. Abbreviations are not expanded. Storage stays Unicode NFC. Comparison may still strip accents and normalize final sigma. Storage never does those stripping steps. [P5-04](../tasks/P5-04.md) reports the rate with the unfrozen `character-error` command. The first number is on a frozen synthetic line fixture. The reader `synthetic_line_slots` version `1` decodes code-point slots. It is not handwriting recognition and it uses no model. Five lines are scored and three are excluded. The scored total is edit distance 1 over reference length 22. That number is a synthetic-fixture result. It does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. The PP-OCRv6 medium model card's cited Ancient Greek CER 7.21% and WER 44.03% stay citations only and are not compared with this figure.
+- **Does not measure.** Ancient Greek handwriting, scholarly acceptability, translation quality, language-channel quality, or the PP-OCRv6 medium model card.
 
 ### Language-score quality
 
 - **Unit.** The fraction of evaluation items on which the `language` channel ranks a known reading above a stated alternative. The known reading and the alternative are frozen with the fixture.
-- **Does not measure.** Character error rate. Perplexity is not this metric and is not reported as accuracy.
+- **Does not measure.** Character error rate. Perplexity is not this metric and is not reported as accuracy. [P6-02](../tasks/P6-02.md) writes `eligible_nfc_code_point_count` and does not write this report. That count is not this fraction.
 
 ### End-to-end join presence
 
@@ -111,7 +111,7 @@ Inter-annotator agreement on outlines waits on [Q-SCI-17](#q-sci-17).
 
 Once fixtures exist, a development set and an evaluation set stay separate. Parameters, K, N, normalization, and any fusion policy are written into the benchmark record before evaluation-set scoring. A result computed after changing those choices on the evaluation set is exploratory. It is not the confirmatory comparison required for an algorithm change.
 
-Fusion weights stay unused until [Q-SCI-09](ALGORITHM.md#q-sci-09) accepts a policy. A benchmark does not introduce a private fusion to improve a headline number.
+The fusion policy is accepted: a declared weighted sum in the parameter blob ([Q-SCI-09](ALGORITHM.md#q-sci-09), closed by [P6-01](../tasks/P6-01.md) and [ADR-0009](adr/0009-separate-score-channels.md) option 2). Fusion weights stay unused until a later implementation writes that declared sum into the parameter blob. A benchmark does not introduce a private fusion to improve a headline number. That later implementation includes a benchmark comparison on the frozen fixture.
 
 ## Reporting
 
@@ -141,10 +141,9 @@ Real manuscript images are culturally sensitive and often unpublished or license
 
 What abbreviation policy applies to character error rate?
 
-Storage is Unicode NFC. Comparison and matching may strip accents and normalize final sigma, and storage never does. Polytonic Greek and abbreviations still change the character count. A policy chosen after scoring changes the metric.
+Closed by [P5-03](../tasks/P5-03.md). No ADR: the question does not touch evidence semantics, project format, a public API, or privacy policy. Andu approved the policy on 2026-11-14 (Asia/Hong_Kong), after [P5-02](../tasks/P5-02.md) merged to master. Lines the operator tags as a nomen sacrum, an abbreviation, or mixed-script stay unscored and are excluded from the character-error set. Every other scored line is compared as written. Abbreviations are not expanded. [ADR-0010](adr/0010-local-greek-htr-runtime.md) already records that abbreviation expansion can be unpredictable. Storage stays Unicode NFC. This close-out does not change the storage rule. Comparison may still strip accents and normalize final sigma, as the data model already allows. Storage never does those stripping steps. The policy is frozen before any reportable run. The PP-OCRv6 medium model card's cited Ancient Greek CER 7.21% and WER 44.03% stay citations only. [P5-03](../tasks/P5-03.md) reports no number. [P5-04](../tasks/P5-04.md) reports the synthetic-fixture rate after this freeze. The operator tags are `nomen-sacrum`, `abbreviation`, and `mixed-script`.
 
-- Options: abbreviations scored as written; abbreviations expanded before scoring; a written policy that freezes one of these before the first reportable run.
-- Blocks: reporting character error rate. P5 writes no character-error number until the abbreviation policy is frozen. NFC storage does not by itself make the number reportable.
+- Blocks: nothing further for the abbreviation policy. [P5-04](../tasks/P5-04.md) reports character error rate on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number is a synthetic-fixture result. It does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. The card figures are not compared with it. P5's official exit criteria are met. The report is what makes the synthetic-fixture number reportable under the frozen policy. [Q-SCI-06](DATA_MODEL.md#q-sci-06) and [Q-SCI-13](DATA_MODEL.md#q-sci-13) stay open and do not block that exit. [Q-SCI-15](#q-sci-15) still blocks an accuracy claim on a real manuscript.
 
 ### Q-SCI-17
 

@@ -27,7 +27,7 @@ This is the only glossary in the repository. Other documents use these terms and
 - **Derivative.** A new file produced from a source image. It cites the source hash and does not replace the source.
 - **Fragment.** The identity of one physical piece in a project. A label on a fragment does not encode a reconstruction. A fragment is not ranked.
 - **Outline revision.** A polygon for a fragment boundary in a named frame. The stored type is `FragmentOutlineRevision`.
-- **Edge arc.** A stable edge on one outline revision, with geometry in `fragment_local_mm`.
+- **Edge arc.** A stable edge on one outline revision. Geometry is in `fragment_local_mm` when the outline is calibrated, and in `source_pixels` when a rank has no millimetre calibration. A pixel edge is not a millimetre measurement.
 - **Join hypothesis.** A proposed contact between two edge arcs, with a rigid pose and score channels. The stored type is `JoinHypothesis`.
 - **Assembly hypothesis.** A proposed placement of several fragments in the one shared page frame.
 - **Reading.** A sequence of graphemes attached to a fragment or an assembly. The stored type is `ReadingHypothesis`. The epistemic class is `interpretation`.
@@ -72,9 +72,11 @@ flowchart TD
 
 ### Greek text storage
 
-Decided for storage now. The full Greek-policy ADR is deferred to Phase 5. What remains open is [Q-SCI-04](ALGORITHM.md#q-sci-04).
+Storage is unchanged. [Q-SCI-04](ALGORITHM.md#q-sci-04) is closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md).
 
-A reading carries `script` and `language` tags. Grapheme text and supplied restoration text are stored in Unicode NFC. Comparison and matching may strip accents and normalize final sigma. Storage never does. Nomina sacra, abbreviations, and mixed-script pages are not forced through a Greek-only reading.
+A reading carries `script` and `language` tags. Grapheme text and supplied restoration text are stored in Unicode NFC. Comparison and matching may strip accents and normalize final sigma. Storage never does. Nomina sacra, abbreviations, and mixed-script pages are recorded under their own `script` or `language` tag and left unscored. They are not forced through a Greek-only reading. Character error rate uses [Q-SCI-16](EVALUATION.md#q-sci-16), closed by [P5-03](../tasks/P5-03.md). Lines the operator tags as a nomen sacrum, an abbreviation, or mixed-script stay unscored and are excluded from that set. The tag tokens are `nomen-sacrum`, `abbreviation`, and `mixed-script`, on `script` or `language`. Every other scored line is compared as written. Abbreviations are not expanded. The comparison rule above is unchanged. This record does not change storage. [P5-04](../tasks/P5-04.md) reports the rate on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number is a synthetic-fixture result. It does not measure Ancient Greek handwriting, scholarly acceptability, or the model card.
+
+PP-OCRv6 medium emits Unicode NFD. The recognizer in [P5-02](../tasks/P5-02.md) normalizes that output to NFC before storage. That normalization is the adapter step in [ADR-0010](adr/0010-local-greek-htr-runtime.md). It does not change this storage rule.
 
 ## Score channels
 
@@ -97,7 +99,7 @@ Scores are incomparable across runs, across algorithms, and across hypothesis ty
 
 Rank is not a stored column. It is derived when a list is read. Inside one triple, consider only hypotheses that have a score in that channel, that either have no run or whose run status is `completed`, and whose current status is not `invalidated`. A higher score ranks first. Equal scores are ordered by the content-derived hypothesis id, ascending bytewise. A contested assembly stays in that order. An invalidated row is omitted. Filling a rank never writes the hypothesis row, and rank is not an input to its id.
 
-Fusion of channels is [Q-SCI-09](ALGORITHM.md#q-sci-09) and [ADR-0009](adr/0009-separate-score-channels.md). Propagating calibration uncertainty into `physical` scores is a Phase 6 requirement. P0 records the requirement and does not implement it.
+[P6-01](../tasks/P6-01.md) closed [Q-SCI-09](ALGORITHM.md#q-sci-09) and accepted [ADR-0009](adr/0009-separate-score-channels.md) option 2: a declared weighted sum in the parameter blob, with the channels still stored separately. This close-out does not implement the sum and does not add schema fields. Propagating calibration uncertainty into `physical` scores remains a Phase 6 requirement. P0 recorded that requirement and did not implement it. [P6-02](../tasks/P6-02.md) writes the `language` channel in memory. The `Score` cites the language run and the existing join or assembly id. The join row is not rewritten, because that row's id includes its `physical` score. No schema field is added. The language-score quality report and the declared weighted sum stay unimplemented.
 
 ## Forbidden fields
 
@@ -125,7 +127,7 @@ Observed evidence. Pixels are immutable. The product rule is a lossless TIFF. `p
 | `protocol_version` | Scan-protocol version the capture claims to follow |
 | `storage_path` | Location of the authoritative bytes inside `originals/` |
 
-`claimed_resolution_ppi` is not a measurement. When it is the only scale information, the importer warns and leaves `CalibrationObservation` null. The warning is a `ProtocolException`. It does not create a scale row.
+`claimed_resolution_ppi` is not a measurement. When it is the only scale information, the importer warns and leaves `CalibrationObservation` null. The warning is a `ProtocolException`. It does not create a scale row. The headless path `claimed_resolution_scale` records an operator-supplied claim and still does not write `CalibrationObservation` or `pixels_per_mm`. A file-header resolution does not populate that record.
 
 ### ProtocolException
 
@@ -230,7 +232,7 @@ The origin is the corner with the smallest x and the smallest y, and that corner
 
 ### RigidTransform
 
-A rigid pose: rotation and translation only. Every placement uses this type. Uniform scale is not a field of a placement. It lives on `CalibrationTransform`.
+A rigid pose: rotation and translation only. Every placement uses this type. Uniform scale is not a field of a placement. It lives on `CalibrationTransform`. A join pose uses two frames of one kind. A pose between two `source_pixels` frames is translated in pixels.
 
 | Field | Required content |
 | --- | --- |
@@ -293,13 +295,13 @@ Superseding a revision appends a `StatusEvent` of `invalidated` on its `EdgeArc`
 
 ### EdgeArc
 
-A first-class edge. The id is stable for one `FragmentOutlineRevision`. Geometry is always in `fragment_local_mm`.
+A first-class edge. The id is stable for one `FragmentOutlineRevision`. Geometry is in the outline's frame: `fragment_local_mm` after calibration, or `source_pixels` when calibration is absent. Pixel geometry is not stored as millimetres.
 
 | Field | Required content |
 | --- | --- |
 | `id` | UUIDv5 over the run id when `run_id` is set, then the outline revision id and the edge geometry. When `run_id` is null, over the outline revision id and the edge geometry |
 | `outline_revision_id` | The revision that owns this edge |
-| `frame_id` | The fragment's `fragment_local_mm` frame |
+| `frame_id` | The outline's frame: `fragment_local_mm`, or `source_pixels` for an uncalibrated pixel rank |
 | `geometry` | The edge geometry in that frame |
 | `producer` | `human`, `machine`, or `imported` |
 | `run_id` | Null when `producer` is `human`. Set when a run produced the row. When it is set, the id includes it |
@@ -432,6 +434,8 @@ A token sequence of grapheme ids, attached to a fragment or an assembly, with `h
 | `session_id` | Set when `producer` is `human` |
 
 `missing` is not a grapheme status. A gap is a [GapRegion](#gapregion) on a page hypothesis. Show-through is [Q-SCI-06](#q-sci-06).
+
+The reading id includes grapheme ids, and the grapheme id includes the reading id, so the two sentences cite each other. The in-memory records hash the reading id from the run id and the reading fields other than `grapheme_ids`, plus the ordered NFC texts. Each grapheme id hashes the run id, that reading id, the zero-based position, and the grapheme content. The position keeps a repeated letter a distinct row. It is not a line-order index. No project file stores these rows, so there is no migration.
 
 ### ValidationDecision
 

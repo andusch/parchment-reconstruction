@@ -4,11 +4,11 @@ This guide runs the commands that exist in version `0.0.0`. The headless console
 
 Terms are defined in the [glossary](DATA_MODEL.md#glossary). A ranked row is a hypothesis. The first row is the highest score in that list.
 
-Work on a synthetic leaf in a disposable directory outside the checkout. Real scans stay out of Git. See [Security and privacy](SECURITY_AND_PRIVACY.md). A public image from [Public-corpus pilot](pilot-public-corpus.md) also stays outside the checkout. Its directory, checksum, and scale note are [Public import path](pilot-import-path.md). A classic lossless TIFF that is not the synthetic fixture layout can be passed to `segment` and `rank`; the layouts those commands still refuse are in that note. One worked publisher TIFF is [First public-leaf run](pilot-first-run.md). The synthetic pair that ranks a list of join hypotheses, and the `prw-review` flags for that pair, are [Multi-fragment pool](pilot-multi-fragment-pool.md). This guide keeps using a synthetic leaf.
+Work on a synthetic leaf in a disposable directory outside the checkout. Real scans stay out of Git. See [Security and privacy](SECURITY_AND_PRIVACY.md). A public image from [Public-corpus pilot](pilot-public-corpus.md) also stays outside the checkout. Its directory, checksum, and scale note are [Public import path](pilot-import-path.md). A classic lossless TIFF that is not the synthetic fixture layout can be passed to `segment` and `rank`; the layouts those commands still refuse are in that note. One worked publisher TIFF is [First public-leaf run](pilot-first-run.md). The synthetic pair that ranks a list of join hypotheses, and the `prw-review` flags for that pair, are [Multi-fragment pool](pilot-multi-fragment-pool.md). [samples/fragmented-leaf](../samples/fragmented-leaf/README.md) generates that leaf in one command. A second leaf, with non-zero edge erosion, rotation, and lighting variation, is [Ragged synthetic demo](ragged-synthetic-demo.md). [samples/ragged-leaf](../samples/ragged-leaf/README.md) runs that demo in one command. This guide keeps using a synthetic leaf.
 
 ## Before you start
 
-Install [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer. From the checkout root, `uv run` selects this project. `uv run prw` and `uv run python -m prw.cli` call the same function. `uv run prw-review` opens the review window. That command needs the `ui` group, which `uv sync` installs by default. The binding is PySide6-Essentials. See [ADR-0015](adr/0015-thin-review-window.md).
+Install [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer. From the checkout root, `uv run` selects this project. `uv run prw` and `uv run python -m prw.cli` call the same function. `uv run prw-review` opens the review window. That command needs the `ui` group, which `uv sync` installs by default. The binding is PySide6-Essentials. See [ADR-0015](adr/0015-thin-review-window.md). `prw recognize` needs the optional `htr` group, which `uv sync` does not install. Install it with `uv sync --group htr`. That install does not download weights.
 
 ```bash
 cd /path/to/parchment-reconstruction
@@ -34,7 +34,7 @@ Stdout of each command below is one JSON object, with sorted keys and no insigni
 uv run prw --help
 ```
 
-The help text names these thirteen commands: `agree`, `assemble`, `assembly-rank`, `edge`, `frame`, `generate`, `join-presence`, `placement-error`, `provenance`, `rank`, `recall`, `segment`, `verify`.
+The help text names these sixteen commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `edge`, `frame`, `generate`, `join-presence`, `language`, `placement-error`, `provenance`, `rank`, `recall`, `recognize`, `segment`, `verify`.
 
 ## 2. Generate a synthetic leaf
 
@@ -167,6 +167,25 @@ uv run prw segment "$PIECE_A" \
 
 Exit `0`. `frame` is `fragment_local_mm`. `epistemic_class` is `interpretation`. `producer` is `machine`. `envelope.algorithm_name` is `caller_supplied_scale`.
 
+A claimed resolution is a different flag. It does not stand in for the measurement pair, and the command does not read a TIFF resolution tag:
+
+```bash
+uv run prw segment "$PIECE_A" \
+  --label shelf-4 \
+  --foreground-threshold 1 \
+  --code-version "$CODE" \
+  --expected "$PIECE_A_HASH" \
+  --claimed-ppi 400
+```
+
+Exit `0`. `frame` stays `source_pixels`. `envelope.algorithm_name` stays `fragment_outline`. `claimed_resolution.evidence_description` is `claimed resolution`. `claimed_resolution.calibration` is `absent`. `claimed_resolution.envelope.algorithm_name` is `claimed_resolution_scale`. The claim's parameter blob stores `claimed_resolution_ppi` and `populates_calibration` false. It does not store `pixels_per_mm`. Passing `--claimed-ppi` together with either measurement flag exits `2`. Stdout is empty. Stderr contains `claimed_resolution_ppi is not a measured pixels_per_mm.`
+
+`--enclosed-background-treatment fill_without_4_interior` fills an enclosed background component that does not contain a pixel and its four edge neighbors. The outline stays an interpretation. The parameter blob names `enclosed_background_treatment`. Omit the flag and the blob stays `foreground_threshold` alone. A component that does contain that element still fails as `hole`.
+
+`--border-mount-treatment not_above_frame_split` reclassifies, as background, each sample that is 4-connected to the image frame through samples at or below the frame's own Otsu split. The split is computed from the one-pixel frame. It is not a caller-chosen ceiling. Samples above the split stay foreground, including where a brighter cutting meets the image edge. The outline stays an interpretation. The parameter blob names `border_mount_treatment`. Omit the flag and the threshold mask is unchanged. The two treatments are independent. Passing both names both in the blob, and the mount reclassification runs first. A second foreground component, such as a bright speck in the mount, still fails as `multiple_components`.
+
+`--border-mount-treatment frame_mode_support` is the other mount rule. The ceiling is the frame's modal luminance plus 32. Ties keep the lower luminance. Samples at or below that ceiling that are 4-connected to the frame become background. A dark sample the flood does not reach stays in the cutting, including a sample below the foreground threshold. A foreground component is then reclassified as background when it contains no 3 by 3 block, or when it stays within one tenth of the shorter side of the frame. The parameter blob records `mat_mode_offset` 32, `support_inradius` 1, and `frame_inset_divisor` 10. A second component that contains a 3 by 3 block and reaches past that tenth still fails as `multiple_components`. A dark opening that does not connect to the frame is part of the cutting. The outline stays an interpretation. Omit the flag and this rule does not run.
+
 One scale flag without the other exits `2`. Stdout is empty. Stderr contains `pixels_per_mm and uncertainty are supplied together.`
 
 A checksum mismatch prints `IntegrityFailure` and no polygon:
@@ -220,13 +239,17 @@ uv run prw rank \
   --uncertainty 0.1
 ```
 
-Exit `0`. `record` is `physical_join_order`. This leaf and this pair print 32 joins. Each `score` is less than or equal to the previous score. Every `epistemic_class` is `hypothesis`. Every `channel` is `physical`. `envelope.algorithm_name` is `pairwise_rigid_join`. The envelope omits `random_seed`. The first row is the highest physical score in this list. It is a hypothesis.
+Exit `0`. `record` is `physical_join_order`. `slice` is `top_n`. `n` is `10`. `hypothesis_count` is `32`. `joins` has the first 10 rows of that order. Each `score` is less than or equal to the previous score. Every `epistemic_class` is `hypothesis`. Every `channel` is `physical`. `envelope.algorithm_name` is `pairwise_rigid_join`. The envelope omits `random_seed`, and the parameter blob does not store `n`. The first row is the highest physical score in the census. It is a hypothesis. `--n 32` prints all 32 rows in the same order. The score and the parameter hash stay the same. `--n 0` exits `2`. Stdout is empty. Stderr is `N is an integer greater than or equal to 1.`
 
 The pair is the first and third fragment names in sorted order. With lighting variation `0` the other two files repeat those two rasters. Ranking both copies of one raster exits `2`. The hashes and the review flags are [Multi-fragment pool](pilot-multi-fragment-pool.md).
 
 `$BENCHMARKS/labels.json` is byte-identical to the file `generate` wrote.
 
-Omit the scale pair and the process exits `1` with `record` `FailedPairwiseJoin` and `status` `failed`. That object has no `joins` key. Passing the label file as an image exits `2`, prints no JSON, and writes `A BenchmarkLabel join file is not a rank path.` on stderr:
+Omit the scale pair and the process still exits `0`. `record` is `physical_join_order`. `frame` is `source_pixels`. `length_unit` is `px`. `calibration` is `absent`. `joins` is non-empty for this leaf. The object has no `pixels_per_mm`. The pose translation is in pixels. It is not an object-millimetre length. `--claimed-ppi 400` is the same pixel ranking, with `claimed_resolution.calibration` `absent` and `claimed_resolution.evidence_description` `claimed resolution`. The claim's parameter blob stores `claimed_resolution_ppi` and `populates_calibration` false. It does not store `pixels_per_mm`. A claimed resolution is still not a measured scale.
+
+A measured `--pixels-per-mm` ranks in `fragment_local_mm`. The default `--minimum-edge-length-mm 0` keeps every positive-length side. When that trace has more than 48 chords, rank samples the outline at equal arc length and keeps at most 48 vertices. The chord run records `contour_vertex_budget` and `contour_spacing`. `prw edge` does not apply that budget, so a zero minimum there still lists every side. `--minimum-edge-length-mm` other than `0` without a measured scale exits `2`. Stdout is empty. Stderr contains `minimum_edge_length_mm applies only when pixels_per_mm is measured.`
+
+`--border-mount-treatment` and `--enclosed-background-treatment` are segmentation parameters on this command. They do not supply a scale. `recall`, `assemble`, `assembly-rank`, `placement-error`, and `join-presence` reject `--claimed-ppi` with exit `2` and `A claimed resolution does not populate calibration.` Passing the label file as an image exits `2`, prints no JSON, and writes `A BenchmarkLabel join file is not a rank path.` on stderr:
 
 ```bash
 uv run prw rank \
@@ -241,7 +264,7 @@ uv run prw rank \
 
 Recall writes a new report under the benchmarks directory. It reads `labels.json` only for that comparison. `--k` is the prefix length you declare before the run.
 
-Map each pool label to the fixture fragment id from the manifest. The label is the same word you passed to `--image`:
+Map each pool label to the fixture fragment id from the manifest. The label is the same word you passed to `--image`. The command below uses the section 2 pair: the first and third fragment names in sorted order. On this leaf those files are `fragment-1ff770d6-b967-513e-a5cb-e8386ba1727c.tif` and `fragment-82ee214b-5d6c-56ce-b454-b926130e8601.tif`, and `$PIECE_A_ID` and `$PIECE_B_ID` are the fixture ids in those file names:
 
 ```bash
 uv run prw recall \
@@ -259,11 +282,13 @@ uv run prw recall \
 
 Exit `0`. `k` is `1`. `metric` is `join_recall_at_k`. `algorithm_name` is `pairwise_rigid_join`. `recall` is `0.0`. `recall_list` has four entries, and every `status` is `absent`. `reference` is `frozen kind: join row`. `does_not_measure` is `a historical join on real parchment`. `previous_report` is `absent` on the first report. The new file is `$BENCHMARKS/join_recall/join-recall-0001.json`. `labels.json` and `provenance.json` are byte-identical to the files `generate` wrote. The TIFF files are unchanged.
 
-`recall` is the fraction of frozen synthetic joins that appear in the top K. These two fragment files are not one of those frozen pairs, so the fraction is zero. That zero is the measurement for this pool.
+`recall` is the fraction of frozen synthetic joins that appear in the top K. This correspondence maps the pool onto fixture ids `1ff770d6-b967-513e-a5cb-e8386ba1727c` and `82ee214b-5d6c-56ce-b454-b926130e8601`. That id pair is not a frozen join, so the fraction is zero. That zero is the measurement for this pool.
+
+With lighting variation `0` the other two fragment files repeat those two rasters under different fixture ids. The verify-prw doctor export binds `$FRAGMENT_A` and `$FRAGMENT_B` to the first two fragment files in manifest order, `fragment-1ff770d6-b967-513e-a5cb-e8386ba1727c.tif` and `fragment-d7a93980-e44f-5af1-b04e-662485e17740.tif`. Those are distinct rasters. `fragment-d7a93980-e44f-5af1-b04e-662485e17740.tif` is the same pixels as `fragment-82ee214b-5d6c-56ce-b454-b926130e8601.tif`, so a correspondence onto the doctor-exported ids maps this pool onto a frozen join. That command reports `recall` `0.25`, with three `absent` statuses and one `present`.
 
 A later recall writes `$BENCHMARKS/join_recall/join-recall-0002.json` and leaves `join-recall-0001.json` in place.
 
-Omit `--correspondence` and the report is still written. Every `status` is `absent` and `recall` is `0.0`, because the ranked ids were not mapped onto the fixture ids. The mapped command above also prints `0.0`, because this pair is not a frozen join.
+Omit `--correspondence` and the report is still written. Every `status` is `absent` and `recall` is `0.0`, because the ranked ids were not mapped onto the fixture ids. The mapped command above also prints `0.0`, because the first and third sorted fixture ids are not a frozen join.
 
 ## 9. Search assemblies
 
@@ -411,17 +436,98 @@ uv run prw-review \
   --uncertainty 0.1
 ```
 
-The window needs a display. The list labels every row `hypothesis`, including rank 1. The sketch draws the two outlines in fragment-local millimetres. It does not draw the TIFF. Reject, Keep as hypothesis, and Defer append a validation decision. The other rows stay. Reject sets the status `rejected-via-ValidationDecision` and does not change the join's epistemic class. Keep and Defer do not change that class or the status.
+The window needs a display. It lists the same top-N prefix `prw rank` prints. The default is 10 of the 32 hypotheses on this pair. The heading says `Showing 10 of 32 hypotheses.` `--n` asks for another length. The list labels every shown row `hypothesis`, including rank 1. Rank numbers are positions in the full order. The sketch draws the two outlines in fragment-local millimetres. It does not draw the TIFF. Reject, Keep as hypothesis, and Defer append a validation decision. The other hypotheses stay, including ones outside the prefix. Reject sets the status `rejected-via-ValidationDecision` and does not change the join's epistemic class. Keep and Defer do not change that class or the status.
 
-`Load synthetic pair` writes a disposable leaf under a temporary directory outside the checkout and ranks the first and third sorted fragment files, the same pair as section 7. It does not read `benchmarks/labels.json`. The worked transcript is [Multi-fragment pool](pilot-multi-fragment-pool.md).
+`Load synthetic pair` writes a disposable leaf under a temporary directory outside the checkout and ranks the first and third sorted fragment files, the same pair as section 7. It does not read `benchmarks/labels.json`. The worked transcript is [Multi-fragment pool](pilot-multi-fragment-pool.md). The one-command generator for that leaf is [samples/fragmented-leaf](../samples/fragmented-leaf/README.md).
 
 The rank call runs off the UI thread, one call at a time. Closing the window waits for that call. There is no cancellation. A worker process is still [Q-ENG-06](OPEN_QUESTIONS.md#q-eng-06). The actor string is `local-operator`. The window does not ask for a person's name, and it does not write a project directory.
+
+## 13. Recognize one line image
+
+`recognize` reads one line image you already cut. It does not find lines on a page. It needs a local file named `medium.safetensors` and the `htr` group. The command does not download that file. Without the group it exits `2`, stdout is empty, and stderr tells you to run `uv sync --group htr`.
+
+```bash
+uv sync --group htr
+uv run prw recognize \
+  "$LINE" \
+  --model /path/to/medium.safetensors \
+  --label shelf-4 \
+  --code-version "$CODE"
+```
+
+Exit `0`. `record` is `ReadingHypothesis`. `epistemic_class` is `interpretation`. `producer` is `machine`. Each grapheme's `text_status` is `ocr_inferred`. `text` is Unicode NFC. `script` is `Grek` and `language` is `grc` unless you pass other tags. `envelope.algorithm_name` is `greek_line_htr`. `envelope.algorithm_version` is `1`. `envelope.model_hash` starts with `sha256:` and is the digest of the local weight bytes. The envelope omits `random_seed`. The object has no score and no `correct_join`.
+
+Pass `--script` or `--language` when the line is a nomen sacrum, an abbreviation, or mixed script. Those tags are stored. This command does not score them, and it does not score a Greek line either. It does not expand an abbreviation. The abbreviation policy is frozen in [Q-SCI-16](EVALUATION.md#q-sci-16), closed by [P5-03](../tasks/P5-03.md). [P5-04](../tasks/P5-04.md) reports the rate with `character-error`. The tag tokens that command leaves unscored are `nomen-sacrum`, `abbreviation`, and `mixed-script`.
+
+A missing model path exits `2`. Stdout is empty. Stderr says the recognizer reads a local `medium.safetensors` and does not download weights. A file with another name is the same refusal.
+
+## 14. Report character error
+
+`character-error` writes a report under a benchmarks directory. It is unfrozen and is not a stable interface. The first number uses a frozen synthetic line fixture. The images are code-point slots, not handwriting. Ground truth is `kind: line` in `labels.json`. The command does not write a project database.
+
+Use a second disposable directory so this fixture does not share the leaf's `labels.json`:
+
+```bash
+LINES="$DEMO/lines"
+LINE_IMAGES="$LINES/images"
+LINE_BENCHMARKS="$LINES/benchmarks"
+uv run prw character-error \
+  --generate-fixture \
+  --benchmarks "$LINE_BENCHMARKS" \
+  --images "$LINE_IMAGES" \
+  --code-version "$CODE"
+```
+
+Exit `0`. `provenance.algorithm_name` is `synthetic_line_fixture`. The provenance object omits `random_seed`. Eight `line-*.tif` files, `$LINE_IMAGES/image_manifest.json`, `$LINE_BENCHMARKS/labels.json`, and `$LINE_BENCHMARKS/provenance.json` exist. `$LINE_BENCHMARKS/manifest.json` does not exist.
+
+Score that fixture. This invocation does not pass `--model` and does not read weights:
+
+```bash
+uv run prw character-error \
+  --benchmarks "$LINE_BENCHMARKS" \
+  --images "$LINE_IMAGES" \
+  --code-version "$CODE"
+```
+
+Exit `0`. `metric` is `character_error_rate`. `algorithm_name` is `synthetic_line_slots`. `algorithm_version` is `1`. `model_hash` is `absent`. `random_seed` is `absent`. `abbreviations_expanded` is false. `storage` is `nfc`. `claim` is `synthetic-fixture result`. `edit_distance` is `1`. `reference_length` is `22`. `character_error_rate` is `1` divided by `22`. `scored_line_count` is `5`. `unscored_line_count` is `3`. `line_list` has eight entries. The three unscored exclusions are `nomen-sacrum`, `abbreviation`, and `mixed-script`, and each of those has `character_error_rate` `absent`. `does_not_measure` is `Ancient Greek handwriting, scholarly acceptability, or the PP-OCRv6 medium model card`. `model_card_figures` is `citations only; not this synthetic-fixture result`. `limiting_questions` is `Q-SCI-06`, `Q-SCI-13`, and `Q-SCI-15`. `previous_report` is `absent` on the first report. The new file is `$LINE_BENCHMARKS/character_error/character-error-0001.json`. `labels.json` and the TIFF files stay byte-identical.
+
+That quotient is the measurement for this fixture. It does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. The PP-OCRv6 medium card's cited Ancient Greek CER 7.21% and WER 44.03% stay citations. They are not compared with this figure.
+
+`--model` scores `greek_line_htr` on the same images when the `htr` group is installed and the path is a local file named `medium.safetensors`. The command does not download that file. Without the file it exits `2`, stdout is empty, and stderr says the recognizer reads a local `medium.safetensors` and does not download weights. A result from `--model` is still a synthetic-fixture result.
+
+A later report writes `character-error-0002.json` and leaves `character-error-0001.json` in place.
+
+## 15. Score language
+
+`language` writes a `language` score for one join or assembly the physical gate already admitted. It is unfrozen and is not a stable interface. It does not read an image, does not download weights, and does not write a project database. The score is `eligible_nfc_code_point_count`: the number of Unicode code points in the grapheme texts. It is not a probability. `model_hash` is `absent`. The envelope omits `random_seed`.
+
+Pass one hypothesis with flags. `--source-hash` is a `sha256:` digest you already have. This example uses the digest of the bytes `synthetic-language-source`. The command does not open those bytes.
+
+```bash
+uv run prw language \
+  --code-version "$CODE" \
+  --recorded-at 2020-01-01T00:00:00Z \
+  --source-hash sha256:4398e645c2b2c267bd45ffb7b311675733cad13046538fc0ee9e767ace05b51f \
+  --hypothesis-id 00000000-0000-4000-8000-000000000001 \
+  --hypothesis-type join \
+  --physical-run-id 00000000-0000-4000-8000-000000000002 \
+  --physical-outcome admitted \
+  --script Grek \
+  --language grc \
+  --grapheme ab=ocr_inferred
+```
+
+Exit `0`. `record` is `LanguageScores`. `status` is `completed`. `envelope.algorithm_name` is `admitted_reading_language`. `envelope.algorithm_version` is `1`. `envelope.model_hash` is `absent`. The envelope has no `random_seed` key. `joins` has one object. Its `score.channel` is `language` and its `score.value` is `2`. `assemblies` is empty. `screening` has one object with `gate` `language` and `outcome` `admitted`. The same arguments print the same `run_id`.
+
+`--physical-outcome excluded` keeps `joins` empty and sets `screening[0].outcome` to `excluded`. The object has no `JoinHypothesis`. Omitting `--grapheme` on an admitted hypothesis does the same: no score, and the outcome is `excluded`. Supplied letters are `--supplied-text`, `--supplied-label`, and `--supplied-treatment` together. One of those flags without the other two exits `2`. Stdout is empty.
+
+`--input` reads the same fields from one JSON object. A path under `data/`, `scans/`, or `real_data/`, and a `.tif` path, are refused.
 
 ## What this build leaves for later
 
 [Roadmap](ROADMAP.md) phases after the current CLI are still ahead:
 
-- Ancient Greek HTR, and the `language` score channel.
+- A line detector. `recognize` stores a machine reading and does not score it. `language` scores graphemes you already have. It does not detect lines and it does not report language-score quality. `character-error` reports the synthetic-fixture rate under the frozen abbreviation policy. That rate is not a handwriting measurement and it is not the language-score quality metric.
 - Readings, assemblies, and HTR in the Qt window. The review window shows ranked joins only. Detection, search, and later HTR stay off the UI thread when they arrive. A worker process is still open.
 - Scholarly export.
 - A stored project. The CLI does not write `manifest.json` or `originals/`.
