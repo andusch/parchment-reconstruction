@@ -46,6 +46,7 @@ from prw.edge_chord import ChordEdges, EdgeChordLog, FailedEdgeChord
 from prw.frames import CoordinateFrame, PageFrame
 from prw.identity import ABSENT, canonical_json, content_id, hash_value
 from prw.ingest import (
+    MAX_INPUT_BYTES,
     IntegrityFailure,
     UnsupportedMediaType,
     VerifiedBytes,
@@ -130,7 +131,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(None if argv is None else list(argv))
     try:
         return int(_COMMANDS[args.command](args))
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
 
@@ -425,9 +426,15 @@ def _presented_bytes(path: Path) -> bytes:
     image manifest. This reader does not open a BenchmarkLabel file.
     """
     try:
-        return path.read_bytes()
+        with path.open("rb") as handle:
+            data = handle.read(MAX_INPUT_BYTES + 1)
     except OSError as exc:
         raise ValueError(_missing_image_message(path)) from exc
+    if len(data) > MAX_INPUT_BYTES:
+        raise ValueError(
+            f"The image path exceeds the {MAX_INPUT_BYTES}-byte input cap."
+        )
+    return data
 
 
 def _manifest_fragment_names(path: Path) -> list[str]:

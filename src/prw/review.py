@@ -21,12 +21,8 @@ from pathlib import Path
 from typing import Literal
 
 from prw.edge_chord import EdgeChordLog, FailedEdgeChord
-from prw.ingest import IntegrityFailure, UnsupportedMediaType
-from prw.join_rank import (
-    HUMAN_REVIEW_COUNT,
-    physical_join_order,
-    require_review_count,
-)
+from prw.ingest import MAX_INPUT_BYTES, IntegrityFailure, UnsupportedMediaType
+from prw.join_rank import HUMAN_REVIEW_COUNT, physical_join_order, require_review_count
 from prw.joins import JoinHypothesis, RigidTransform
 from prw.lossless_tiff import TiffDecodeFailure
 from prw.outlines import Fragment
@@ -400,7 +396,12 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
     edges: list[ReviewEdge] = []
     chords: list[FragmentChords] = []
     for image in request.images:
-        presented = image.path.read_bytes()
+        with image.path.open("rb") as handle:
+            presented = handle.read(MAX_INPUT_BYTES + 1)
+        if len(presented) > MAX_INPUT_BYTES:
+            raise ValueError(
+                f"The image path exceeds the {MAX_INPUT_BYTES}-byte input cap."
+            )
         segmented = SegmentationLog().segment(
             presented,
             project_id=pool_project_id(image.label),
@@ -515,7 +516,7 @@ def _validate_request(request: RankRequest) -> None:
 def _refuse_join_label(path: Path) -> None:
     try:
         loaded = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
+    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError):
         return
     if _contains_join_label(loaded):
         raise ValueError("A BenchmarkLabel join file is not a rank path.")

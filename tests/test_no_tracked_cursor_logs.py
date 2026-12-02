@@ -1,4 +1,4 @@
-"""The git ls-files gate rejects tracked .cursor/**/*.log paths."""
+"""The git ls-files gate rejects tracked logs and generated tool output."""
 
 import subprocess
 from pathlib import Path
@@ -49,7 +49,7 @@ def test_gate_fails_while_a_cursor_log_is_tracked(tmp_path: Path) -> None:
 
     assert result.returncode == 1
     assert result.stdout == ".cursor/debug-ec5036.log\n"
-    assert "tracked .cursor/**/*.log paths:" in result.stderr
+    assert "tracked agent-log/generated-output paths:" in result.stderr
 
 
 def test_gate_fails_for_a_nested_cursor_log(tmp_path: Path) -> None:
@@ -87,7 +87,7 @@ def test_gate_passes_once_the_cursor_log_is_untracked(tmp_path: Path) -> None:
     assert ".cursor/**/*.log" in ignored.stdout
 
 
-def test_gate_ignores_logs_outside_cursor(tmp_path: Path) -> None:
+def test_gate_fails_for_logs_outside_cursor(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     _init(repo)
     (repo / "notes.log").write_text("notes\n", encoding="utf-8")
@@ -98,8 +98,27 @@ def test_gate_ignores_logs_outside_cursor(tmp_path: Path) -> None:
 
     result = _gate(repo)
 
-    assert result.returncode == 0
-    assert result.stdout == ""
+    assert result.returncode == 1
+    assert "notes.log\n" in result.stdout
+    assert "other/debug.log\n" in result.stdout
+
+
+def test_gate_fails_for_tracked_generated_tool_output(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    _init(repo)
+    out = repo / "graphify-out"
+    out.mkdir()
+    (out / "manifest.json").write_text("{}\n", encoding="utf-8")
+    artifacts = repo / ".cursor" / "skills" / "verify-prw" / "artifacts"
+    artifacts.mkdir(parents=True)
+    (artifacts / "stdout.txt").write_text("x\n", encoding="utf-8")
+    _git(repo, "add", "-f", "graphify-out/manifest.json", str(artifacts / "stdout.txt"))
+
+    result = _gate(repo)
+
+    assert result.returncode == 1
+    assert "graphify-out/manifest.json\n" in result.stdout
+    assert "stdout.txt\n" in result.stdout
 
 
 def test_gitignore_pattern_ignores_cursor_logs_at_any_depth(tmp_path: Path) -> None:
@@ -123,17 +142,19 @@ def test_gitignore_pattern_ignores_cursor_logs_at_any_depth(tmp_path: Path) -> N
     kept = repo / ".cursor" / "rules" / "keep.mdc"
     kept.parent.mkdir(parents=True, exist_ok=True)
     kept.write_text("rule\n", encoding="utf-8")
+    # *.log is ignored at any depth, including outside .cursor.
     outside = repo / "notes.log"
     outside.write_text("notes\n", encoding="utf-8")
-    for path in (".cursor/rules/keep.mdc", "notes.log"):
-        result = subprocess.run(
-            ["git", "check-ignore", "-q", path],
-            cwd=repo,
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        assert result.returncode == 1
+    ignored_outside = _git(repo, "check-ignore", "-v", "notes.log")
+    assert "*.log" in ignored_outside.stdout
+    result = subprocess.run(
+        ["git", "check-ignore", "-q", ".cursor/rules/keep.mdc"],
+        cwd=repo,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
 
 
 def test_ci_and_pre_commit_invoke_the_same_log_gate() -> None:

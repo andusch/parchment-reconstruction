@@ -42,7 +42,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from prw.identity import ABSENT, canonical_json_bytes, hash_value, require_hash
+from prw.identity import (
+    ABSENT,
+    canonical_json_bytes,
+    hash_value,
+    require_hash,
+    write_new_file,
+)
 from prw.joins import JoinHypothesis
 from prw.provenance import AssemblyContent, ProvenanceEnvelope
 from prw.synthetic_tear import require_fixture_destination
@@ -143,9 +149,10 @@ def write_assembly_join_presence(
     path = report_dir / _report_name(_next_index(report_dir))
     if path.name == "labels.json":
         raise ValueError("Overwriting labels.json is refused.")
-    if path.exists():
-        raise ValueError("An end-to-end join-presence report is a new file.")
-    path.write_bytes(canonical_json_bytes(body))
+    try:
+        write_new_file(path, canonical_json_bytes(body))
+    except ValueError as exc:
+        raise ValueError("An end-to-end join-presence report is a new file.") from exc
     return path
 
 

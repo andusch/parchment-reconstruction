@@ -22,15 +22,33 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import uuid
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 ABSENT = "absent"
 URL_NAMESPACE = uuid.UUID("6ba7b811-9dad-11d1-80b4-00c04fd430c8")
 
 _SHA256_VALUE = re.compile(r"sha256:[0-9a-f]{64}\Z")
+
+
+def write_new_file(path: Path, data: bytes) -> None:
+    """Create ``path`` as a new regular file and write ``data`` to it.
+
+    The create is exclusive and does not follow a symlink, so a report
+    writer can never overwrite an existing file or write through a
+    planted symlink (TOCTOU). Any OSError becomes a ValueError so callers
+    can translate it into their own refusal message.
+    """
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW)
+    except OSError as exc:
+        raise ValueError(f"cannot create new file {path.name}: {exc.strerror}") from exc
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(data)
 
 
 def canonical_json(value: object) -> str:

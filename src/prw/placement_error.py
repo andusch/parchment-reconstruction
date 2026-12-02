@@ -50,7 +50,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from prw.identity import ABSENT, canonical_json_bytes, hash_value
+from prw.identity import ABSENT, canonical_json_bytes, hash_value, write_new_file
 from prw.joins import RigidTransform
 from prw.provenance import AssemblyContent, ProvenanceEnvelope
 from prw.synthetic_tear import _place, require_fixture_destination
@@ -164,9 +164,10 @@ def write_placement_error(
     path = report_dir / _report_name(_next_index(report_dir))
     if path.name == "labels.json":
         raise ValueError("Overwriting labels.json is refused.")
-    if path.exists():
-        raise ValueError("A placement-error report is a new file.")
-    path.write_bytes(canonical_json_bytes(body))
+    try:
+        write_new_file(path, canonical_json_bytes(body))
+    except ValueError as exc:
+        raise ValueError("A placement-error report is a new file.") from exc
     return path
 
 

@@ -36,6 +36,11 @@ TIFF_MEDIA_TYPE: Literal["image/tiff"] = "image/tiff"
 _LITTLE_ENDIAN_TIFF = b"II*\x00"
 _BIG_ENDIAN_TIFF = b"MM\x00*"
 
+# Largest presented file accepted at ingest. The cap runs before the payload
+# is copied and hashed, so an oversized input is rejected without a full
+# allocation; the pixel decoder applies its own decoded-byte cap.
+MAX_INPUT_BYTES = 2_000_000_000
+
 
 def content_hash_id(content_hash: str) -> uuid.UUID:
     """Return the UUIDv5 of a ``SourceImage`` content hash.
@@ -63,6 +68,10 @@ def ingest_bytes(
     """
     if not isinstance(presented, bytes | bytearray):
         raise TypeError("Ingest reads caller-supplied bytes.")
+    if len(presented) > MAX_INPUT_BYTES:
+        raise ValueError(
+            f"The presented file exceeds the {MAX_INPUT_BYTES}-byte input cap."
+        )
     payload = bytes(presented)
     presented_hash = hash_value(payload)
     if not _is_tiff(payload):

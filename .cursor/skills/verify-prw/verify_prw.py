@@ -62,6 +62,7 @@ SEED_ARGUMENTS = (
     "3",
 )
 FORBIDDEN_PARTS = frozenset({"data", "scans", "real_data"})
+FORBIDDEN_PARTS_LOWER = frozenset(part.lower() for part in FORBIDDEN_PARTS)
 TOKEN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 RUN_ID = re.compile(r"^[0-9a-f]{32}$")
 HASH = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -517,7 +518,14 @@ def _record_leader(root: Path, pid: int) -> None:
         except ProcessLookupError:
             return
         if pgid == pid and pgid != helper_pgid:
-            (root / "active.pid").write_text(f"{pid} {pgid}\n", encoding="utf-8")
+            start = _ps_start(pid)
+            if start is None:
+                raise HarnessError(
+                    "Could not record the prw process start time.",
+                    status=2,
+                )
+            record = f"{pid} {pgid} {start}\n"
+            (root / "active.pid").write_text(record, encoding="utf-8")
             return
         if time.monotonic() >= deadline:
             raise HarnessError(
@@ -567,21 +575,31 @@ def _signal_recorded(root: Path, sig: int) -> None:
     recorded = _read_pid(root)
     if recorded is None:
         return
-    pid, pgid = recorded
-    _signal_pid(pid, sig, expected_pgid=pgid)
+    pid, pgid, start = recorded
+    _signal_pid(pid, sig, expected_pgid=pgid, expected_start=start)
 
 
-def _signal_pid(pid: int, sig: int, expected_pgid: int | None = None) -> None:
+def _signal_pid(
+    pid: int,
+    sig: int,
+    expected_pgid: int | None = None,
+    expected_start: str | None = None,
+) -> None:
     if pid <= 1:
         raise HarnessError("Refusing to signal a system process.", status=2)
     live = _ps(pid)
     if live is None:
         return
     live_pgid, command = live
-    if not any(
-        marker in command
-        for marker in ("prw.cli", "prw.review_window", "drive_review.py")
-    ):
+    if expected_start is not None:
+        live_start = _ps_start(pid)
+        if live_start != expected_start:
+            raise HarnessError(
+                "active.pid does not match the live process (pid was reused); "
+                "cleanup left it untouched.",
+                status=2,
+            )
+    if "prw.cli" not in command:
         raise HarnessError(
             "active.pid is not a verify-prw drive; cleanup left it untouched.",
             status=2,
@@ -610,21 +628,22 @@ def _reject_active_pid(root: Path) -> None:
     recorded = _read_pid(root)
     if recorded is None:
         return
-    pid, _pgid = recorded
+    pid, _pgid, _start = recorded
     if _ps(pid) is None:
         raise HarnessError("Stale active.pid; run cleanup for this run id.", status=1)
     raise HarnessError("A drive is in progress for this run id.", status=1)
 
 
-def _read_pid(root: Path) -> tuple[int, int] | None:
+def _read_pid(root: Path) -> tuple[int, int, str] | None:
     path = root / "active.pid"
     if not path.exists():
         return None
-    parts = path.read_text(encoding="utf-8").split()
-    if len(parts) != 2:
+    text = path.read_text(encoding="utf-8").strip()
+    parts = text.split(None, 2)
+    if len(parts) != 3 or parts[2] == "":
         raise HarnessError("active.pid is malformed.", status=2)
     try:
-        return int(parts[0]), int(parts[1])
+        return int(parts[0]), int(parts[1]), parts[2]
     except ValueError as exc:
         raise HarnessError("active.pid is malformed.", status=2) from exc
 
@@ -652,6 +671,23 @@ def _ps(pid: int) -> tuple[int, str] | None:
         return int(pgid_text), command.strip()
     except ValueError:
         return None
+
+
+def _ps_start(pid: int) -> str | None:
+    """Return the process start time (``ps -o lstart=``), a stable per-pid token.
+
+    Comparing it against the value recorded in ``active.pid`` binds the
+    recorded pid to the original process, so a reused pid is never signaled.
+    """
+    completed = subprocess.run(
+        ["ps", "-p", str(pid), "-o", "lstart="],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        return None
+    return completed.stdout.strip() or None
 
 
 @contextlib.contextmanager
@@ -880,7 +916,14 @@ def _refuse_argument_paths(args: Sequence[str]) -> None:
     repo = REPO_ROOT.resolve()
     for arg in args:
         if arg.startswith("-"):
-            continue
+            # argparse accepts --option=value, so the value half of an
+            # equals-form option is screened as a path too; a bare flag
+            # carries no path.
+            if "=" not in arg:
+                continue
+            arg = arg.split("=", 1)[1]
+            if arg == "":
+                continue
         candidate = Path(arg)
         if not candidate.is_absolute():
             candidate = REPO_ROOT / candidate
@@ -888,8 +931,8 @@ def _refuse_argument_paths(args: Sequence[str]) -> None:
             resolved = candidate.resolve()
         except OSError:
             continue
-        parts = set(resolved.parts)
-        if parts & FORBIDDEN_PARTS:
+        parts = {part.lower() for part in resolved.parts}
+        if parts & FORBIDDEN_PARTS_LOWER:
             raise HarnessError(
                 f"Refusing to drive a project data path: {arg}",
                 status=2,
