@@ -34,11 +34,16 @@ seat. The other pairing keeps its chord pose. A chord pose that already has
 no rectangle overlap is kept.
 The overlap term is the thickness under the pose that is stored.
 
-A missing calibration observation, or an edge frame other than
-``fragment_local_mm``, fails the run under its own id and emits no pose.
-Differing decoder names or versions fail the run. ``model_hash`` is
-``absent`` and ``random_seed`` is omitted. This module does not read a
-label file.
+A pool of ``fragment_local_mm`` edges with a calibration observation on
+each fragment is ranked in millimetres. The parameter blob of that run
+does not record ``length_unit``. A pool whose frames are all
+``source_pixels``, and that carries no calibration observation, is ranked
+in pixels. That blob records ``length_unit`` ``px``. The pose translation
+is in pixels and is not an object-millimetre pose. A claim is not a
+calibration observation. Mixed frames, a millimetre frame without
+calibration, or disagreeing decoder names or versions fail the run under
+its own id and emit no pose. ``model_hash`` is ``absent`` and
+``random_seed`` is omitted. This module does not read a label file.
 """
 
 from __future__ import annotations
@@ -195,7 +200,10 @@ def _require_pool(pool: object) -> tuple[FragmentChords, ...]:
     return tuple(stored)
 
 
-def _parameters(admitted: Sequence[FragmentChords]) -> dict[str, object]:
+def _parameters(
+    admitted: Sequence[FragmentChords],
+    length_unit: str | None,
+) -> dict[str, object]:
     parameters: dict[str, object] = {
         "curve_samples": CURVE_SAMPLES,
         "score": SCORE_NAME,
@@ -206,6 +214,8 @@ def _parameters(admitted: Sequence[FragmentChords]) -> dict[str, object]:
             _edge_sort_key(edge) for item in admitted for edge in item.edges
         ),
     }
+    if length_unit is not None:
+        parameters["length_unit"] = length_unit
     outline_ids = sorted(
         str(content_id(item.outline)) for item in admitted if item.outline is not None
     )
@@ -217,6 +227,7 @@ def _parameters(admitted: Sequence[FragmentChords]) -> dict[str, object]:
 def _envelope(
     admitted: Sequence[FragmentChords],
     code_version: str,
+    length_unit: str | None,
 ) -> tuple[ProvenanceEnvelope, bool]:
     hashes = sorted(
         {digest for item in admitted for digest in item.envelope.source_hashes}
@@ -232,7 +243,7 @@ def _envelope(
         agreed = len(decoders) == 1
     envelope = ProvenanceEnvelope.create(
         source_hashes=hashes,
-        parameters=_parameters(admitted),
+        parameters=_parameters(admitted, length_unit),
         algorithm_name=ALGORITHM_NAME,
         algorithm_version=ALGORITHM_VERSION,
         code_version=code_version,
@@ -257,6 +268,23 @@ def _established(item: FragmentChords) -> bool:
     )
 
 
+def _pixel_ready(item: FragmentChords) -> bool:
+    """True for an uncalibrated chord trace in ``source_pixels``.
+
+    A calibration observation on a pixel frame is not a pixel rank. Edges
+    that cite another frame are not a pixel rank. An outline that was not
+    traced by ``edge_chord`` is not a pixel rank, so a missing scale on
+    ``recall`` still fails instead of ranking an empty segment.
+    """
+    if item.frame.kind != "source_pixels" or item.frame.unit != "px":
+        return False
+    if item.observation is not None or item.transform is not None:
+        return False
+    if item.envelope.algorithm_name != "edge_chord":
+        return False
+    return all(edge.frame_id == item.frame.id for edge in item.edges)
+
+
 def _millimetre_ready(item: FragmentChords) -> bool:
     if item.frame.kind != "fragment_local_mm":
         return False
@@ -273,10 +301,11 @@ class FragmentChords:
     """Edges of one fragment and the calibration that established their frame.
 
     ``observation`` and ``transform`` are omitted when calibration is missing.
-    ``outline`` is the fragment polygon in ``fragment_local_mm``. It is
-    omitted when the caller has no millimetre outline. A ``detected``
-    fragment is still recorded here so the pool can skip it. See stage 5
-    in ``docs/ALGORITHM.md``.
+    ``outline`` is the fragment polygon in the edge frame. It is omitted
+    when the caller has no outline. A pixel outline is in ``source_pixels``
+    and is not a millimetre polygon. A ``detected`` fragment is still
+    recorded here so the pool can skip it. See stage 5 in
+    ``docs/ALGORITHM.md``.
     """
 
     fragment: Fragment
@@ -434,9 +463,10 @@ class PairwiseJoinLog:
         """Propose pairwise joins, or record a failed run.
 
         ``detected`` fragments are not paired. Fewer than two admitted
-        fragments completes with no joins and no pose. A missing calibration
-        observation, a frame other than ``fragment_local_mm``, or disagreeing
-        decoder names or versions fails the run and emits no pose.
+        fragments completes with no joins and no pose. A millimetre frame
+        without calibration, a mix of pixel and millimetre frames, or
+        disagreeing decoder names or versions fails the run and emits no
+        pose. An uncalibrated ``source_pixels`` pool completes in pixels.
         """
         contributions = _require_pool(pool)
         admitted = tuple(
@@ -446,10 +476,14 @@ class PairwiseJoinLog:
             )
         )
         version = _require_text(code_version, "code_version")
-        envelope, decoders_agree = _envelope(admitted, version)
+        length_unit = (
+            "px" if admitted and all(_pixel_ready(item) for item in admitted) else None
+        )
+        envelope, decoders_agree = _envelope(admitted, version, length_unit)
         if len(admitted) < 2:
             return self._complete(envelope, (), (), recorded_at)
-        if not decoders_agree or any(not _millimetre_ready(item) for item in admitted):
+        millimetre = all(_millimetre_ready(item) for item in admitted)
+        if not decoders_agree or not (millimetre or length_unit == "px"):
             return self._fail(envelope, recorded_at)
         joins, transforms = _candidates(admitted, envelope)
         return self._complete(envelope, joins, transforms, recorded_at)
@@ -732,7 +766,8 @@ def _overlap_thickness(
 ) -> float:
     """Intersection area over the square root of the smaller rectangle.
 
-    The unit is millimetres. Boundary contact is zero area. The term is
+    The unit is the shared frame unit: millimetres, or pixels when the
+    pool is ``source_pixels``. Boundary contact is zero area. The term is
     zero when either rectangle is absent.
     """
     if left is None or right is None:
@@ -867,9 +902,13 @@ def _candidates(
     transforms: list[RigidTransform] = []
     for index, left in enumerate(admitted):
         for right in admitted[index + 1 :]:
-            curve_penalty = _curve_penalty(
-                rectangles[left.fragment.id],
-                rectangles[right.fragment.id],
+            rect_a = rectangles[left.fragment.id]
+            rect_b = rectangles[right.fragment.id]
+            curve_penalty = _curve_penalty(rect_a, rect_b)
+            seats = (
+                _exterior_seats(rect_a, rect_b)
+                if rect_a is not None and rect_b is not None
+                else ()
             )
             for edge_a in sorted(left.edges, key=_edge_sort_key):
                 chord_a = _endpoints(edge_a)
@@ -878,8 +917,6 @@ def _candidates(
                     pairings = (forward, (forward[1], forward[0]))
                     chord_gap = _gap(chord_a, forward)
                     motions = tuple(_motion(chord_a, chord_b) for chord_b in pairings)
-                    rect_a = rectangles[left.fragment.id]
-                    rect_b = rectangles[right.fragment.id]
                     thicknesses = tuple(
                         _overlap_thickness(rect_a, rect_b, rotation, translation)
                         for rotation, translation in motions
@@ -887,11 +924,6 @@ def _candidates(
                     seated = min(
                         range(len(pairings)),
                         key=lambda item: (thicknesses[item], item),
-                    )
-                    seats = (
-                        _exterior_seats(rect_a, rect_b)
-                        if rect_a is not None and rect_b is not None
-                        else ()
                     )
                     polarity = (
                         _seat_polarity(

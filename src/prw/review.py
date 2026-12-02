@@ -396,7 +396,7 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
         )
         if not isinstance(scaled, ScaledOutline):
             raise ValueError("A supplied scale stores a millimetre outline.")
-        traced = EdgeChordLog().build(
+        traced = EdgeChordLog().build_tractable(
             scaled.outline,
             scaled.frame,
             scaled.run.provenance,
