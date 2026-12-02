@@ -2,14 +2,17 @@
 
 ``EdgeArc``, ``RigidTransform``, and ``JoinHypothesis`` follow
 ``docs/DATA_MODEL.md``. A machine edge is epistemic class ``interpretation``
-with producer ``machine``. Its frame is ``fragment_local_mm``. A machine pose
-and a pairwise join are epistemic class ``hypothesis``. The pose stores
-rotation and translation. The join cites two fragments, two edges, that pose,
-and one ``physical`` score for hypothesis type ``join``. The score is an
-uncalibrated ranking feature. See the score channels in ``docs/DATA_MODEL.md``
-and ``docs/adr/0009-separate-score-channels.md``. Status is an append-only
-``StatusEvent`` under ``docs/adr/0006-append-only-hypotheses.md``. The content
-rows have no status column.
+with producer ``machine``. Its frame is ``fragment_local_mm`` after a
+calibration, or ``source_pixels`` when the rank has no millimetre calibration.
+A machine pose and a pairwise join are epistemic class ``hypothesis``. The
+pose stores rotation and translation. Both frames share one kind, so a pixel
+pose is not stored as millimetres. The join cites two fragments, two edges,
+that pose, and one ``physical`` score for hypothesis type ``join``. The score
+is an uncalibrated ranking feature. See the score channels in
+``docs/DATA_MODEL.md`` and ``docs/adr/0009-separate-score-channels.md``.
+Status is an append-only ``StatusEvent`` under
+``docs/adr/0006-append-only-hypotheses.md``. The content rows have no status
+column.
 
 These records are internal. They are not a stable public API, and they do
 not write a project directory.
@@ -66,12 +69,23 @@ def _geometry(vertices: Sequence[object]) -> tuple[Point, ...]:
     return points
 
 
-def _local_frame(frame: object, label: str) -> CoordinateFrame:
+def _edge_frame(frame: object, label: str) -> CoordinateFrame:
     if not isinstance(frame, CoordinateFrame):
         raise TypeError(f"{label} is a coordinate frame.")
-    if frame.kind != "fragment_local_mm":
-        raise ValueError(f"{label} is fragment_local_mm.")
+    if frame.kind not in {"fragment_local_mm", "source_pixels"}:
+        raise ValueError(f"{label} is fragment_local_mm or source_pixels.")
     return frame
+
+
+def _join_frames(
+    from_frame: object,
+    to_frame: object,
+) -> tuple[CoordinateFrame, CoordinateFrame]:
+    stored_from = _edge_frame(from_frame, "A join pose frame")
+    stored_to = _edge_frame(to_frame, "The destination frame")
+    if stored_from.kind != stored_to.kind:
+        raise ValueError("A join pose uses one length unit.")
+    return stored_from, stored_to
 
 
 def _machine_producer(producer: str, label: str) -> Literal["machine"]:
@@ -82,11 +96,13 @@ def _machine_producer(producer: str, label: str) -> Literal["machine"]:
 
 @dataclass(frozen=True, slots=True)
 class EdgeArc:
-    """One edge on an outline revision. Geometry is in ``fragment_local_mm``.
+    """One edge on an outline revision.
 
-    See ``EdgeArc`` in ``docs/DATA_MODEL.md``. The id is a UUIDv5 over the
-    run id, the outline revision id, and the edge geometry. ``operator_id``
-    and ``session_id`` are absent. The row has no status column.
+    Geometry is in the outline frame: ``fragment_local_mm`` or
+    ``source_pixels``. See ``EdgeArc`` in ``docs/DATA_MODEL.md``. The id is a
+    UUIDv5 over the run id, the outline revision id, and the edge geometry.
+    ``operator_id`` and ``session_id`` are absent. The row has no status
+    column.
     """
 
     outline_revision_id: uuid.UUID
@@ -114,7 +130,7 @@ class EdgeArc:
         if epistemic_class != "interpretation":
             raise ValueError("An edge's epistemic class is interpretation.")
         stored_outline = _require_uuid(outline_revision_id, "outline_revision_id")
-        stored_frame = _local_frame(frame, "An edge frame")
+        stored_frame = _edge_frame(frame, "An edge frame")
         stored_geometry = _geometry(geometry)
         stored_run = _require_uuid(run_id, "run_id")
         stored_provenance = _require_uuid(provenance_id, "provenance_id")
@@ -152,11 +168,12 @@ class RigidTransform:
     """Rotation and translation. There is no scale field.
 
     See ``RigidTransform`` in ``docs/DATA_MODEL.md``. ``create`` is the
-    join-pose rule: both frames are ``fragment_local_mm``. A placement
-    into ``page_global_mm`` is ``placement_pose`` in ``prw.assemblies``.
-    Uniform scale lives on ``CalibrationTransform``. The id is a UUIDv5
-    over the canonical content of this record. The epistemic class is
-    ``hypothesis``. The row has no status column.
+    join-pose rule: both frames are ``fragment_local_mm``, or both are
+    ``source_pixels``. A placement into ``page_global_mm`` is
+    ``placement_pose`` in ``prw.assemblies``. Uniform scale lives on
+    ``CalibrationTransform``. The id is a UUIDv5 over the canonical content
+    of this record. The epistemic class is ``hypothesis``. The row has no
+    status column.
     """
 
     from_frame_id: uuid.UUID
@@ -184,12 +201,11 @@ class RigidTransform:
     ) -> RigidTransform:
         """Build a machine join pose.
 
-        A frame other than ``fragment_local_mm`` is rejected.
+        The two frames share one kind. A page frame is rejected.
         """
         if epistemic_class != "hypothesis":
             raise ValueError("A rigid pose's epistemic class is hypothesis.")
-        stored_from = _local_frame(from_frame, "A join pose frame")
-        stored_to = _local_frame(to_frame, "The destination frame")
+        stored_from, stored_to = _join_frames(from_frame, to_frame)
         stored_rotation = _finite(rotation_radians, "rotation_radians")
         stored_x = _finite(translation_x, "translation_x")
         stored_y = _finite(translation_y, "translation_y")

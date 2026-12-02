@@ -27,7 +27,7 @@ This is the only glossary in the repository. Other documents use these terms and
 - **Derivative.** A new file produced from a source image. It cites the source hash and does not replace the source.
 - **Fragment.** The identity of one physical piece in a project. A label on a fragment does not encode a reconstruction. A fragment is not ranked.
 - **Outline revision.** A polygon for a fragment boundary in a named frame. The stored type is `FragmentOutlineRevision`.
-- **Edge arc.** A stable edge on one outline revision, with geometry in `fragment_local_mm`.
+- **Edge arc.** A stable edge on one outline revision. Geometry is in `fragment_local_mm` when the outline is calibrated, and in `source_pixels` when a rank has no millimetre calibration. A pixel edge is not a millimetre measurement.
 - **Join hypothesis.** A proposed contact between two edge arcs, with a rigid pose and score channels. The stored type is `JoinHypothesis`.
 - **Assembly hypothesis.** A proposed placement of several fragments in the one shared page frame.
 - **Reading.** A sequence of graphemes attached to a fragment or an assembly. The stored type is `ReadingHypothesis`. The epistemic class is `interpretation`.
@@ -232,7 +232,7 @@ The origin is the corner with the smallest x and the smallest y, and that corner
 
 ### RigidTransform
 
-A rigid pose: rotation and translation only. Every placement uses this type. Uniform scale is not a field of a placement. It lives on `CalibrationTransform`.
+A rigid pose: rotation and translation only. Every placement uses this type. Uniform scale is not a field of a placement. It lives on `CalibrationTransform`. A join pose uses two frames of one kind. A pose between two `source_pixels` frames is translated in pixels.
 
 | Field | Required content |
 | --- | --- |
@@ -295,13 +295,13 @@ Superseding a revision appends a `StatusEvent` of `invalidated` on its `EdgeArc`
 
 ### EdgeArc
 
-A first-class edge. The id is stable for one `FragmentOutlineRevision`. Geometry is always in `fragment_local_mm`.
+A first-class edge. The id is stable for one `FragmentOutlineRevision`. Geometry is in the outline's frame: `fragment_local_mm` after calibration, or `source_pixels` when calibration is absent. Pixel geometry is not stored as millimetres.
 
 | Field | Required content |
 | --- | --- |
 | `id` | UUIDv5 over the run id when `run_id` is set, then the outline revision id and the edge geometry. When `run_id` is null, over the outline revision id and the edge geometry |
 | `outline_revision_id` | The revision that owns this edge |
-| `frame_id` | The fragment's `fragment_local_mm` frame |
+| `frame_id` | The outline's frame: `fragment_local_mm`, or `source_pixels` for an uncalibrated pixel rank |
 | `geometry` | The edge geometry in that frame |
 | `producer` | `human`, `machine`, or `imported` |
 | `run_id` | Null when `producer` is `human`. Set when a run produced the row. When it is set, the id includes it |

@@ -72,6 +72,6 @@ PY
 
 - The scratch files are outside the checkout. A TIFF path inside the checkout is refused by the harness.
 - `--foreground-threshold 1` matches these solid rectangles. It is not a threshold selected for a photograph.
-- `--pixels-per-mm` and `--uncertainty` are supplied together. Rank without them can print `FailedPairwiseJoin`.
+- `--pixels-per-mm` and `--uncertainty` are supplied together. Rank without them prints a pixel-space join list. Recall and assembly still require the measurement pair.
 - A generated fixture TIFF uses decoder `synthetic_uncompressed_tiff`. Do not put one of those files in the same rank pool as these masters.
 - The printed outline does not include the label `shelf-1`.

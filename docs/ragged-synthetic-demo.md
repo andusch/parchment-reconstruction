@@ -23,7 +23,7 @@ The script's exit code is `0` when every `prw` command below exits `0` and `labe
 
 Stdout names the checkout SHA and the code version passed to `prw`. The default code version is `5b668f1ffdb78d4fbe5781c09a006038db29ecae`. Set `PRW_CODE_VERSION` to pass a different string. The measured record below is for the default string. The exterior-side record used `2fe603838c5e160c3a1e3d6a65a3d487d8f1b28b`. The curve-and-overlap record used `8a6c2e569ed8107cd47848e29005e528ec397a8e`. The length-difference record used `1989e7766792018b7b878b277e38da6bf4dfd13e`.
 
-Hypothesis ids include that string. Equal physical scores are ordered by those ids. On this leaf the two best physical scores are both `0.0`, so the order of those two rows follows the hypothesis ids and can change when another string is passed. The other ten scores are distinct. The parameter hashes change with the string. Remeasure when `src/prw` differs from `b4cc2267b83594f68b9ec884669c0ba57cdfd2c7`.
+Hypothesis ids include that string. Equal physical scores are ordered by those ids. On this leaf the two best physical scores are both `0.0`, so the order of those two rows follows the hypothesis ids and can change when another string is passed. The other ten scores are distinct. The parameter hashes change with the string. The shared-cut record below was remeasured with this same code_version string after `src/prw` became `da44344c067efaf63dcdf03e12562ba0c0d63d81`. The record object did not change. Remeasure when `src/prw` differs from `da44344c067efaf63dcdf03e12562ba0c0d63d81`.
 
 ## Parameters, frozen before scoring
 

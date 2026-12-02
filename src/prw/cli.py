@@ -867,7 +867,11 @@ def _cmd_edge(args: argparse.Namespace) -> int:
 
 
 def _cmd_rank(args: argparse.Namespace) -> int:
-    prepared = _pool(args, "A BenchmarkLabel join file is not a rank path.")
+    prepared = _pool(
+        args,
+        "A BenchmarkLabel join file is not a rank path.",
+        allow_pixels=True,
+    )
     if isinstance(prepared, int):
         return prepared
     result = PairwiseJoinLog().propose(
@@ -882,11 +886,10 @@ def _cmd_rank(args: argparse.Namespace) -> int:
             _claim_for_chords(args, prepared),
         )
         return 1
-    if _claimed_ppi(args) is not None:
-        raise ValueError("A claimed resolution does not emit a join.")
     _print_ranked(
         result,
         physical_join_order(result.joins, (result.run,), result.proposed),
+        _claim_for_chords(args, prepared),
     )
     return 0
 
@@ -1355,14 +1358,31 @@ def _trace(
     frame: CoordinateFrame,
     envelope: ProvenanceEnvelope,
     args: argparse.Namespace,
+    *,
+    tractable: bool = False,
 ) -> ChordEdges | FailedEdgeChord:
+    """Trace chords. ``tractable`` subsamples a contour that would not finish.
+
+    ``prw edge`` and assembly search leave ``tractable`` false, so a zero
+    millimetre minimum still lists every positive-length side.
+    """
+    recorded_at = _utc_now()
+    if tractable:
+        return EdgeChordLog().build_tractable(
+            outline,
+            frame,
+            envelope,
+            minimum_edge_length_mm=args.minimum_edge_length_mm,
+            code_version=args.code_version,
+            recorded_at=recorded_at,
+        )
     return EdgeChordLog().build(
         outline,
         frame,
         envelope,
         minimum_edge_length_mm=args.minimum_edge_length_mm,
         code_version=args.code_version,
-        recorded_at=_utc_now(),
+        recorded_at=recorded_at,
     )
 
 
@@ -1381,6 +1401,8 @@ def _image_pairs(images: Sequence[Sequence[str]]) -> tuple[tuple[Path, str], ...
 def _pool(
     args: argparse.Namespace,
     refuse_message: str,
+    *,
+    allow_pixels: bool = False,
 ) -> tuple[FragmentChords, ...] | int:
     pairs = _image_pairs(args.images)
     for path, _label in pairs:
@@ -1393,7 +1415,7 @@ def _pool(
         if not isinstance(segmented, SegmentedOutline):
             _print_failure(segmented, args)
             return 1
-        contribution = _chords_for(segmented, args)
+        contribution = _chords_for(segmented, args, allow_pixels=allow_pixels)
         if isinstance(contribution, FailedEdgeChord):
             _print_run_failure("FailedEdgeChord", contribution.run.id)
             return 1
@@ -1404,17 +1426,47 @@ def _pool(
 def _chords_for(
     segmented: SegmentedOutline,
     args: argparse.Namespace,
+    *,
+    allow_pixels: bool = False,
 ) -> FragmentChords | FailedEdgeChord:
     fragment = segmented.fragment.confirm()
     if args.pixels_per_mm is None:
+        if not allow_pixels:
+            return FragmentChords(
+                fragment=fragment,
+                frame=segmented.frame,
+                edges=(),
+                envelope=segmented.run.provenance,
+            )
+        if args.minimum_edge_length_mm != 0.0:
+            raise ValueError(
+                "minimum_edge_length_mm applies only when pixels_per_mm is measured."
+            )
+        traced = EdgeChordLog().build_tractable(
+            segmented.outline,
+            segmented.frame,
+            segmented.run.provenance,
+            minimum_edge_length_px=0.0,
+            code_version=args.code_version,
+            recorded_at=_utc_now(),
+        )
+        if isinstance(traced, FailedEdgeChord):
+            return traced
         return FragmentChords(
             fragment=fragment,
-            frame=segmented.frame,
-            edges=(),
-            envelope=segmented.run.provenance,
+            frame=traced.frame,
+            edges=traced.edges,
+            envelope=traced.run.provenance,
+            outline=segmented.outline.polygon,
         )
     scaled = _apply_scale(segmented, args)
-    traced = _trace(scaled.outline, scaled.frame, scaled.run.provenance, args)
+    traced = _trace(
+        scaled.outline,
+        scaled.frame,
+        scaled.run.provenance,
+        args,
+        tractable=True,
+    )
     if isinstance(traced, FailedEdgeChord):
         return traced
     return FragmentChords(
@@ -1472,24 +1524,31 @@ def _print_edges(result: ChordEdges) -> None:
 def _print_ranked(
     result: PairwiseJoins,
     ordered: Sequence[JoinHypothesis],
+    claim: ClaimedResolution | None = None,
 ) -> None:
-    _print_record(
-        {
-            "record": "physical_join_order",
-            "joins": [
-                {
-                    "id": join.id,
-                    "epistemic_class": join.epistemic_class,
-                    "fragment_a_id": join.fragment_a_id,
-                    "fragment_b_id": join.fragment_b_id,
-                    "score": join.scores[0].value,
-                    "channel": join.scores[0].channel,
-                }
-                for join in ordered
-            ],
-            "envelope": _envelope_payload(result.run.provenance),
-        }
-    )
+    payload: dict[str, Any] = {
+        "record": "physical_join_order",
+        "joins": [
+            {
+                "id": join.id,
+                "epistemic_class": join.epistemic_class,
+                "fragment_a_id": join.fragment_a_id,
+                "fragment_b_id": join.fragment_b_id,
+                "score": join.scores[0].value,
+                "channel": join.scores[0].channel,
+            }
+            for join in ordered
+        ],
+        "envelope": _envelope_payload(result.run.provenance),
+    }
+    parameters = json.loads(result.run.provenance.parameter_blob)
+    if parameters.get("length_unit") == "px":
+        payload["frame"] = "source_pixels"
+        payload["length_unit"] = "px"
+        payload["calibration"] = ABSENT
+    if claim is not None:
+        payload["claimed_resolution"] = _claimed_payload(claim)
+    _print_record(payload)
 
 
 def _print_run_failure(
