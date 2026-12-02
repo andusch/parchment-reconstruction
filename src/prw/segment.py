@@ -427,7 +427,11 @@ class SegmentationLog:
         recorded_at: str,
     ) -> SegmentedOutline | FailedSegmentation:
         mask = _mask(raster.samples, threshold)
-        corners = _outer_boundary(mask, raster.width, raster.height)
+        try:
+            corners = _outer_boundary(mask, raster.width, raster.height)
+        except RuntimeError:
+            # The boundary-trace step cap was exhausted: a failed run, not a crash.
+            return self._fail(envelope, recorded_at, "degenerate_boundary")
         if corners is None:
             return self._fail(envelope, recorded_at, "degenerate_boundary")
         run = AlgorithmRun.create(envelope, status="completed", started_at=recorded_at)

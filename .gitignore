@@ -24,8 +24,12 @@ exports/
 *.pt
 *.gguf
 
-# Agent debug logs are not tracked.
+# Agent debug logs are not tracked, at any depth.
+*.log
 .cursor/**/*.log
 
 # Verification transcripts stay on the machine. Cleanup does not delete them.
 .cursor/skills/verify-prw/artifacts/
+
+# Generated agent/tool output never enters Git.
+graphify-out/

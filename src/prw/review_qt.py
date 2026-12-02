@@ -75,7 +75,7 @@ class _RankThread(QThread):
         self.thread_id = threading.get_ident()
         try:
             outcome = load_ranked_joins(self._request)
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, RecursionError) as exc:
             self.failed.emit(str(exc))
             return
         self.succeeded.emit(outcome)

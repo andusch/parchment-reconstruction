@@ -25,7 +25,13 @@ from pathlib import Path
 from typing import Any, cast
 
 from prw.frames import FrameKind
-from prw.identity import ABSENT, canonical_json_bytes, hash_value, require_hash
+from prw.identity import (
+    ABSENT,
+    canonical_json_bytes,
+    hash_value,
+    require_hash,
+    write_new_file,
+)
 from prw.provenance import ProvenanceEnvelope
 from prw.synthetic_tear import require_fixture_destination
 
@@ -143,9 +149,10 @@ def write_outline_agreement(
         body["previous_ious"] = _previous_ious(previous)
     report_dir.mkdir(parents=True, exist_ok=True)
     path = report_dir / _report_name(_next_index(report_dir))
-    if path.exists():
-        raise ValueError("An outline-agreement report is a new file.")
-    path.write_bytes(canonical_json_bytes(body))
+    try:
+        write_new_file(path, canonical_json_bytes(body))
+    except ValueError as exc:
+        raise ValueError("An outline-agreement report is a new file.") from exc
     return path
 
 

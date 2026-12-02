@@ -67,6 +67,9 @@ DECODER_VERSION = "1"
 _MAX_EDGE = 200_000
 _MAX_PIXELS = 400_000_000
 _MAX_SAMPLES = 8
+# Decoded-byte cap: the pixel cap alone leaves width*height*spp*(bits/8)
+# unbounded (up to 16x the pixel cap), and every decode buffer scales with it.
+_MAX_DECODED_BYTES = 1_000_000_000
 _MAX_TAGS = 1024
 _MAX_VALUES = 2_000_000
 _LZW_MAX_CODE = 4096
@@ -234,6 +237,8 @@ def _geometry(data: bytes, endian: str, ifd: _Ifd) -> _Geometry:
     if spp < 1 or spp > _MAX_SAMPLES:
         _reject("inconsistent")
     bits = _bits_per_sample(data, endian, ifd, spp)
+    if width * height * spp * ((bits + 7) // 8) > _MAX_DECODED_BYTES:
+        _reject("oversized")
     photometric = _required_one(data, endian, ifd, 262)
     if photometric not in _COLOR_SAMPLES:
         _reject("unsupported_photometric")
