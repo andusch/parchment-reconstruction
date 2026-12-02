@@ -22,7 +22,7 @@ from typing import Literal
 
 from prw.edge_chord import EdgeChordLog, FailedEdgeChord
 from prw.ingest import MAX_INPUT_BYTES, IntegrityFailure, UnsupportedMediaType
-from prw.join_rank import physical_join_order
+from prw.join_rank import HUMAN_REVIEW_COUNT, physical_join_order, require_review_count
 from prw.joins import JoinHypothesis, RigidTransform
 from prw.lossless_tiff import TiffDecodeFailure
 from prw.outlines import Fragment
