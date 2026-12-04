@@ -27,7 +27,7 @@ Option 1. This is the Pilot-05 slice. It does not close the questions above.
 - A decision is `accept`, `reject`, or `defer`. Reject also appends `rejected-via-ValidationDecision`. Accept and defer do not change status. No decision rewrites the join, drops another join, or changes epistemic class. There is no named reconstruction. [Q-PRD-09](../OPEN_QUESTIONS.md#q-prd-09) stays open.
 - The session is in memory. The window does not write `manifest.json` or `originals/`. [Q-ENG-01](../OPEN_QUESTIONS.md#q-eng-01) stays open.
 - The window does not detect a sync folder. [Q-PRI-01](../OPEN_QUESTIONS.md#q-pri-01) stays open.
-- The sketch draws outline polygons in `fragment_local_mm`. It does not draw source pixels. Rank 1 and every other row are labeled hypothesis.
+- The sketch draws outline polygons in the rank's frame: `fragment_local_mm` when a measured scale is supplied, `source_pixels` for an uncalibrated pixel rank ([ADR 0016](0016-pixel-space-review-list.md)). Rank 1 and every other row are labeled hypothesis.
 
 ## Consequences
 

@@ -62,4 +62,4 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Recognize a line](./recognize-line.md) covers a missing weight path and a missing htr group. It does not download weights.
 - [Report character error](./character-error.md) covers the frozen synthetic line fixture, the first character-error report, and a missing weight path. It does not download weights.
 - [Score language](./language-score.md) covers an admitted count, a repeated run, a physical exclusion, a hypothesis with no grapheme, and supplied letters that lack a treatment.
-- [Review ranked joins](./review-window.md) covers help, an offscreen list of hypotheses, Load synthetic pair, a BenchmarkLabel path, and a missing image.
+- [Review ranked joins](./review-window.md) covers help, an offscreen list of hypotheses, the pixel-space (unscaled) list when no scale is supplied, Load synthetic pair, a BenchmarkLabel path, and a missing image.

@@ -102,6 +102,8 @@ The fusion policy is accepted ([Q-SCI-09](#q-sci-09), closed by [P6-01](../tasks
 
 `prw rank` prints a prefix of the physical join order, and `prw-review` lists that same prefix. The default length is 10. `--n` asks for another length, at least 1. The printed object keeps `record` `physical_join_order`. `joins` is the prefix. `slice` is `top_n`. `n` is the requested length. `hypothesis_count` is the number of hypotheses in the full order, so a short list still names the census. A shorter order is printed whole. Each join stays epistemic class `hypothesis`. The prefix does not rescore the joins and is not written into the pairwise join parameter blob. Recall and the other commands read the full order. Rank 1 remains the first row of that order. It is a hypothesis.
 
+When no scale is supplied, both commands rank in `source_pixels`: the envelope records `length_unit` `px`, calibration is absent, and no millimetre scale is invented. The window lists that pixel-space prefix when `--pixels-per-mm` and `--uncertainty` are omitted, and its placement sketch names the anchor fragment's source pixels.
+
 ## Invariants
 
 - Never edit source pixels.

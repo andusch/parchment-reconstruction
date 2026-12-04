@@ -168,6 +168,8 @@ uv run prw-review \
 
 Those flags are the rank above. The window ranks once when it opens and lists the same top 10. The heading says `Showing 10 of 32 hypotheses.` The list labels every shown row `hypothesis`, including rank 1. The banner says these joins are hypotheses, and that rank 1 is the first row of the physical score sort. The sketch draws the two outlines in fragment-local millimetres. Reject hypothesis, Keep as hypothesis, and Defer append a validation decision. The other hypotheses stay. The actor string is `local-operator`. The window does not ask for a person's name, and it does not write a project directory.
 
+Omit `--pixels-per-mm 10 --uncertainty 0.1` from that command and the window lists the same top 10 in source pixels, the pixel rank `prw rank` prints without the scale pair: frame `source_pixels`, `length_unit` `px`, calibration absent. No millimetre scale is supplied and none is invented; the sketch draws the anchor fragment's source pixels and its caption says calibration is absent.
+
 `Load synthetic pair` writes another leaf under a temporary directory outside the checkout, with the parameters in the generate command, and ranks the first and third sorted fragment files. It does not read `benchmarks/labels.json`. The code-version field in the window is the value passed to `--code-version`, or `0.0.0` when that flag is omitted.
 
 ## What stays open

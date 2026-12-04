@@ -5,6 +5,7 @@
 - Second run: 13 November 2026, code version `77c4ff9dd48ff2f0e6639437b8a60e774d98e093`. That run is the section [Second retry](#second-retry).
 - Third run: 13 November 2026, code version `ce08a426236413031e14eccc5a341b58a27dbafe`. That run is the section [Third retry](#third-retry).
 - Fourth run: 19 November 2026, code version `94e9d5a2e0da6d88d0d7fed9da06f585c7e0e3c2`. That run is the section [Fourth retry](#fourth-retry).
+- Fifth run: 2 December 2026, a pixel-space rank with no scale flags. That run is the section [Fifth retry](#fifth-retry).
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 
 The three TIFFs stayed outside the clone, under `$HOME/prw-pilot/1999.137/`. On this machine that directory was `/home/ubuntu/prw-pilot/1999.137`. Text sidecars sit beside the files and are not in Git. [`.gitignore`](../.gitignore) ignores `*.tif` and `*.tiff`. The files were never under `data/`, `scans/`, or `real_data/`.
@@ -12,6 +13,12 @@ The three TIFFs stayed outside the clone, under `$HOME/prw-pilot/1999.137/`. On 
 The Cleveland catalogue groups these three cuttings under accession `1999.137`. The object-page text read on this day does not say they are torn mates, and it does not say that an edge of one meets an edge of another. This note does not treat them as mates. It does not treat a join as a reconstruction. No join was emitted.
 
 [1951.314](pilot-first-run.md) was not opened. The group file `1999.137_full.tif` was not downloaded, and no whole leaf was cut to make a pool.
+
+## Fifth retry
+
+On 2 December 2026 a pixel-space `prw rank` ran on the same three files with no `--pixels-per-mm` and no `--uncertainty`. The printed object carried `record` `physical_join_order`, `slice` `top_n`, `n` `10`, `hypothesis_count` `13824`, `frame` `source_pixels`, `length_unit` `px`, and `calibration` `absent`. No `pixels_per_mm` was printed or recorded, and the pose translation was in pixels. Every printed join stayed epistemic class `hypothesis`.
+
+`prw-review` could not list that short list on that day: its `--pixels-per-mm` defaulted to `10.0`, which would have invented a millimetre scale for the window. The window now lists the same top-N prefix in `source_pixels` when the scale pair is omitted ([ADR-0016](adr/0016-pixel-space-review-list.md)); that path is proven on a synthetic uncalibrated fixture, not on these files. [Q-SCI-15](OPEN_QUESTIONS.md#q-sci-15) still blocks any accuracy claim on this manuscript.
 
 ## Fourth retry
 

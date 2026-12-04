@@ -117,6 +117,7 @@ def _capture(window: ReviewWindow) -> dict[str, object]:
         report["lines_after_reject"] = lines_before
         report["pixmap_height"] = 0
         report["pixmap_width"] = 0
+        report["placement_frame"] = None
         report["status_after_decisions"] = window.status.text()
         return report
     _click(window, "Reject hypothesis")
@@ -133,6 +134,8 @@ def _capture(window: ReviewWindow) -> dict[str, object]:
     pixmap = window.placement_view.grab()
     report["pixmap_height"] = pixmap.height()
     report["pixmap_width"] = pixmap.width()
+    sketch = window.placement_view.sketch()
+    report["placement_frame"] = sketch.frame if sketch is not None else None
     report["status_after_decisions"] = window.status.text()
     return report
 

@@ -48,7 +48,11 @@ def _fragments(tmp_path: Path) -> tuple[Path, tuple[Path, ...]]:
 
 
 def _request(
-    paths: tuple[Path, ...] | list[Path], labels: tuple[str, ...]
+    paths: tuple[Path, ...] | list[Path],
+    labels: tuple[str, ...],
+    *,
+    pixels_per_mm: float | None = 10,
+    uncertainty: float | None = 0.1,
 ) -> RankRequest:
     return RankRequest(
         images=tuple(
@@ -56,8 +60,8 @@ def _request(
             for label, path in zip(labels, paths, strict=True)
         ),
         foreground_threshold=1,
-        pixels_per_mm=10,
-        uncertainty=0.1,
+        pixels_per_mm=pixels_per_mm,
+        uncertainty=uncertainty,
         minimum_edge_length_mm=0,
         code_version="test-code",
         recorded_at=_RECORDED,
@@ -192,6 +196,133 @@ def test_review_order_matches_the_headless_rank_command(tmp_path: Path) -> None:
     ]
     assert census["envelope"]["parameter_hash"] == printed["envelope"]["parameter_hash"]
     assert "n" not in json.loads(printed["envelope"]["parameter_blob"])
+
+
+def _pixel_session(tmp_path: Path) -> ReviewSession:
+    _benchmarks, found = _fragments(tmp_path)
+    loaded = load_ranked_joins(
+        _request(
+            (found[0], found[2]),
+            ("piece-a", "piece-b"),
+            pixels_per_mm=None,
+            uncertainty=None,
+        )
+    )
+    assert isinstance(loaded, ReviewSession)
+    return loaded
+
+
+def test_pixel_space_order_matches_the_headless_pixel_rank(tmp_path: Path) -> None:
+    _benchmarks, found = _fragments(tmp_path)
+    loaded = load_ranked_joins(
+        _request(
+            (found[0], found[2]),
+            ("piece-a", "piece-b"),
+            pixels_per_mm=None,
+            uncertainty=None,
+        )
+    )
+    assert isinstance(loaded, ReviewSession)
+    rows = loaded.rows()
+    assert rows
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "prw.cli",
+            "rank",
+            "--image",
+            "piece-a",
+            str(found[0]),
+            "--image",
+            "piece-b",
+            str(found[2]),
+            "--foreground-threshold",
+            "1",
+            "--code-version",
+            "test-code",
+            "--n",
+            str(len(rows)),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    printed = json.loads(completed.stdout)
+    assert printed["record"] == "physical_join_order"
+    assert printed["slice"] == "top_n"
+    assert printed["frame"] == "source_pixels"
+    assert printed["length_unit"] == "px"
+    assert printed["calibration"] == "absent"
+    assert "pixels_per_mm" not in printed
+    assert printed["hypothesis_count"] == len(rows)
+    assert [str(row.join_id) for row in rows] == [
+        item["id"] for item in printed["joins"]
+    ]
+    assert [row.score for row in rows] == [
+        float(item["score"]) for item in printed["joins"]
+    ]
+    assert {row.epistemic_class for row in rows} == {"hypothesis"}
+    assert {row.channel for row in rows} == {"physical"}
+    shown = shown_hypothesis_lines(loaded, HUMAN_REVIEW_COUNT)
+    assert shown[0].startswith("Rank 1 hypothesis")
+    assert all("hypothesis" in line for line in shown)
+    assert "correct_join" not in "\n".join(shown)
+    assert review_list_heading(len(shown), len(rows)) == (
+        f"Showing {HUMAN_REVIEW_COUNT} of {len(rows)} hypotheses."
+    )
+
+
+def test_pixel_placement_sketch_is_in_source_pixels(tmp_path: Path) -> None:
+    session = _pixel_session(tmp_path)
+    row = session.rows()[0]
+    sketch = session.placement(row.join_id)
+    assert sketch.frame == "source_pixels"
+    assert sketch.epistemic_class == "hypothesis"
+    assert sketch.anchor_label == row.fragment_b_label
+    assert sketch.moved_label == row.fragment_a_label
+    assert "source pixels" in sketch.caption
+    assert "Calibration is absent" in sketch.caption
+    assert "fragment-local millimetres" not in sketch.caption
+    assert "hypothesis" in sketch.caption
+    assert "not a page" in sketch.caption
+    moved = _midpoint(sketch.moved_edge)
+    anchor = _midpoint(sketch.anchor_edge)
+    assert math.isclose(moved[0], anchor[0], abs_tol=1e-6)
+    assert math.isclose(moved[1], anchor[1], abs_tol=1e-6)
+
+
+def test_rank_request_validates_the_scale_pair_and_pixel_minimum(
+    tmp_path: Path,
+) -> None:
+    _benchmarks, found = _fragments(tmp_path)
+    base: dict[str, object] = {
+        "images": (PoolImage("piece-a", found[0]),),
+        "foreground_threshold": 1,
+        "code_version": "test-code",
+        "recorded_at": _RECORDED,
+    }
+    with pytest.raises(ValueError, match="supplied together or both absent"):
+        RankRequest(
+            **base, pixels_per_mm=10, uncertainty=None, minimum_edge_length_mm=0
+        )  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="supplied together or both absent"):
+        RankRequest(
+            **base, pixels_per_mm=None, uncertainty=0.1, minimum_edge_length_mm=0
+        )  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="applies only when pixels_per_mm is measured"):
+        RankRequest(
+            **base,  # type: ignore[arg-type]
+            pixels_per_mm=None,
+            uncertainty=None,
+            minimum_edge_length_mm=1.0,
+        )
+    absent = RankRequest(
+        **base, pixels_per_mm=None, uncertainty=None, minimum_edge_length_mm=0
+    )  # type: ignore[arg-type]
+    assert absent.pixels_per_mm is None
+    assert absent.uncertainty is None
 
 
 def test_shown_lines_are_the_top_of_the_full_order(tmp_path: Path) -> None:
