@@ -87,7 +87,14 @@ on-danger) and 6.75 (dark, muted foreground on muted).
   `Times New Roman`), body a sans stack (`SF Pro Text`, `Segoe UI`,
   `Inter`, `Helvetica Neue`), data a mono stack (`SF Mono`,
   `Cascadia Code`, `Consolas`). This maps the skill's suggested pairing
-  (Crimson Pro / Atkinson Hyperlegible) onto installed system faces.
+  (Crimson Pro / Atkinson Hyperlegible) onto installed system faces. The
+  stacks in `tokens.py` are preference lists that end in a generic alias;
+  `prw.ui.theme.resolved_font_stacks` filters each list to the families
+  `QFontDatabase` reports on this machine and ends the emitted stack in a
+  concrete installed family, so the stylesheet never requests a family Qt
+  would report missing (the `qt.qpa.fonts` startup warning). Generic
+  aliases are never emitted: on some platforms the alias itself is the
+  missing family.
 - Spacing is a 4pt rhythm: 4, 8, 12, 16, 24, 32, 48. Radii: 4/6/8/12.
 - Motion tokens are 150/200/300 ms. The shell animates nothing today, so
   reduced-motion is trivially satisfied; hover and press feedback are

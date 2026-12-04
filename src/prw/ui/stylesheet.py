@@ -8,6 +8,8 @@ on any stray ``#rrggbb``.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from prw.ui.tokens import (
     FONT_BODY,
     FONT_HEADING,
@@ -20,10 +22,25 @@ from prw.ui.tokens import (
 
 _ROLES = {role: (size, weight) for role, size, weight in TYPE_SCALE}
 
+# The declared font stacks, by role. ``fonts`` overrides them per role, so
+# the theme service can substitute machine-resolved stacks without this
+# module importing Qt.
+DEFAULT_FONTS: Mapping[str, str] = {
+    "heading": FONT_HEADING,
+    "body": FONT_BODY,
+    "mono": FONT_MONO,
+}
 
-def build_stylesheet(mode: str) -> str:
-    """Return the application-wide QSS for ``mode`` ("light" or "dark")."""
+
+def build_stylesheet(mode: str, fonts: Mapping[str, str] | None = None) -> str:
+    """Return the application-wide QSS for ``mode`` ("light" or "dark").
+
+    ``fonts`` optionally overrides the font stack of a role ("heading",
+    "body", "mono"), for example with stacks already filtered to families
+    installed on this machine.
+    """
     colors = palette(mode)
+    stacks = {**DEFAULT_FONTS, **(fonts or {})}
     body_size, body_weight = _ROLES["body"]
     caption_size, caption_weight = _ROLES["caption"]
     label_size, label_weight = _ROLES["label"]
@@ -36,7 +53,7 @@ QMainWindow, QDialog {{
 QWidget {{
     background: transparent;
     color: {colors.foreground};
-    font-family: {FONT_BODY};
+    font-family: {stacks["body"]};
     font-size: {body_size}px;
     font-weight: {body_weight};
 }}
@@ -56,13 +73,13 @@ QLabel[role="meta"] {{
 }}
 QLabel#listHeading {{
     color: {colors.foreground};
-    font-family: {FONT_HEADING};
+    font-family: {stacks["heading"]};
     font-size: {title_size}px;
     font-weight: {title_weight};
 }}
 QLabel[role="heading"] {{
     color: {colors.foreground};
-    font-family: {FONT_HEADING};
+    font-family: {stacks["heading"]};
     font-size: {heading_size}px;
     font-weight: {heading_weight};
 }}
@@ -175,7 +192,7 @@ QListWidget::item:selected {{
     color: {colors.on_primary};
 }}
 QListWidget#hypotheses {{
-    font-family: {FONT_MONO};
+    font-family: {stacks["mono"]};
     font-size: {caption_size}px;
 }}
 QListWidget#hypotheses::item:selected {{
