@@ -138,6 +138,48 @@ FONT_HEADING = '"Iowan Old Style", Georgia, "Times New Roman", serif'
 FONT_BODY = '"SF Pro Text", "Segoe UI", Inter, "Helvetica Neue", Arial, sans-serif'
 FONT_MONO = '"SF Mono", "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace'
 
+# Generic CSS/Qt family aliases are fallbacks, not concrete families. Qt
+# warns at startup when a stylesheet requests a family this machine does
+# not have, so ``prw.ui.theme`` filters the concrete families of each stack
+# against ``QFontDatabase.families()`` before the stylesheet is built.
+GENERIC_FONT_FAMILIES: frozenset[str] = frozenset(
+    {
+        "serif",
+        "sans-serif",
+        "monospace",
+        "cursive",
+        "fantasy",
+        "system-ui",
+        "ui-serif",
+        "ui-sans-serif",
+        "ui-monospace",
+        "ui-rounded",
+    }
+)
+
+
+def parse_font_stack(stack: str) -> tuple[tuple[str, ...], str]:
+    """Split a token font stack into its concrete families and generic fallback.
+
+    ``'"SF Pro Text", "Segoe UI", sans-serif'`` parses to
+    ``(("SF Pro Text", "Segoe UI"), "sans-serif")``. Every declared stack
+    ends in a generic family, so a stack without one is refused.
+    """
+    families: list[str] = []
+    generic = ""
+    for part in stack.split(","):
+        name = part.strip().strip('"').strip("'").strip()
+        if name == "":
+            continue
+        if name.lower() in GENERIC_FONT_FAMILIES:
+            generic = name
+        else:
+            families.append(name)
+    if generic == "":
+        raise ValueError(f"A font stack ends in a generic family, got {stack!r}.")
+    return tuple(families), generic
+
+
 # Motion tokens. Qt stylesheets cannot interpolate, so these are declared
 # for the widgets that animate with QPropertyAnimation; hover/press state
 # changes are instantaneous in QSS. The shell currently animates nothing,

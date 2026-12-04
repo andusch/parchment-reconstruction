@@ -9,6 +9,7 @@ dependencies = []
 [project.scripts]
 prw = "prw.cli:main"
 prw-review = "prw.review_window:main"
+prw-workbench = "prw.workbench_window:main"
 
 [build-system]
 requires = ["hatchling"]

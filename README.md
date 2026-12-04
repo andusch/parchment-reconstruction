@@ -21,7 +21,7 @@ Terms used across these documents are defined once, in the [data model glossary]
 
 ## Using the current build
 
-The commands you can run today are the headless `prw` console and the review window `prw-review`. [Using the workbench](docs/USAGE.md) walks them on a synthetic leaf: checksums, outlines, ranked joins, and assembly reports. With the optional `htr` group and a local `medium.safetensors`, `prw recognize` reads one line image. `prw character-error` reports character error rate on a frozen synthetic line fixture. That number does not measure Ancient Greek handwriting or the model card. `prw language` writes a `language` score on hypotheses a physical gate already admitted. That score is a code-point count, not a probability and not a language-quality report. Command names and flags are unfrozen. The window lists those joins as hypotheses.
+The commands you can run today are the headless `prw` console, the review window `prw-review`, and the dock-layout workbench window `prw-workbench`. [Using the workbench](docs/USAGE.md) walks them on a synthetic leaf: checksums, outlines, ranked joins, and assembly reports. With the optional `htr` group and a local `medium.safetensors`, `prw recognize` reads one line image. `prw character-error` reports character error rate on a frozen synthetic line fixture. That number does not measure Ancient Greek handwriting or the model card. `prw language` writes a `language` score on hypotheses a physical gate already admitted. That score is a code-point count, not a probability and not a language-quality report. Command names and flags are unfrozen. The window lists those joins as hypotheses.
 
 ## Reading order
 

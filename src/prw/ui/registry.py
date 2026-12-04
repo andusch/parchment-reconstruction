@@ -88,6 +88,33 @@ REGISTRY: tuple[Block, ...] = (
         summary="Polygon sketch of the selected placement on a paper card.",
         tokens=("paper", "anchor", "moved"),
     ),
+    Block(
+        name="FragmentCanvas",
+        module="prw.ui.components",
+        summary=(
+            "Central pixel canvas: decoded TIFF rasters in a cell grid with "
+            "outline, join, and assembly overlay layers, pan, zoom, home, "
+            "and a scale bar in the rank frame's unit."
+        ),
+        tokens=(
+            "background",
+            "border",
+            "card",
+            "foreground",
+            "muted_foreground",
+            "anchor",
+            "accent",
+        ),
+    ),
+    Block(
+        name="LayerControls",
+        module="prw.ui.components",
+        summary=(
+            "One inspector row: a visibility checkbox plus opacity and "
+            "contrast sliders for one canvas layer."
+        ),
+        tokens=("foreground", "muted", "border", "primary", "ring"),
+    ),
 )
 
 
