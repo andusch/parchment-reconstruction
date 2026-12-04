@@ -256,6 +256,7 @@ def test_pixel_space_order_matches_the_headless_pixel_rank(tmp_path: Path) -> No
     assert printed["length_unit"] == "px"
     assert printed["calibration"] == "absent"
     assert "pixels_per_mm" not in printed
+    assert "pixels_per_mm" not in json.loads(printed["envelope"]["parameter_blob"])
     assert printed["hypothesis_count"] == len(rows)
     assert [str(row.join_id) for row in rows] == [
         item["id"] for item in printed["joins"]
