@@ -436,7 +436,19 @@ uv run prw-review \
   --uncertainty 0.1
 ```
 
-The window needs a display. It lists the same top-N prefix `prw rank` prints. The default is 10 of the 32 hypotheses on this pair. The heading says `Showing 10 of 32 hypotheses.` `--n` asks for another length. The list labels every shown row `hypothesis`, including rank 1. Rank numbers are positions in the full order. The sketch draws the two outlines in fragment-local millimetres. It does not draw the TIFF. Reject, Keep as hypothesis, and Defer append a validation decision. The other hypotheses stay, including ones outside the prefix. Reject sets the status `rejected-via-ValidationDecision` and does not change the join's epistemic class. Keep and Defer do not change that class or the status.
+Omit `--pixels-per-mm` and `--uncertainty` and the window lists the same top-N prefix in source pixels, the pixel rank `prw rank` prints without the scale pair:
+
+```bash
+uv run prw-review \
+  --image piece-a "$PIECE_A" \
+  --image piece-b "$PIECE_B" \
+  --foreground-threshold 1 \
+  --code-version "$CODE"
+```
+
+The rank frame is `source_pixels`, `length_unit` is `px`, and calibration is absent. No millimetre scale is supplied and none is invented in the record; the pose translation is in pixels. The sketch then draws the two outlines in the anchor fragment's source pixels, and its caption says calibration is absent. `--minimum-edge-length-mm` other than `0` without a measured scale is refused on the window status line, and so is one of `--pixels-per-mm` and `--uncertainty` without the other.
+
+The window needs a display. It lists the same top-N prefix `prw rank` prints. The default is 10 of the 32 hypotheses on this pair. The heading says `Showing 10 of 32 hypotheses.` `--n` asks for another length. The list labels every shown row `hypothesis`, including rank 1. Rank numbers are positions in the full order. With a measured scale the sketch draws the two outlines in fragment-local millimetres. It does not draw the TIFF. Reject, Keep as hypothesis, and Defer append a validation decision. The other hypotheses stay, including ones outside the prefix. Reject sets the status `rejected-via-ValidationDecision` and does not change the join's epistemic class. Keep and Defer do not change that class or the status.
 
 `Load synthetic pair` writes a disposable leaf under a temporary directory outside the checkout and ranks the first and third sorted fragment files, the same pair as section 7. It does not read `benchmarks/labels.json`. The worked transcript is [Multi-fragment pool](pilot-multi-fragment-pool.md). The one-command generator for that leaf is [samples/fragmented-leaf](../samples/fragmented-leaf/README.md).
 

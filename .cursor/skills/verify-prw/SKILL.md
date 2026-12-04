@@ -1,6 +1,6 @@
 ---
 name: verify-prw
-description: Drive the parchment-workbench headless CLI (prw) and the review window (prw-review) from a disposable synthetic-fixture directory and capture command transcripts. Use when verifying any prw command (agree, assemble, assembly-rank, character-error, edge, frame, generate, join-presence, language, placement-error, provenance, rank, recall, recognize, segment, verify), the flags --claimed-ppi, --enclosed-background-treatment, and --border-mount-treatment, provenance output, or the offscreen review window, or when a change to those commands needs a user-level proof.
+description: Drive the parchment-workbench headless CLI (prw) and the review window (prw-review) from a disposable synthetic-fixture directory and capture command transcripts. Use when verifying any prw command (agree, assemble, assembly-rank, character-error, edge, frame, generate, join-presence, language, placement-error, provenance, rank, recall, recognize, segment, verify), the flags --claimed-ppi, --enclosed-background-treatment, and --border-mount-treatment, provenance output, the offscreen review window (with a measured scale or in source pixels when the scale pair is omitted), or when a change to those commands needs a user-level proof.
 ---
 
 # Verify parchment-workbench

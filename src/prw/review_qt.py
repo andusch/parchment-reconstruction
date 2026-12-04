@@ -86,9 +86,10 @@ class _RankThread(QThread):
 
 
 class _PlacementView(QWidget):
-    """Polygon sketch. Source pixels are not drawn.
+    """Polygon sketch in the rank's frame.
 
-    ``fragment_local_mm`` is +x right and +y down, and so is this widget.
+    ``fragment_local_mm`` and ``source_pixels`` are both +x right and +y
+    down, and so is this widget.
     """
 
     def __init__(self) -> None:
@@ -185,8 +186,10 @@ class ReviewWindow(QMainWindow):
         self.label_field = QLineEdit()
         self.label_field.setPlaceholderText("fragment label")
         self.threshold = QLineEdit("1")
-        self.pixels_per_mm = QLineEdit("10")
-        self.uncertainty = QLineEdit("0.1")
+        self.pixels_per_mm = QLineEdit("")
+        self.pixels_per_mm.setPlaceholderText("absent: rank in source pixels")
+        self.uncertainty = QLineEdit("")
+        self.uncertainty.setPlaceholderText("absent with the scale")
         self.minimum_edge = QLineEdit("0")
         self.code_version = QLineEdit(__version__)
 
@@ -209,11 +212,13 @@ class ReviewWindow(QMainWindow):
         form = QVBoxLayout(parameters)
         form.addWidget(QLabel("Foreground threshold"))
         form.addWidget(self.threshold)
-        form.addWidget(QLabel("Pixels per millimetre"))
+        form.addWidget(QLabel("Pixels per millimetre (empty: pixel space)"))
         form.addWidget(self.pixels_per_mm)
-        form.addWidget(QLabel("Scale uncertainty"))
+        form.addWidget(QLabel("Scale uncertainty (empty: pixel space)"))
         form.addWidget(self.uncertainty)
-        form.addWidget(QLabel("Minimum edge length, millimetres"))
+        form.addWidget(
+            QLabel("Minimum edge length, millimetres (only with a measured scale)")
+        )
         form.addWidget(self.minimum_edge)
         form.addWidget(QLabel("Code version"))
         form.addWidget(self.code_version)
@@ -269,15 +274,15 @@ class ReviewWindow(QMainWindow):
         self,
         *,
         foreground_threshold: int,
-        pixels_per_mm: float,
-        uncertainty: float,
+        pixels_per_mm: float | None,
+        uncertainty: float | None,
         minimum_edge_length_mm: float,
         code_version: str,
         review_count: int = HUMAN_REVIEW_COUNT,
     ) -> None:
         self.threshold.setText(str(foreground_threshold))
-        self.pixels_per_mm.setText(str(pixels_per_mm))
-        self.uncertainty.setText(str(uncertainty))
+        self.pixels_per_mm.setText("" if pixels_per_mm is None else str(pixels_per_mm))
+        self.uncertainty.setText("" if uncertainty is None else str(uncertainty))
         self.minimum_edge.setText(str(minimum_edge_length_mm))
         self.code_version.setText(code_version)
         self._review_count = require_review_count(review_count)
@@ -359,8 +364,10 @@ class ReviewWindow(QMainWindow):
             foreground_threshold=_int_field(
                 self.threshold.text(), "foreground_threshold"
             ),
-            pixels_per_mm=_float_field(self.pixels_per_mm.text(), "pixels_per_mm"),
-            uncertainty=_float_field(self.uncertainty.text(), "uncertainty"),
+            pixels_per_mm=_optional_float_field(
+                self.pixels_per_mm.text(), "pixels_per_mm"
+            ),
+            uncertainty=_optional_float_field(self.uncertainty.text(), "uncertainty"),
             minimum_edge_length_mm=_float_field(
                 self.minimum_edge.text(), "minimum_edge_length_mm"
             ),
@@ -567,6 +574,17 @@ def _float_field(text: str, label: str) -> float:
         raise ValueError(f"{label} is a number.") from exc
 
 
+def _optional_float_field(text: str, label: str) -> float | None:
+    """Empty means absent: the rank stays in source pixels."""
+    stripped = text.strip()
+    if stripped == "":
+        return None
+    try:
+        return float(stripped)
+    except ValueError as exc:
+        raise ValueError(f"{label} is a number.") from exc
+
+
 def _utc_now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -603,7 +621,10 @@ def _parser() -> argparse.ArgumentParser:
         description=(
             "Show ranked join hypotheses. The list is the top N of the "
             "physical order. The default N is 10. The command is unfrozen "
-            "and is not a stable interface. Rank 1 is a hypothesis."
+            "and is not a stable interface. Rank 1 is a hypothesis. Omit "
+            "--pixels-per-mm and --uncertainty to list the top N in source "
+            "pixels; calibration is absent and no millimetre scale is "
+            "invented."
         ),
     )
     parser.add_argument(
@@ -616,9 +637,28 @@ def _parser() -> argparse.ArgumentParser:
         help="One pool image: a label and an existing path. Repeat to add another.",
     )
     parser.add_argument("--foreground-threshold", type=int, default=1)
-    parser.add_argument("--pixels-per-mm", type=float, default=10.0)
-    parser.add_argument("--uncertainty", type=float, default=0.1)
-    parser.add_argument("--minimum-edge-length-mm", type=float, default=0.0)
+    parser.add_argument(
+        "--pixels-per-mm",
+        type=float,
+        default=None,
+        help=(
+            "Caller-supplied measured scale, supplied together with "
+            "--uncertainty. Omit both to list the top N in source pixels: "
+            "calibration is absent and no millimetre scale is invented."
+        ),
+    )
+    parser.add_argument(
+        "--uncertainty",
+        type=float,
+        default=None,
+        help="Scale uncertainty, supplied together with --pixels-per-mm.",
+    )
+    parser.add_argument(
+        "--minimum-edge-length-mm",
+        type=float,
+        default=0.0,
+        help="Applies only when --pixels-per-mm is measured.",
+    )
     parser.add_argument("--code-version", default=__version__)
     parser.add_argument(
         "--n",

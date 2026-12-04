@@ -8,6 +8,10 @@ not drop another join from the list. The session is not a project directory.
 
 The actor string ``local-operator`` is one local operator. ``Q-PRD-01`` stays
 open, and the session does not store a person's name.
+
+A rank without a caller-supplied scale stays in ``source_pixels``. The frame
+records ``length_unit`` ``px``, calibration stays absent, and no millimetre
+scale is invented.
 """
 
 from __future__ import annotations
@@ -21,14 +25,22 @@ from pathlib import Path
 from typing import Literal
 
 from prw.edge_chord import EdgeChordLog, FailedEdgeChord
+from prw.frames import CoordinateFrame
 from prw.ingest import MAX_INPUT_BYTES, IntegrityFailure, UnsupportedMediaType
 from prw.join_rank import HUMAN_REVIEW_COUNT, physical_join_order, require_review_count
 from prw.joins import JoinHypothesis, RigidTransform
 from prw.lossless_tiff import TiffDecodeFailure
-from prw.outlines import Fragment
+from prw.outlines import Fragment, FragmentOutlineRevision
 from prw.pairwise_join import FailedPairwiseJoin, FragmentChords, PairwiseJoinLog
 from prw.provenance import AlgorithmRun, HypothesisStatus, StatusEvent, StatusStream
-from prw.scale import CallerScale, ScaledOutline, ScaleLog
+from prw.scale import (
+    CalibrationObservation,
+    CalibrationTransform,
+    CallerScale,
+    ScaledOutline,
+    ScaleLog,
+    UnscaledOutline,
+)
 from prw.segment import (
     FailedSegmentation,
     SegmentationLog,
@@ -47,6 +59,12 @@ REVIEW_BANNER = (
 )
 PLACEMENT_CAPTION = (
     "Placement sketch of this hypothesis in fragment-local millimetres. "
+    "The moved outline follows the stored pose. This is not a page and not "
+    "a historical join."
+)
+PLACEMENT_CAPTION_PX = (
+    "Placement sketch of this hypothesis in the anchor fragment's source "
+    "pixels. Calibration is absent and no millimetre scale is invented. "
     "The moved outline follows the stored pose. This is not a page and not "
     "a historical join."
 )
@@ -72,15 +90,31 @@ class PoolImage:
 
 @dataclass(frozen=True, slots=True)
 class RankRequest:
-    """Inputs for one rank, matching the headless pool flags."""
+    """Inputs for one rank, matching the headless pool flags.
+
+    ``pixels_per_mm`` and ``uncertainty`` are supplied together or both
+    absent. Both absent ranks in ``source_pixels`` with calibration absent;
+    no millimetre scale is invented. A millimetre minimum edge length applies
+    only when a scale is measured.
+    """
 
     images: tuple[PoolImage, ...]
     foreground_threshold: int
-    pixels_per_mm: float
-    uncertainty: float
+    pixels_per_mm: float | None
+    uncertainty: float | None
     minimum_edge_length_mm: float
     code_version: str
     recorded_at: str
+
+    def __post_init__(self) -> None:
+        if (self.pixels_per_mm is None) != (self.uncertainty is None):
+            raise ValueError(
+                "pixels_per_mm and uncertainty are supplied together or both absent."
+            )
+        if self.pixels_per_mm is None and self.minimum_edge_length_mm != 0.0:
+            raise ValueError(
+                "minimum_edge_length_mm applies only when pixels_per_mm is measured."
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +127,12 @@ class ReviewFailure:
 
 @dataclass(frozen=True, slots=True)
 class ReviewFragment:
-    """One millimetre outline shown beside the joins."""
+    """One outline shown beside the joins, in the rank's frame.
+
+    The polygon is in ``fragment_local_mm`` for a calibrated rank and in
+    ``source_pixels`` when calibration is absent. A pixel polygon is not a
+    millimetre measurement.
+    """
 
     label: str
     fragment_id: uuid.UUID
@@ -104,7 +143,11 @@ class ReviewFragment:
 
 @dataclass(frozen=True, slots=True)
 class ReviewEdge:
-    """One chord in ``fragment_local_mm``. The class is ``interpretation``."""
+    """One chord in the rank's frame. The class is ``interpretation``.
+
+    The geometry is in ``fragment_local_mm`` for a calibrated rank and in
+    ``source_pixels`` when calibration is absent.
+    """
 
     edge_id: uuid.UUID
     fragment_id: uuid.UUID
@@ -137,13 +180,15 @@ class ReviewJoinRow:
 
 @dataclass(frozen=True, slots=True)
 class PlacementSketch:
-    """Two outlines in the destination fragment's local millimetres.
+    """Two outlines in the anchor fragment's rank frame.
 
-    The pose maps fragment A into fragment B. The sketch is still a hypothesis.
+    The pose maps fragment A into fragment B. The frame is
+    ``fragment_local_mm`` for a calibrated rank and ``source_pixels`` when
+    calibration is absent. The sketch is still a hypothesis.
     """
 
     caption: str
-    frame: Literal["fragment_local_mm"]
+    frame: Literal["fragment_local_mm", "source_pixels"]
     epistemic_class: Literal["hypothesis"]
     anchor_label: str
     moved_label: str
@@ -193,6 +238,7 @@ class ReviewSession:
         edges: tuple[ReviewEdge, ...],
         joins: tuple[JoinHypothesis, ...],
         transforms: tuple[RigidTransform, ...],
+        frames: tuple[CoordinateFrame, ...],
         run: AlgorithmRun,
         proposed: tuple[StatusEvent, ...],
     ) -> None:
@@ -200,6 +246,7 @@ class ReviewSession:
         self._edges = {item.edge_id: item for item in edges}
         self._joins = joins
         self._transforms = {item.id: item for item in transforms}
+        self._frames = {item.id: item for item in frames}
         self._run = run
         self._status = StatusStream()
         for event in proposed:
@@ -263,14 +310,22 @@ class ReviewSession:
         return tuple(built)
 
     def placement(self, join_id: uuid.UUID) -> PlacementSketch:
-        """Draw fragment A into fragment B's local millimetres."""
+        """Draw fragment A into fragment B's rank frame."""
         join = self._require_join(join_id)
         transform = self._transforms[join.transform_id]
+        anchor_frame = self._frames[transform.to_frame_id]
+        frame_kind = anchor_frame.kind
+        if frame_kind == "fragment_local_mm":
+            caption = PLACEMENT_CAPTION
+        elif frame_kind == "source_pixels":
+            caption = PLACEMENT_CAPTION_PX
+        else:
+            raise ValueError("A join pose uses fragment_local_mm or source_pixels.")
         anchor = self._fragments[join.fragment_b_id]
         moved = self._fragments[join.fragment_a_id]
         return PlacementSketch(
-            caption=PLACEMENT_CAPTION,
-            frame="fragment_local_mm",
+            caption=caption,
+            frame=frame_kind,
             epistemic_class="hypothesis",
             anchor_label=anchor.label,
             moved_label=moved.label,
@@ -385,16 +440,17 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
     Detected fragments are confirmed before pairing, which is the same
     admission rule the headless rank command uses. Ground-truth label files
     are refused before any join is proposed.
+
+    A supplied scale converts each outline into ``fragment_local_mm``. An
+    absent scale keeps every outline in ``source_pixels``: no calibration
+    observation is written and no millimetre scale is invented.
     """
     _validate_request(request)
-    scale = CallerScale(
-        pixels_per_mm=request.pixels_per_mm,
-        uncertainty=request.uncertainty,
-        producer="human",
-    )
+    scale = _caller_scale(request)
     fragments: list[ReviewFragment] = []
     edges: list[ReviewEdge] = []
     chords: list[FragmentChords] = []
+    frames: list[CoordinateFrame] = []
     for image in request.images:
         with image.path.open("rb") as handle:
             presented = handle.read(MAX_INPUT_BYTES + 1)
@@ -415,7 +471,7 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
             return failure
         if not isinstance(segmented, SegmentedOutline):
             raise TypeError("Segmentation returned an unknown record.")
-        scaled = ScaleLog().apply(
+        placed = ScaleLog().apply(
             segmented.outline,
             segmented.frame,
             scale,
@@ -425,20 +481,43 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
             decoder_version=segmented.run.provenance.decoder_version,
             recorded_at=request.recorded_at,
         )
-        if not isinstance(scaled, ScaledOutline):
-            raise ValueError("A supplied scale stores a millimetre outline.")
-        traced = EdgeChordLog().build_tractable(
-            scaled.outline,
-            scaled.frame,
-            scaled.run.provenance,
-            minimum_edge_length_mm=request.minimum_edge_length_mm,
-            code_version=request.code_version,
-            recorded_at=request.recorded_at,
-        )
+        observation: CalibrationObservation | None
+        transform: CalibrationTransform | None
+        if isinstance(placed, UnscaledOutline):
+            # Pixel space. Calibration is absent and none is invented.
+            outline = placed.outline
+            frame = segmented.frame
+            envelope = segmented.run.provenance
+            observation = None
+            transform = None
+            traced = EdgeChordLog().build_tractable(
+                outline,
+                frame,
+                envelope,
+                minimum_edge_length_px=0.0,
+                code_version=request.code_version,
+                recorded_at=request.recorded_at,
+            )
+        elif isinstance(placed, ScaledOutline):
+            outline = placed.outline
+            frame = placed.frame
+            envelope = placed.run.provenance
+            observation = placed.observation
+            transform = placed.transform
+            traced = EdgeChordLog().build_tractable(
+                outline,
+                frame,
+                envelope,
+                minimum_edge_length_mm=request.minimum_edge_length_mm,
+                code_version=request.code_version,
+                recorded_at=request.recorded_at,
+            )
+        else:
+            raise TypeError("Scale returned an unknown record.")
         if isinstance(traced, FailedEdgeChord):
             return ReviewFailure("FailedEdgeChord", "no edge")
         fragment = segmented.fragment.confirm()
-        fragments.append(_fragment(fragment, scaled))
+        fragments.append(_fragment(fragment, outline))
         for edge in traced.edges:
             edges.append(
                 ReviewEdge(
@@ -448,15 +527,16 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
                     epistemic_class=edge.epistemic_class,
                 )
             )
+        frames.append(traced.frame)
         chords.append(
             FragmentChords(
                 fragment=fragment,
                 frame=traced.frame,
                 edges=traced.edges,
                 envelope=traced.run.provenance,
-                observation=scaled.observation,
-                transform=scaled.transform,
-                outline=scaled.outline.polygon,
+                observation=observation,
+                transform=transform,
+                outline=outline.polygon,
             )
         )
     proposed = PairwiseJoinLog().propose(
@@ -471,13 +551,24 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
         edges=tuple(edges),
         joins=proposed.joins,
         transforms=proposed.transforms,
+        frames=tuple(frames),
         run=proposed.run,
         proposed=proposed.proposed,
     )
 
 
-def _fragment(fragment: Fragment, scaled: ScaledOutline) -> ReviewFragment:
-    outline = scaled.outline
+def _caller_scale(request: RankRequest) -> CallerScale | None:
+    """The supplied measurement, or ``None`` for an uncalibrated pixel rank."""
+    if request.pixels_per_mm is None or request.uncertainty is None:
+        return None
+    return CallerScale(
+        pixels_per_mm=request.pixels_per_mm,
+        uncertainty=request.uncertainty,
+        producer="human",
+    )
+
+
+def _fragment(fragment: Fragment, outline: FragmentOutlineRevision) -> ReviewFragment:
     if outline.producer != "machine":
         raise ValueError("A segmented outline has producer machine.")
     return ReviewFragment(

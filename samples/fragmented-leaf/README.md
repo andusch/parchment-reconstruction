@@ -26,6 +26,6 @@ Ranking the first and second sorted names exits `2`. Stderr is `A join cites two
 
 ## Review
 
-The script prints the same flags for `prw-review`. The window needs a display and the `ui` group (`uv sync` installs it). It lists the same top 10. The heading says `Showing 10 of 32 hypotheses.` The list labels every shown row `hypothesis`, including rank 1. Reject hypothesis, Keep as hypothesis, and Defer append a decision. The other hypotheses stay.
+The script prints the same flags for `prw-review`. The window needs a display and the `ui` group (`uv sync` installs it). It lists the same top 10. The heading says `Showing 10 of 32 hypotheses.` The list labels every shown row `hypothesis`, including rank 1. Reject hypothesis, Keep as hypothesis, and Defer append a decision. The other hypotheses stay. Drop `--pixels-per-mm 10 --uncertainty 0.1` from the printed command and the window lists the same top 10 in source pixels instead: frame `source_pixels`, `length_unit` `px`, calibration absent, and no millimetre scale invented.
 
 `benchmarks/labels.json` is not an image path. The window does not write a project directory.
