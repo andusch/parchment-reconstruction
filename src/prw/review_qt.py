@@ -1,5 +1,8 @@
 """Qt shell for ranked join hypotheses.
 
+The window is composed from the token-driven blocks in ``prw.ui`` (the
+component registry cataloged in ``prw.ui.registry``); every color comes
+from ``prw.ui.tokens`` through the central theme service ``prw.ui.theme``.
 The widgets call ``prw.review``. They do not score joins. Rank runs on a
 Qt thread because ADR-0005 keeps that work off the UI thread. One rank runs
 at a time, and closing the window waits for it. Cancellation and a worker
@@ -13,30 +16,19 @@ import sys
 import tempfile
 import threading
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, Qt, QThread, Signal
-from PySide6.QtGui import (
-    QBrush,
-    QCloseEvent,
-    QColor,
-    QPainter,
-    QPaintEvent,
-    QPen,
-    QPolygonF,
-)
+from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
-    QListWidget,
     QListWidgetItem,
     QMainWindow,
-    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -49,7 +41,6 @@ from prw.review import (
     LOCAL_OPERATOR,
     REVIEW_BANNER,
     DecisionWord,
-    PlacementSketch,
     PoolImage,
     RankRequest,
     ReviewFailure,
@@ -60,8 +51,24 @@ from prw.review import (
     shown_hypothesis_lines,
 )
 from prw.synthetic_tear import generate_synthetic_leaf
-
-type Point = tuple[float, float]
+from prw.ui.components import (
+    BannerCard,
+    DangerButton,
+    Field,
+    GhostButton,
+    HypothesisList,
+    LabeledField,
+    ListHeading,
+    MetaLine,
+    NoteCard,
+    Panel,
+    PlacementCanvas,
+    PoolList,
+    PrimaryButton,
+    StatusLine,
+)
+from prw.ui.theme import apply_theme, modes
+from prw.ui.tokens import DEFAULT_MODE, SPACE
 
 
 class _RankThread(QThread):
@@ -85,78 +92,16 @@ class _RankThread(QThread):
         self.succeeded.emit(outcome)
 
 
-class _PlacementView(QWidget):
-    """Polygon sketch in the rank's frame.
-
-    ``fragment_local_mm`` and ``source_pixels`` are both +x right and +y
-    down, and so is this widget.
-    """
-
-    def __init__(self) -> None:
-        super().__init__()
-        self._sketch: PlacementSketch | None = None
-        self.setMinimumSize(280, 220)
-
-    def set_sketch(self, sketch: PlacementSketch | None) -> None:
-        self._sketch = sketch
-        self.update()
-
-    def sketch(self) -> PlacementSketch | None:
-        return self._sketch
-
-    def paintEvent(self, event: QPaintEvent) -> None:
-        del event
-        painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor("#f4f1ea"))
-        sketch = self._sketch
-        if sketch is None:
-            painter.end()
-            return
-        points = (
-            *sketch.anchor_polygon,
-            *sketch.moved_polygon,
-            *sketch.anchor_edge,
-            *sketch.moved_edge,
-        )
-        if not points:
-            painter.end()
-            return
-        min_x = min(point[0] for point in points)
-        min_y = min(point[1] for point in points)
-        span_x = max(max(point[0] for point in points) - min_x, 1e-6)
-        span_y = max(max(point[1] for point in points) - min_y, 1e-6)
-        margin = 16
-        width = max(self.width() - 2 * margin, 1)
-        height = max(self.height() - 2 * margin, 1)
-        scale = min(width / span_x, height / span_y)
-
-        def map_point(point: Point) -> QPointF:
-            return QPointF(
-                margin + (point[0] - min_x) * scale,
-                margin + (point[1] - min_y) * scale,
-            )
-
-        painter.setPen(QPen(QColor("#1f4e79"), 2))
-        painter.setBrush(QColor(31, 78, 121, 40))
-        painter.drawPolygon(_polygon(sketch.anchor_polygon, map_point))
-        painter.setPen(QPen(QColor("#8c2f39"), 2))
-        painter.setBrush(QColor(140, 47, 57, 40))
-        painter.drawPolygon(_polygon(sketch.moved_polygon, map_point))
-        painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
-        painter.setPen(QPen(QColor("#1f4e79"), 3))
-        painter.drawPolyline(_polygon(sketch.anchor_edge, map_point))
-        painter.setPen(QPen(QColor("#8c2f39"), 3))
-        painter.drawPolyline(_polygon(sketch.moved_edge, map_point))
-        painter.end()
-
-
 class ReviewWindow(QMainWindow):
     """Lists ranked join hypotheses and a placement sketch of the selection."""
 
     settled = Signal()
 
-    def __init__(self) -> None:
+    def __init__(self, theme_mode: str = DEFAULT_MODE) -> None:
         super().__init__()
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            apply_theme(app, theme_mode)
         self.setWindowTitle("Ranked join hypotheses")
         self.last_rank_thread_id = 0
         self._images: list[PoolImage] = []
@@ -165,110 +110,98 @@ class ReviewWindow(QMainWindow):
         self._demo: tempfile.TemporaryDirectory[str] | None = None
         self._review_count = HUMAN_REVIEW_COUNT
 
-        self.banner = QLabel(REVIEW_BANNER)
-        self.banner.setWordWrap(True)
-        self.decision_note = QLabel(DECISION_NOTE)
-        self.decision_note.setWordWrap(True)
-        self.outlines = QLabel("No outline was loaded.")
-        self.outlines.setWordWrap(True)
-        self.status = QLabel("Add images, then rank joins.")
-        self.status.setWordWrap(True)
+        self.banner = BannerCard(REVIEW_BANNER)
+        self.decision_note = NoteCard(DECISION_NOTE)
+        self.outlines = MetaLine("No outline was loaded.")
+        self.status = StatusLine("Add images, then rank joins.")
         self.caption = QLabel("")
         self.caption.setWordWrap(True)
         self.legend = QLabel("Select a hypothesis to see a placement sketch.")
         self.legend.setWordWrap(True)
 
-        self.pool = QListWidget()
-        self.hypotheses = QListWidget()
+        self.pool = PoolList()
+        self.hypotheses = HypothesisList()
         self.hypotheses.currentItemChanged.connect(self._selection_changed)
-        self.placement_view = _PlacementView()
+        self.placement_view = PlacementCanvas()
 
-        self.label_field = QLineEdit()
-        self.label_field.setPlaceholderText("fragment label")
-        self.threshold = QLineEdit("1")
-        self.pixels_per_mm = QLineEdit("")
-        self.pixels_per_mm.setPlaceholderText("absent: rank in source pixels")
-        self.uncertainty = QLineEdit("")
-        self.uncertainty.setPlaceholderText("absent with the scale")
-        self.minimum_edge = QLineEdit("0")
-        self.code_version = QLineEdit(__version__)
+        self.label_field = Field("fragment label")
+        self._parameter_fields: list[LabeledField] = []
+        self.threshold = self._field("Foreground threshold", "1")
+        self.pixels_per_mm = self._field(
+            "Pixels per millimetre (empty: pixel space)",
+            "",
+            "absent: rank in source pixels",
+        )
+        self.uncertainty = self._field(
+            "Scale uncertainty (empty: pixel space)", "", "absent with the scale"
+        )
+        self.minimum_edge = self._field(
+            "Minimum edge length, millimetres (only with a measured scale)", "0"
+        )
+        self.code_version = self._field("Code version", __version__)
 
-        add_image = QPushButton("Add image")
+        add_image = GhostButton("Add image")
         add_image.clicked.connect(self._add_image)
-        remove_image = QPushButton("Remove image")
+        remove_image = GhostButton("Remove image")
         remove_image.clicked.connect(self._remove_image)
-        self.rank_button = QPushButton("Rank joins")
+        self.rank_button = PrimaryButton("Rank joins")
         self.rank_button.clicked.connect(self.rank)
-        synthetic = QPushButton("Load synthetic pair")
+        synthetic = GhostButton("Load synthetic pair")
         synthetic.clicked.connect(self.load_synthetic_pair)
-        reject = QPushButton("Reject hypothesis")
+        reject = DangerButton("Reject hypothesis")
         reject.clicked.connect(lambda: self._decide("reject"))
-        keep = QPushButton("Keep as hypothesis")
+        keep = GhostButton("Keep as hypothesis")
         keep.clicked.connect(lambda: self._decide("accept"))
-        defer = QPushButton("Defer")
+        defer = GhostButton("Defer")
         defer.clicked.connect(lambda: self._decide("defer"))
 
-        parameters = QWidget()
-        form = QVBoxLayout(parameters)
-        form.addWidget(QLabel("Foreground threshold"))
-        form.addWidget(self.threshold)
-        form.addWidget(QLabel("Pixels per millimetre (empty: pixel space)"))
-        form.addWidget(self.pixels_per_mm)
-        form.addWidget(QLabel("Scale uncertainty (empty: pixel space)"))
-        form.addWidget(self.uncertainty)
-        form.addWidget(
-            QLabel("Minimum edge length, millimetres (only with a measured scale)")
-        )
-        form.addWidget(self.minimum_edge)
-        form.addWidget(QLabel("Code version"))
-        form.addWidget(self.code_version)
-        form.addWidget(self.rank_button)
-        form.addWidget(synthetic)
-        form.addStretch(1)
+        pool_panel = Panel("Fragment pool")
+        pool_panel.add(self.label_field)
+        pool_panel.add_row(add_image, remove_image)
+        pool_panel.add(self.pool, stretch=1)
 
-        pool_column = QWidget()
-        pool_layout = QVBoxLayout(pool_column)
-        pool_layout.addWidget(QLabel("Fragment pool"))
-        pool_layout.addWidget(self.label_field)
-        pool_buttons = QHBoxLayout()
-        pool_buttons.addWidget(add_image)
-        pool_buttons.addWidget(remove_image)
-        pool_layout.addLayout(pool_buttons)
-        pool_layout.addWidget(self.pool, stretch=1)
+        parameters = Panel("Rank parameters")
+        for box in self._parameter_fields:
+            parameters.add(box)
+        parameters.add(self.rank_button)
+        parameters.add(synthetic)
 
-        left = QWidget()
-        left_layout = QVBoxLayout(left)
-        self.list_heading = QLabel("Ranked join hypotheses")
-        self.list_heading.setWordWrap(True)
-        left_layout.addWidget(self.list_heading)
-        left_layout.addWidget(self.hypotheses, stretch=1)
-        decisions = QHBoxLayout()
-        decisions.addWidget(reject)
-        decisions.addWidget(keep)
-        decisions.addWidget(defer)
-        left_layout.addLayout(decisions)
+        hypotheses_panel = Panel("Hypotheses")
+        self.list_heading = ListHeading("Ranked join hypotheses")
+        hypotheses_panel.add(self.list_heading)
+        hypotheses_panel.add(self.hypotheses, stretch=1)
+        hypotheses_panel.add_row(reject, keep, defer)
 
-        right = QWidget()
-        right_layout = QVBoxLayout(right)
-        right_layout.addWidget(self.legend)
-        right_layout.addWidget(self.placement_view, stretch=1)
-        right_layout.addWidget(self.caption)
+        placement_panel = Panel("Placement sketch")
+        placement_panel.add(self.legend)
+        placement_panel.add(self.placement_view, stretch=1)
+        placement_panel.add(self.caption)
 
         body = QHBoxLayout()
-        body.addWidget(pool_column, stretch=1)
-        body.addWidget(parameters)
-        body.addWidget(left, stretch=2)
-        body.addWidget(right, stretch=2)
+        body.setSpacing(SPACE[2])
+        body.addWidget(pool_panel, stretch=1)
+        body.addWidget(parameters, stretch=1)
+        body.addWidget(hypotheses_panel, stretch=2)
+        body.addWidget(placement_panel, stretch=2)
 
         root = QWidget()
         layout = QVBoxLayout(root)
+        layout.setContentsMargins(SPACE[3], SPACE[3], SPACE[3], SPACE[3])
+        layout.setSpacing(SPACE[1])
         layout.addWidget(self.banner)
         layout.addWidget(self.decision_note)
         layout.addWidget(self.outlines)
         layout.addWidget(self.status)
         layout.addLayout(body, stretch=1)
         self.setCentralWidget(root)
-        self.resize(1100, 720)
+        self.resize(1200, 760)
+
+    def _field(self, label: str, text: str, placeholder: str = "") -> Field:
+        """Register a labeled parameter field and return its inner input."""
+        box = LabeledField(label, placeholder)
+        box.field.setText(text)
+        self._parameter_fields.append(box)
+        return box.field
 
     def set_parameters(
         self,
@@ -550,16 +483,6 @@ class ReviewWindow(QMainWindow):
         self.rank_button.setEnabled(not busy)
 
 
-def _polygon(
-    vertices: tuple[Point, ...],
-    map_point: Callable[[Point], QPointF],
-) -> QPolygonF:
-    drawn = QPolygonF()
-    for vertex in vertices:
-        drawn.append(map_point(vertex))
-    return drawn
-
-
 def _int_field(text: str, label: str) -> int:
     try:
         return int(text.strip())
@@ -598,7 +521,7 @@ def run(argv: Sequence[str] | None = None) -> int:
         print(str(exc), file=sys.stderr)
         return 2
     app = QApplication(["prw-review"])
-    window = ReviewWindow()
+    window = ReviewWindow(theme_mode=args.theme)
     window.set_parameters(
         foreground_threshold=args.foreground_threshold,
         pixels_per_mm=args.pixels_per_mm,
@@ -667,6 +590,16 @@ def _parser() -> argparse.ArgumentParser:
         help=(
             "How many hypotheses to list from the start of the physical "
             "order. Default 10. This does not change the score."
+        ),
+    )
+    parser.add_argument(
+        "--theme",
+        choices=modes(),
+        default=DEFAULT_MODE,
+        help=(
+            "Color mode of the token-driven stylesheet in prw.ui: light or "
+            "dark. Default light. Both modes keep text contrast at 4.5:1 or "
+            "better."
         ),
     )
     return parser
