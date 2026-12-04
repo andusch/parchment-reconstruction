@@ -188,4 +188,102 @@ QToolTip {{
     color: {colors.foreground};
     padding: 4px 8px;
 }}
+QMenuBar {{
+    background: {colors.background};
+    color: {colors.foreground};
+}}
+QMenuBar::item {{
+    padding: 4px 10px;
+}}
+QMenuBar::item:selected {{
+    background: {colors.muted};
+}}
+QMenu {{
+    background: {colors.card};
+    border: 1px solid {colors.border};
+    color: {colors.foreground};
+}}
+QMenu::item {{
+    padding: 5px 12px;
+    min-height: 24px;
+}}
+QMenu::item:selected {{
+    background: {colors.muted};
+}}
+QMenu::item:checked {{
+    background: {colors.accent_soft};
+}}
+QStatusBar {{
+    background: {colors.muted};
+    border-top: 1px solid {colors.border};
+    color: {colors.muted_foreground};
+    font-size: {caption_size}px;
+}}
+QStatusBar::item {{
+    border: none;
+}}
+QStatusBar QLabel {{
+    color: {colors.muted_foreground};
+}}
+QDockWidget {{
+    background: {colors.card};
+    border: 1px solid {colors.border};
+    color: {colors.foreground};
+}}
+QDockWidget::title {{
+    background: {colors.muted};
+    border-bottom: 1px solid {colors.border};
+    color: {colors.foreground};
+    font-size: {title_size}px;
+    font-weight: {title_weight};
+    padding: 6px 10px;
+}}
+QWidget#fragmentCanvas {{
+    background: {colors.background};
+    border: 1px solid {colors.border};
+    border-radius: {RADIUS["lg"]}px;
+}}
+QCheckBox {{
+    color: {colors.foreground};
+    min-height: 24px;
+    spacing: 8px;
+}}
+QCheckBox::indicator {{
+    background: {colors.background};
+    border: 1px solid {colors.border};
+    border-radius: {RADIUS["sm"]}px;
+    height: 16px;
+    width: 16px;
+}}
+QCheckBox::indicator:checked {{
+    background: {colors.primary};
+    border: 1px solid {colors.primary};
+}}
+QCheckBox::indicator:focus {{
+    border: 2px solid {colors.ring};
+}}
+QSlider {{
+    min-height: 24px;
+}}
+QSlider::groove:horizontal {{
+    background: {colors.muted};
+    border: 1px solid {colors.border};
+    border-radius: 2px;
+    height: 4px;
+}}
+QSlider::handle:horizontal {{
+    background: {colors.primary};
+    border: 1px solid {colors.ring};
+    border-radius: 6px;
+    height: 12px;
+    margin: -5px 0;
+    width: 12px;
+}}
+QSlider::handle:horizontal:focus {{
+    border: 2px solid {colors.ring};
+}}
+QSlider::sub-page:horizontal {{
+    background: {colors.primary};
+    border-radius: 2px;
+}}
 """

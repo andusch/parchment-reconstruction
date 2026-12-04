@@ -1,7 +1,7 @@
 # UI style guide
 
-- Status: Active for the `prw-review` window
-- Scope: the Qt shell only. The headless `prw` console has no UI.
+- Status: Active for the `prw-review` window and the `prw-workbench` window
+- Scope: the Qt shells only. The headless `prw` console has no UI.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 
 ## The registry model
@@ -17,10 +17,23 @@ src/prw/ui/
 ├── tokens.py       # every color, spacing step, radius, type size, motion token
 ├── stylesheet.py   # the only place tokens become QSS (no Qt import)
 ├── theme.py        # central apply_theme(app, mode): the only theme switch
-├── components.py   # the blocks: Panel, BannerCard, NoteCard, buttons, fields, lists, PlacementCanvas
+├── components.py   # the blocks: Panel, BannerCard, NoteCard, buttons, fields, lists, PlacementCanvas, FragmentCanvas, LayerControls
 ├── registry.py     # the catalog: one entry per block, with the tokens it uses
 └── showcase.py     # python -m prw.ui.showcase renders the catalog as a window
 ```
+
+## The two shells
+
+- `prw-review` (`prw.review_qt`) is the thin single-window review slice of ADR-0015.
+- `prw-workbench` (`prw.workbench_qt`) is the napari-like dock layout: a central
+  `FragmentCanvas` (real decoded TIFF pixels of the pool in a cell grid, with
+  `outlines`, `joins`, and `assemblies` overlay layers, pan, zoom, home, and a
+  painted scale bar in the rank frame's unit) plus `Fragments`, `Ranked joins`,
+  and `Inspector` docks that hide and show from the View menu. The inspector's
+  `LayerControls` rows drive one layer's visibility, opacity, and contrast. The
+  window calls only headless use cases through `prw.workbench`; the load runs on
+  one Qt thread. Docks are plain `QDockWidget`s styled by object name, so later
+  assembly and export docks plug in without new chrome.
 
 Rules for the kit:
 
@@ -29,9 +42,10 @@ Rules for the kit:
    `panel="card"`, `kind="banner"`, `role="section"`) or an object name,
    and the stylesheet resolves the tokens.
 2. To add a block: declare any new token in `tokens.py`, add the selector
-   in `stylesheet.py`, add the class in `components.py`, and register it
-   in `registry.py`. `tests/test_ui_tokens.py` fails if the stylesheet
-   contains a hex value that no palette declares.
+   in `stylesheet.py` (widget blocks, dock titles, menus, the status bar, and
+   the canvas all live there too), add the class in `components.py`, and
+   register it in `registry.py`. `tests/test_ui_tokens.py` fails if the
+   stylesheet contains a hex value that no palette declares.
 3. `python -m prw.ui.showcase [--theme light|dark]` opens the gallery.
    The command is unfrozen and is not a stable interface.
 
@@ -81,8 +95,8 @@ on-danger) and 6.75 (dark, muted foreground on muted).
 
 ## Accessibility commitments
 
-- Visible focus: every button, field, and list has a 2px ring-colored
-  `:focus` rule in the stylesheet.
+- Visible focus: every button, field, list, checkbox indicator, and slider
+  handle has a 2px ring-colored `:focus` rule in the stylesheet.
 - Contrast: asserted numerically in CI by `tests/test_ui_tokens.py`, in
   both themes, not eyeballed.
 - Labels: every input has a visible label above it; placeholders only

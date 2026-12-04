@@ -8,25 +8,58 @@ from the stylesheet built out of ``prw.ui.tokens``. Blocks never call
 
 from __future__ import annotations
 
+import math
+import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 
-from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QBrush, QColor, QPainter, QPaintEvent, QPen, QPolygonF
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QImage,
+    QKeyEvent,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+    QPolygonF,
+    QTransform,
+    QWheelEvent,
+)
 from PySide6.QtWidgets import (
+    QCheckBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QPushButton,
+    QSlider,
     QVBoxLayout,
     QWidget,
 )
 
-from prw.review import PlacementSketch
+from prw.review import PlacementSketch, ReviewSession
 from prw.ui import theme
-from prw.ui.tokens import SPACE
+from prw.ui.tokens import SPACE, Palette
+from prw.workbench import (
+    Pose,
+    WorkbenchLoad,
+    derive_pose,
+    nice_scale_length,
+    pixel_to_rank_translation,
+)
+from prw.workbench import (
+    scale_bar_text as _scale_bar_text,
+)
 
 type Point = tuple[float, float]
+
+LAYER_NAMES: tuple[str, ...] = ("fragments", "outlines", "joins", "assemblies")
+MIN_ZOOM = 0.05
+MAX_ZOOM = 64.0
+ZOOM_STEP = 1.15
+SCALE_BAR_TARGET_PX = 120.0
 
 
 class Panel(QWidget):
@@ -256,3 +289,564 @@ def _polygon(
     for vertex in vertices:
         drawn.append(map_point(vertex))
     return drawn
+
+
+@dataclass
+class LayerState:
+    """One overlay layer's inspector state: visible, opacity, contrast."""
+
+    name: str
+    visible: bool = True
+    opacity: float = 1.0
+    contrast: float = 1.0
+
+    def __post_init__(self) -> None:
+        self.opacity = _clamp01(self.opacity, "opacity")
+        self.contrast = _clamp01(self.contrast, "contrast")
+
+
+def _clamp01(value: float, label: str) -> float:
+    if not math.isfinite(value) or value < 0.0 or value > 1.0:
+        raise ValueError(f"A layer {label} is between 0 and 1.")
+    return value
+
+
+class LayerControls(QWidget):
+    """One inspector row: a visibility checkbox plus opacity and contrast.
+
+    Opacity and contrast arrive as fractions in ``[0, 1]`` on the signals.
+    """
+
+    visibility_changed = Signal(bool)
+    opacity_changed = Signal(float)
+    contrast_changed = Signal(float)
+
+    def __init__(self, name: str, caption: str = "") -> None:
+        super().__init__()
+        self.setObjectName("layerControls")
+        self._name = name
+        self.checkbox = QCheckBox(name)
+        self.checkbox.setChecked(True)
+        self.checkbox.toggled.connect(self.visibility_changed)
+        opacity_label = QLabel("opacity")
+        opacity_label.setProperty("role", "meta")
+        contrast_label = QLabel("contrast")
+        contrast_label.setProperty("role", "meta")
+        self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
+        self.opacity_slider.setRange(0, 100)
+        self.opacity_slider.setValue(100)
+        self.opacity_slider.setMinimumWidth(80)
+        self.contrast_slider = QSlider(Qt.Orientation.Horizontal)
+        self.contrast_slider.setRange(0, 100)
+        self.contrast_slider.setValue(100)
+        self.contrast_slider.setMinimumWidth(80)
+        self.opacity_slider.valueChanged.connect(
+            lambda value: self.opacity_changed.emit(value / 100.0)
+        )
+        self.contrast_slider.valueChanged.connect(
+            lambda value: self.contrast_changed.emit(value / 100.0)
+        )
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(SPACE[1])
+        row.addWidget(self.checkbox)
+        row.addWidget(opacity_label)
+        row.addWidget(self.opacity_slider, stretch=1)
+        row.addWidget(contrast_label)
+        row.addWidget(self.contrast_slider, stretch=1)
+        if caption:
+            self.setToolTip(caption)
+
+    def name(self) -> str:
+        """The layer this row controls."""
+        return self._name
+
+
+class FragmentCanvas(QWidget):
+    """The central canvas: real TIFF pixels with overlay layers.
+
+    The base layer draws every pool fragment's decoded pixels, placed in a
+    grid of cells in the rank frame. ``outlines`` draws the session's
+    interpretation polygons, ``joins`` draws the selected hypothesis's
+    moved fragment (pixels, outline, and both edge chords) posed onto the
+    anchor in the anchor's frame, and ``assemblies`` is the layer later
+    assembly docks will fill. All colors come from the active palette.
+
+    World coordinates are rank-frame units (``mm`` when a measured scale
+    exists, ``px`` when calibration is absent); the fragment's own frame is
+    translated by its cell origin. Pan is left-drag, zoom is the wheel
+    anchored at the cursor, and home (double-click, ``0``, or ``H``) fits
+    the content.
+    """
+
+    view_changed = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("fragmentCanvas")
+        self.setMinimumSize(480, 360)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._load: WorkbenchLoad | None = None
+        self._session: ReviewSession | None = None
+        self._sketch: PlacementSketch | None = None
+        self._pose: Pose | None = None
+        self._layers: dict[str, LayerState] = {
+            name: LayerState(name) for name in LAYER_NAMES
+        }
+        self._zoom = 1.0
+        self._center: Point = (0.0, 0.0)
+        self._images: dict[str, QImage] = {}
+        self._contrast_cache: dict[tuple[str, int], QImage] = {}
+        self._drag_origin: QPointF | None = None
+
+    # ---- model ----
+
+    def set_pool(self, load: WorkbenchLoad | None) -> None:
+        """Show one loaded pool and fit the view to it; ``None`` clears."""
+        self._load = load
+        self._session = (
+            load.outcome
+            if load is not None and isinstance(load.outcome, ReviewSession)
+            else None
+        )
+        self._sketch = None
+        self._pose = None
+        self._images = (
+            {
+                raster.label: _gray_image(raster.samples, raster.width, raster.height)
+                for raster in load.rasters
+            }
+            if load is not None
+            else {}
+        )
+        self._contrast_cache = {}
+        self.home_view()
+        self.update()
+
+    def load(self) -> WorkbenchLoad | None:
+        """The current pool load, if any."""
+        return self._load
+
+    def session(self) -> ReviewSession | None:
+        """The rank session inside the current load, if the rank succeeded."""
+        return self._session
+
+    def sketch(self) -> PlacementSketch | None:
+        """The placement sketch of the selected hypothesis, if any."""
+        return self._sketch
+
+    def select_join(self, join_id: uuid.UUID | None) -> None:
+        """Draw one hypothesis's pose, or clear the joins layer."""
+        session = self._session
+        if session is None or join_id is None:
+            self._sketch = None
+            self._pose = None
+            self.update()
+            return
+        sketch = session.placement(join_id)
+        fragments = {item.label: item for item in session.fragments()}
+        source = fragments[sketch.moved_label].polygon
+        self._pose = derive_pose(source, sketch.moved_polygon)
+        self._sketch = sketch
+        self.update()
+
+    def layers(self) -> tuple[str, ...]:
+        """Layer names in inspector order."""
+        return LAYER_NAMES
+
+    def layer(self, name: str) -> LayerState:
+        """The state of one layer."""
+        found = self._layers.get(name)
+        if found is None:
+            raise ValueError(f"No layer is named {name!r}.")
+        return found
+
+    def set_layer_visible(self, name: str, visible: bool) -> None:
+        self.layer(name).visible = visible
+        self.update()
+
+    def set_layer_opacity(self, name: str, opacity: float) -> None:
+        self.layer(name).opacity = _clamp01(opacity, "opacity")
+        self.update()
+
+    def set_layer_contrast(self, name: str, contrast: float) -> None:
+        self.layer(name).contrast = _clamp01(contrast, "contrast")
+        self.update()
+
+    # ---- view ----
+
+    def zoom(self) -> float:
+        """The current zoom factor in screen pixels per world unit."""
+        return self._zoom
+
+    def center(self) -> Point:
+        """The world point at the widget center."""
+        return self._center
+
+    def set_view(self, zoom: float, center: Point) -> None:
+        """Set the view directly (a test hook); the zoom is clamped."""
+        self._zoom = min(max(zoom, MIN_ZOOM), MAX_ZOOM)
+        self._center = center
+        self.update()
+        self.view_changed.emit()
+
+    def zoom_by(self, factor: float) -> None:
+        """Zoom by ``factor`` around the widget center."""
+        self.zoom_at((self.width() / 2.0, self.height() / 2.0), factor)
+
+    def zoom_at(self, screen: tuple[float, float], factor: float) -> None:
+        """Zoom by ``factor`` keeping the world point under ``screen`` fixed."""
+        if factor <= 0 or not math.isfinite(factor):
+            raise ValueError("A zoom factor is a positive finite number.")
+        new_zoom = min(max(self._zoom * factor, MIN_ZOOM), MAX_ZOOM)
+        world = self.screen_to_world(screen[0], screen[1])
+        half_x = self.width() / 2.0
+        half_y = self.height() / 2.0
+        self._zoom = new_zoom
+        self._center = (
+            world[0] - (screen[0] - half_x) / new_zoom,
+            world[1] - (screen[1] - half_y) / new_zoom,
+        )
+        self.update()
+        self.view_changed.emit()
+
+    def pan_by(self, dx: float, dy: float) -> None:
+        """Pan by a screen-space delta in pixels."""
+        self._center = (
+            self._center[0] - dx / self._zoom,
+            self._center[1] - dy / self._zoom,
+        )
+        self.update()
+        self.view_changed.emit()
+
+    def home_view(self) -> None:
+        """Fit the whole content bounding box into the widget."""
+        bounds = self.content_bbox()
+        if bounds is None:
+            self._zoom = 1.0
+            self._center = (0.0, 0.0)
+        else:
+            (min_x, min_y), (max_x, max_y) = bounds
+            span_x = max(max_x - min_x, 1e-6)
+            span_y = max(max_y - min_y, 1e-6)
+            margin = 24.0
+            zoom_x = (self.width() - 2 * margin) / span_x
+            zoom_y = (self.height() - 2 * margin) / span_y
+            self._zoom = min(max(min(zoom_x, zoom_y), MIN_ZOOM), MAX_ZOOM)
+            self._center = ((min_x + max_x) / 2.0, (min_y + max_y) / 2.0)
+        self.update()
+        self.view_changed.emit()
+
+    def content_bbox(self) -> tuple[Point, Point] | None:
+        """The world bounding box of cells and the selected join overlay."""
+        load = self._load
+        if load is None:
+            return None
+        points: list[Point] = []
+        for cell in load.cells:
+            points.append((cell.origin_x, cell.origin_y))
+            points.append((cell.origin_x + cell.width, cell.origin_y + cell.height))
+        sketch = self._sketch
+        if sketch is not None:
+            anchor = load.cell(sketch.anchor_label)
+            for point in (
+                *sketch.anchor_polygon,
+                *sketch.moved_polygon,
+                *sketch.anchor_edge,
+                *sketch.moved_edge,
+            ):
+                points.append((anchor.origin_x + point[0], anchor.origin_y + point[1]))
+        if not points:
+            return None
+        return (
+            (min(p[0] for p in points), min(p[1] for p in points)),
+            (max(p[0] for p in points), max(p[1] for p in points)),
+        )
+
+    def scale_bar(self) -> tuple[float, str] | None:
+        """The scale-bar length in world units and its label, or ``None``."""
+        load = self._load
+        if load is None:
+            return None
+        target_world = SCALE_BAR_TARGET_PX / self._zoom
+        length = nice_scale_length(target_world)
+        return (length, _scale_bar_text(length, load.unit))
+
+    def scale_bar_text(self) -> str:
+        """The scale-bar label, or an empty string with no pool loaded."""
+        bar = self.scale_bar()
+        return "" if bar is None else bar[1]
+
+    def world_to_screen(self, point: Point) -> QPointF:
+        """Map a world point to widget pixels."""
+        return QPointF(
+            (point[0] - self._center[0]) * self._zoom + self.width() / 2.0,
+            (point[1] - self._center[1]) * self._zoom + self.height() / 2.0,
+        )
+
+    def screen_to_world(self, x: float, y: float) -> Point:
+        """Map widget pixels to a world point."""
+        return (
+            (x - self.width() / 2.0) / self._zoom + self._center[0],
+            (y - self.height() / 2.0) / self._zoom + self._center[1],
+        )
+
+    # ---- events ----
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        delta = event.angleDelta().y()
+        if delta == 0:
+            event.ignore()
+            return
+        factor = ZOOM_STEP ** (delta / 120.0)
+        position = event.position()
+        self.zoom_at((position.x(), position.y()), factor)
+        event.accept()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_origin = event.position()
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        origin = self._drag_origin
+        if origin is not None:
+            position = event.position()
+            self.pan_by(position.x() - origin.x(), position.y() - origin.y())
+            self._drag_origin = position
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and self._drag_origin is not None
+        ):
+            self._drag_origin = None
+            self.unsetCursor()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.home_view()
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        key = event.key()
+        if key in (Qt.Key.Key_Plus, Qt.Key.Key_Equal):
+            self.zoom_by(ZOOM_STEP)
+            event.accept()
+        elif key in (Qt.Key.Key_Minus, Qt.Key.Key_Underscore):
+            self.zoom_by(1.0 / ZOOM_STEP)
+            event.accept()
+        elif key in (Qt.Key.Key_0, Qt.Key.Key_H):
+            self.home_view()
+            event.accept()
+        else:
+            super().keyPressEvent(event)
+
+    # ---- painting ----
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        del event
+        colors = theme.current_palette()
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor(colors.background))
+        load = self._load
+        if load is None:
+            painter.setPen(QPen(QColor(colors.muted_foreground), 1))
+            painter.drawText(
+                self.rect(),
+                Qt.AlignmentFlag.AlignCenter,
+                "Add fragments, then rank joins.",
+            )
+            painter.end()
+            return
+        painter.save()
+        painter.setTransform(self._world_transform())
+        self._paint_fragments(painter, load, colors)
+        self._paint_outlines(painter, load, colors)
+        self._paint_joins(painter, load, colors)
+        painter.restore()
+        self._paint_scale_bar(painter, colors)
+        painter.end()
+
+    def _world_transform(self) -> QTransform:
+        transform = QTransform()
+        transform.translate(self.width() / 2.0, self.height() / 2.0)
+        transform.scale(self._zoom, self._zoom)
+        transform.translate(-self._center[0], -self._center[1])
+        return transform
+
+    def _paint_fragments(
+        self, painter: QPainter, load: WorkbenchLoad, colors: Palette
+    ) -> None:
+        layer = self._layers["fragments"]
+        if not layer.visible:
+            return
+        painter.setOpacity(layer.opacity)
+        for raster in load.rasters:
+            image = self._image_for(raster.label, layer.contrast)
+            cell = load.cell(raster.label)
+            painter.save()
+            painter.translate(cell.origin_x, cell.origin_y)
+            self._apply_pixel_calibration(painter, load, raster.label)
+            painter.drawImage(QPointF(0.0, 0.0), image)
+            painter.restore()
+        painter.setOpacity(1.0)
+
+    def _paint_outlines(
+        self, painter: QPainter, load: WorkbenchLoad, colors: Palette
+    ) -> None:
+        layer = self._layers["outlines"]
+        session = self._session
+        if not layer.visible or session is None:
+            return
+        width = 1.0 + 2.0 * layer.contrast
+        painter.setOpacity(layer.opacity)
+        painter.setPen(QPen(QColor(colors.anchor), width))
+        for fragment in session.fragments():
+            cell = load.cell(fragment.label)
+            polygon = QPolygonF(
+                [
+                    QPointF(cell.origin_x + x, cell.origin_y + y)
+                    for x, y in fragment.polygon
+                ]
+            )
+            painter.setBrush(QColor(colors.anchor + "33"))
+            painter.drawPolygon(polygon)
+        painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
+        painter.setPen(QPen(QColor(colors.muted_foreground), 1))
+        for fragment in session.fragments():
+            cell = load.cell(fragment.label)
+            painter.drawText(
+                QPointF(cell.origin_x, cell.origin_y - 2.0), fragment.label
+            )
+        painter.setOpacity(1.0)
+
+    def _paint_joins(
+        self, painter: QPainter, load: WorkbenchLoad, colors: Palette
+    ) -> None:
+        layer = self._layers["joins"]
+        sketch = self._sketch
+        pose = self._pose
+        if not layer.visible or sketch is None or pose is None:
+            return
+        anchor_cell = load.cell(sketch.anchor_label)
+        width = 1.5 + 2.5 * layer.contrast
+        painter.setOpacity(layer.opacity)
+        image = self._image_for(sketch.moved_label, 1.0)
+        painter.save()
+        painter.translate(anchor_cell.origin_x, anchor_cell.origin_y)
+        painter.translate(pose.translation_x, pose.translation_y)
+        painter.rotate(math.degrees(pose.rotation_radians))
+        self._apply_pixel_calibration(painter, load, sketch.moved_label)
+        painter.drawImage(QPointF(0.0, 0.0), image)
+        painter.restore()
+        moved_polygon = QPolygonF(
+            [
+                QPointF(anchor_cell.origin_x + x, anchor_cell.origin_y + y)
+                for x, y in sketch.moved_polygon
+            ]
+        )
+        painter.setPen(QPen(QColor(colors.accent), width))
+        painter.setBrush(QColor(colors.accent + "33"))
+        painter.drawPolygon(moved_polygon)
+        painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
+        for edge in (sketch.anchor_edge, sketch.moved_edge):
+            polyline = QPolygonF(
+                [
+                    QPointF(anchor_cell.origin_x + x, anchor_cell.origin_y + y)
+                    for x, y in edge
+                ]
+            )
+            painter.setPen(QPen(QColor(colors.accent), width + 1.0))
+            painter.drawPolyline(polyline)
+        painter.setOpacity(1.0)
+
+    def _apply_pixel_calibration(
+        self, painter: QPainter, load: WorkbenchLoad, label: str
+    ) -> None:
+        """Map a fragment's pixels into its rank frame when calibrated.
+
+        In ``source_pixels`` a pixel index is already a rank point. In
+        ``fragment_local_mm`` the rank point is ``(p + 0.5) / pixels_per_mm
+        + translation`` with the translation from the pixel outline's
+        centroid, so the painter scales by ``1 / pixels_per_mm`` and
+        translates by the centroid offset.
+        """
+        if load.frame != "fragment_local_mm":
+            return
+        pixels_per_mm = load.pixels_per_mm
+        if pixels_per_mm is None:
+            raise ValueError("A millimetre canvas has a measured scale.")
+        translation = pixel_to_rank_translation(
+            load.pixel_outline(label).polygon, pixels_per_mm
+        )
+        painter.scale(1.0 / pixels_per_mm, 1.0 / pixels_per_mm)
+        painter.translate(
+            0.5 / pixels_per_mm + translation[0],
+            0.5 / pixels_per_mm + translation[1],
+        )
+
+    def _image_for(self, label: str, contrast: float) -> QImage:
+        """The fragment image, contrast-stretched around mid grey."""
+        if contrast >= 1.0:
+            return self._images[label]
+        bucket = round(contrast * 20)
+        cached = self._contrast_cache.get((label, bucket))
+        if cached is not None:
+            return cached
+        load = self._load
+        if load is None:
+            raise ValueError("No pool is loaded.")
+        raster = load.raster(label)
+        gain = 0.5 + 1.5 * contrast
+        table = bytes(
+            min(255, max(0, round((value - 128) * gain + 128))) for value in range(256)
+        )
+        stretched = raster.samples.translate(table)
+        image = _gray_image(stretched, raster.width, raster.height)
+        self._contrast_cache[(label, bucket)] = image
+        return image
+
+    def _paint_scale_bar(self, painter: QPainter, colors: Palette) -> None:
+        bar = self.scale_bar()
+        if bar is None:
+            return
+        length, text = bar
+        screen_length = length * self._zoom
+        margin = 12.0
+        card_height = 26.0
+        card_y = self.height() - margin - card_height
+        metrics = painter.fontMetrics()
+        text_width = metrics.horizontalAdvance(text)
+        card_width = 16.0 + screen_length + 8.0 + text_width
+        rect = QRectF(margin, card_y, max(card_width, 48.0), card_height)
+        painter.setPen(QPen(QColor(colors.border), 1))
+        painter.setBrush(QColor(colors.card))
+        painter.drawRect(rect)
+        line_y = card_y + card_height - 9.0
+        x0 = margin + 8.0
+        painter.setPen(QPen(QColor(colors.foreground), 2))
+        painter.drawLine(QPointF(x0, line_y), QPointF(x0 + screen_length, line_y))
+        painter.setPen(QPen(QColor(colors.foreground), 1))
+        painter.drawLine(QPointF(x0, line_y - 3), QPointF(x0, line_y + 3))
+        painter.drawLine(
+            QPointF(x0 + screen_length, line_y - 3),
+            QPointF(x0 + screen_length, line_y + 3),
+        )
+        painter.drawText(QPointF(x0 + screen_length + 6.0, line_y + 4.0), text)
+
+
+def _gray_image(samples: bytes, width: int, height: int) -> QImage:
+    """Copy 8-bit grayscale samples into a QImage."""
+    return QImage(samples, width, height, width, QImage.Format.Format_Grayscale8).copy()
