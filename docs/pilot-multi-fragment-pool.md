@@ -174,4 +174,4 @@ Omit `--pixels-per-mm 10 --uncertainty 0.1` from that command and the window lis
 
 ## What stays open
 
-[Q-SCI-15](OPEN_QUESTIONS.md#q-sci-15) stays open. This leaf is synthetic. The census is 32 join hypotheses about this pool, and the default list shows 10 of them. [Q-ENG-01](OPEN_QUESTIONS.md#q-eng-01) stays open. [Q-ENG-06](OPEN_QUESTIONS.md#q-eng-06) stays open: one rank runs on a Qt thread, and there is no worker process. Full P7 stays deferred. This note does not add HTR, a project store, or a second validation UI.
+The [Q-SCI-15](OPEN_QUESTIONS.md#q-sci-15) accuracy-claim block stays. This leaf is synthetic. The census is 32 join hypotheses about this pool, and the default list shows 10 of them. [Q-ENG-01](OPEN_QUESTIONS.md#q-eng-01) stays open. [Q-ENG-06](OPEN_QUESTIONS.md#q-eng-06) is closed: P7 uses a worker process that calls the same use-case entry points as the CLI. This note's window still runs one rank on a Qt thread, and there is no worker process. Full P7 stays deferred. This note does not add HTR, a project store, or a second validation UI.

@@ -49,3 +49,5 @@ Agent rules that are not given their own ADR remain in force from [AGENTS.md](..
 | [0014](0014-stdlib-lossless-tiff.md) | Standard-library lossless TIFF | Accepted |
 | [0015](0015-thin-review-window.md) | Thin review window | Accepted |
 | [0016](0016-pixel-space-review-list.md) | Pixel-space review list | Accepted |
+| [0017](0017-canvas-placement-revisions.md) | Canvas edits are new placement revisions | Accepted |
+| [0018](0018-sync-root-warning.md) | Warn when a project path is under a known sync root | Accepted |

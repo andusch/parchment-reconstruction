@@ -20,6 +20,7 @@ Hypothesis content rows are immutable. A revision is a new row with a new conten
 ## Consequences
 
 - Human correction does not delete the machine outline. The class of that new row is [ADR 0013](0013-human-outline-correction.md), which closes [Q-PRD-08](../OPEN_QUESTIONS.md#q-prd-08).
+- A canvas edit of a placement is a new revision that cites the earlier placement. The stored pose stays. [ADR 0017](0017-canvas-placement-revisions.md) closes [Q-PRD-09](../OPEN_QUESTIONS.md#q-prd-09). Mutable hypothesis rows that replace the polygon or the pose in place stay rejected.
 - An in-place change to `rejected` or `contested` is forbidden. Those words are statuses on the event stream.
 - P1 stores hypotheses only with this split between immutable content and the status stream.
 - P0 stores nothing.
@@ -27,5 +28,5 @@ Hypothesis content rows are immutable. A revision is a new row with a new conten
 ## Related
 
 - [Q-PRD-08](../OPEN_QUESTIONS.md#q-prd-08), closed by [ADR 0013](0013-human-outline-correction.md)
-- [Q-PRD-09](../OPEN_QUESTIONS.md#q-prd-09)
+- [Q-PRD-09](../OPEN_QUESTIONS.md#q-prd-09), closed by [ADR 0017](0017-canvas-placement-revisions.md)
 - [Q-ENG-01](../OPEN_QUESTIONS.md#q-eng-01)

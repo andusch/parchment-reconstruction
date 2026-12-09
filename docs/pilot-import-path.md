@@ -41,7 +41,7 @@ git check-ignore -v -- data/image.tif scans/image.tif real_data/image.tif image.
 
 The leaf directory is a plain folder. It is not named `originals`. It does not contain `manifest.json`, `image_manifest.json`, or `benchmarks/`. `prw verify` reads the path you pass and writes nothing. [Q-ENG-01](OPEN_QUESTIONS.md#q-eng-01) is open, and the CLI does not write `manifest.json` or `originals/`.
 
-Keep the directory off a cloud-sync folder when the copy should stay on this machine. [Q-PRI-01](SECURITY_AND_PRIVACY.md#q-pri-01) is open.
+Keep the directory off a cloud-sync folder when the copy should stay on this machine. [Q-PRI-01](SECURITY_AND_PRIVACY.md#q-pri-01) is closed by [ADR-0018](adr/0018-sync-root-warning.md): warn when the path is under a known sync root. Detection is not implemented here, and project creation is not refused.
 
 ## Download one file
 

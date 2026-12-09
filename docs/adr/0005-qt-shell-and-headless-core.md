@@ -15,8 +15,8 @@ Qt is the GUI shell. Core use cases are headless and are callable from the CLI a
 
 - A benchmark can run the CLI on synthetic fixtures with no display.
 - The UI thread paints, routes input, and shows progress.
-- Worker thread versus worker process is not decided. It remains [Q-ENG-06](../ARCHITECTURE.md#q-eng-06).
-- The first desktop operating system remains [Q-PRD-06](../PRD.md#q-prd-06). This ADR chooses the toolkit, not the first tested platform.
+- P7 worker isolation is a process that calls the same use-case entry points as the CLI. [Q-ENG-06](../ARCHITECTURE.md#q-eng-06) is closed. This ADR does not add that process. The review window still runs rank on a Qt thread ([ADR 0015](0015-thin-review-window.md)).
+- The first desktop target is macOS, Linux, and Windows ([Q-PRD-06](../PRD.md#q-prd-06), closed). That is a target claim. It does not say the three platforms are already tested, and packaging is not done. This ADR chooses the toolkit.
 
 ## Related
 
