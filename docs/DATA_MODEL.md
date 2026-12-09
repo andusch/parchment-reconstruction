@@ -17,7 +17,7 @@ A derived row whose id includes a run stores that `run_id` on the row. A derived
 
 A value that is a position, a length, or a polygon names its `CoordinateFrame`. Frames are never mixed in one field. Frames name coordinate systems. They do not store transforms. Transforms live on placements and on calibrations.
 
-Hypothesis content rows are immutable. See [ADR-0006](adr/0006-append-only-hypotheses.md). A revision creates a new id and a `supersedes_id` link. Existing rows stay. Status is an append-only `StatusEvent` stream. The current status is the latest event. It is not a column on the hypothesis row.
+Hypothesis content rows are immutable. See [ADR-0006](adr/0006-append-only-hypotheses.md). A revision creates a new id and a `supersedes_id` link. Existing rows stay. A canvas edit of a placement is that kind of revision: a new row that cites the earlier placement. The stored pose is not replaced in place ([ADR-0017](adr/0017-canvas-placement-revisions.md), which closes [Q-PRD-09](PRD.md#q-prd-09)). Status is an append-only `StatusEvent` stream. The current status is the latest event. It is not a column on the hypothesis row.
 
 ## Glossary
 

@@ -14,11 +14,11 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 
 ### Q-PRD-01
 
+- **Status.** Closed on 9 December 2026 (Asia/Hong_Kong). Andu decided. No ADR: the decision does not touch evidence semantics, project format, a public API, or privacy policy. There is no role field to add or remove. The actor string already stored is not a role.
 - **Owning document.** [PRD.md](PRD.md#q-prd-01)
 - **Question.** Are scholar, imaging operator, and benchmark operator separate roles in v1, or one operator?
-- **Why it matters.** Separate accounts change the validation record and the export rules for operator names. One shared operator is enough for a single-user desktop tool.
-- **Options.** One local operator with a role label on each action; three distinct local profiles; no role field at all.
-- **Blocks.** Role-specific UI in P7. P1 can store a single actor string under the labeled assumption of one local operator. Pilot-05 stores the actor string `local-operator` and does not define roles. This question stays open.
+- **Decision.** No role field at all. Scholar, imaging operator, and benchmark operator are jobs one person may do. They are not stored roles. The actor string `local-operator` is not a role and stays. This close-out does not remove it from code and does not add a role field.
+- **Blocks.** Nothing further for roles. Role-specific UI is not a P7 requirement. Export rules for operator names remain [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02).
 
 ### Q-PRD-02
 
@@ -53,11 +53,11 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 
 ### Q-PRD-06
 
+- **Status.** Closed on 9 December 2026 (Asia/Hong_Kong). Andu decided. No ADR: the decision does not touch evidence semantics, project format, a public API, or privacy policy. It is a target claim for the first desktop. [ADR-0005](adr/0005-qt-shell-and-headless-core.md) chooses the toolkit.
 - **Owning document.** [PRD.md](PRD.md#q-prd-06)
 - **Question.** Is macOS the only first desktop target?
-- **Why it matters.** Qt can target more than one operating system. The first tested platform still has to be chosen.
-- **Options.** macOS only; macOS and Linux; macOS, Linux, and Windows.
-- **Blocks.** P7 packaging claims. Documentation in P0 is platform-neutral. Pilot-05 does not choose a desktop target. This question stays open.
+- **Decision.** The first desktop target is macOS, Linux, and Windows. This is a target and packaging claim for the first desktop. It does not say that all three are already tested. Packaging is not done.
+- **Blocks.** Nothing further for the target claim. Packaging work remains. This close-out does not mark packaging done.
 
 ### Q-PRD-07
 
@@ -76,11 +76,11 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 
 ### Q-PRD-09
 
+- **Status.** Closed by [ADR-0017](adr/0017-canvas-placement-revisions.md). Andu decided on 9 December 2026 (Asia/Hong_Kong).
 - **Owning document.** [PRD.md](PRD.md#q-prd-09)
 - **Question.** Is a working reconstruction a named selection, or only a set of validation decisions?
-- **Why it matters.** A named selection can be mistaken for the original page if the UI labels it poorly.
-- **Options.** Validation decisions only; a named selection that cites hypothesis ids and keeps its epistemic class as scholarly restoration; a mutable canvas that edits placements in place.
-- **Blocks.** The P7 working-set UI, and any project-format field for a preferred reconstruction. Pilot-05 records validation decisions only and does not name a reconstruction. This question stays open.
+- **Decision.** The canvas can be edited. Each move is a new revision that cites the earlier placement. The earlier placement stays. [ADR-0006](adr/0006-append-only-hypotheses.md) stays in force. That ADR rejected mutable hypothesis rows that replace the polygon or the pose in place. This decision is that clarification. It is not the option wording "a mutable canvas that edits placements in place" standing alone. In-place overwrite of a stored pose is not adopted. Epistemic class of a placement stays `hypothesis`. This close-out does not implement the canvas and does not add a project-format field. [Q-ENG-01](ARCHITECTURE.md#q-eng-01) stays open.
+- **Blocks.** Nothing further for the working-reconstruction rule. The P7 canvas is not implemented. Pilot-05 still records validation decisions only and does not edit a placement.
 
 ### Q-PRD-10
 
@@ -200,12 +200,11 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 
 ### Q-SCI-15
 
-- **Status.** Partially answered on 8 November 2026 for one candidate set. The license review is [pilot-public-corpus.md](pilot-public-corpus.md). The operator steps for a local file, a checksum, and a scale note are [pilot-import-path.md](pilot-import-path.md). One worked file is [pilot-first-run.md](pilot-first-run.md). The question stays open for every other corpus and for any accuracy claim on real manuscripts.
+- **Status.** Partially closed on 9 December 2026 (Asia/Hong_Kong). Andu decided the permitted-corpus rule. No ADR: that rule does not touch evidence semantics, project format, a public API, or privacy policy. The question stays open for any accuracy claim on real manuscripts.
 - **Owning document.** [EVALUATION.md](EVALUATION.md#q-sci-15)
 - **Question.** Which evaluation corpora are permitted, and under what license?
-- **Why it matters.** Real manuscript images are culturally sensitive and often unpublished or licensed. Synthetic tears cannot stand in for them.
-- **Options.** Synthetic tears only, including in the repository; published images stored outside Git under a named license and cited by hash; no real-image claims until a separate license review.
-- **Blocks.** Any accuracy claim on real manuscripts. In-repo benchmark material stays synthetic. The partial answer covers local storage and checksums for the named sources only.
+- **Decision.** Published images stored outside Git under a named license and cited by hash. This matches and generalizes the 8 November 2026 partial answer for The Metropolitan Museum of Art Open Access (CC0), Cleveland Museum of Art Open Access (CC0 when the image itself is CC0), and Wikimedia Commons files whose file page states a public-domain tag, CC0, or CC BY. The license review for those three sources remains [pilot-public-corpus.md](pilot-public-corpus.md). The operator steps for a local file, a checksum, and a scale note are [pilot-import-path.md](pilot-import-path.md). One worked file is [pilot-first-run.md](pilot-first-run.md). A corpus is permitted only when a named license is recorded and the image is cited by hash. This decision does not record a license for any other corpus. It does not lift the block on accuracy claims on real manuscripts. That block stays explicit.
+- **Blocks.** Any accuracy claim on real manuscripts. In-repo benchmark material stays synthetic. Nothing further for the permitted-corpus rule.
 
 ### Q-SCI-16
 
@@ -250,11 +249,11 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 
 ### Q-PRI-01
 
+- **Status.** Closed by [ADR-0018](adr/0018-sync-root-warning.md). Andu decided on 9 December 2026 (Asia/Hong_Kong).
 - **Owning document.** [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md#q-pri-01)
 - **Question.** Should the app warn when the project directory is inside a cloud-sync folder?
-- **Why it matters.** A warning can prevent an accidental upload. Detecting sync roots is platform-specific and can be wrong.
-- **Options.** Warn when the path is under a known sync root; document the risk and do not detect it; refuse to create a project in a detected sync root.
-- **Blocks.** A P7 warning or refusal. The risk stands in P0 as an operator responsibility. Pilot-05 writes no project directory and does not detect a sync folder. This question stays open.
+- **Decision.** Warn when the path is under a known sync root. Project creation is not refused. This close-out does not implement detection. Pilot-05 still writes no project directory and does not detect a sync folder.
+- **Blocks.** Nothing further for the warning policy. The P7 warning is not implemented.
 
 ### Q-PRI-02
 
@@ -313,8 +312,8 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 
 ### Q-ENG-06
 
+- **Status.** Closed on 9 December 2026 (Asia/Hong_Kong). Andu decided. No ADR: the decision does not touch evidence semantics, project format, a public API, or privacy policy. [ADR-0005](adr/0005-qt-shell-and-headless-core.md) already requires work off the UI thread and does not choose the isolation mechanism. This decision chooses a process for P7. See [ADR-0015](adr/0015-thin-review-window.md).
 - **Owning document.** [ARCHITECTURE.md](ARCHITECTURE.md#q-eng-06)
 - **Question.** Worker thread or worker process for expensive jobs?
-- **Why it matters.** [ADR-0005](adr/0005-qt-shell-and-headless-core.md) requires work off the UI thread and does not choose the isolation mechanism. A process crash can leave the shell up. A thread shares memory and needs a stricter cancellation story.
-- **Options.** A worker thread; a worker process that calls the same use-case entry points as the CLI; either, chosen per job class.
-- **Blocks.** P7 worker implementation. P1 CLI work can run in the foreground process. Pilot-05 runs one rank on a Qt thread inside the review window and does not choose thread versus process for P7. This question stays open. See [ADR-0015](adr/0015-thin-review-window.md).
+- **Decision.** A worker process that calls the same use-case entry points as the CLI. The current review window still runs rank on a Qt thread. This close-out does not change that runtime and does not add a worker process.
+- **Blocks.** Nothing further for the isolation mechanism. P7 implementation of the process remains. P1 CLI work can still run in the foreground process.

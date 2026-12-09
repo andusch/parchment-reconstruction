@@ -13,7 +13,7 @@ Fragmented parchment preserves disconnected pieces of an approximately rectangul
 
 ## Users
 
-Three operator roles appear in the workflow. Whether v1 separates them is [Q-PRD-01](#q-prd-01).
+Three jobs appear in the workflow. v1 has no role field ([Q-PRD-01](#q-prd-01)). The actor string `local-operator` is not a role and stays.
 
 - **Scholar.** Compares joins, assemblies, and readings, and records validation decisions. May also author scholarly restoration.
 - **Imaging operator.** Captures fragments under the [scan protocol](SCAN_PROTOCOL.md) and imports the files.
@@ -24,6 +24,7 @@ Three operator roles appear in the workflow. Whether v1 separates them is [Q-PRD
 - Import local scans and confirm that each source file still matches its recorded checksum.
 - Inspect ranked join, assembly, and reading hypotheses, one type and one score channel at a time. Fragments are listed by identification status, not by rank.
 - Record accept, reject, or defer on a hypothesis while every alternative remains available.
+- Edit a working canvas. Each move is a new placement revision that cites the earlier placement ([Q-PRD-09](#q-prd-09), [ADR-0017](adr/0017-canvas-placement-revisions.md)). The earlier placement stays. [ADR-0006](adr/0006-append-only-hypotheses.md) stays in force. In-place overwrite of a stored pose is not the rule.
 - Author scholarly restoration that cites the hypotheses it prefers.
 - Export an auditable bundle that preserves epistemic class, text status, hashes, and hypothesis labels.
 
@@ -63,12 +64,13 @@ Step 11 of the workflow writes one of the two bundles in [ADR-0012](adr/0012-exp
 - **NFR-3.** Measurements name one of the three coordinate frames. See [ADR-0002](adr/0002-three-coordinate-frames.md).
 - **NFR-4.** Core use cases run headlessly. The Qt shell calls those use cases. See [ADR-0005](adr/0005-qt-shell-and-headless-core.md).
 - **NFR-5.** A new runtime dependency is documented with its reason and license before it is added.
+- **NFR-6.** The first desktop target is macOS, Linux, and Windows ([Q-PRD-06](#q-prd-06)). That is a target claim. It does not say the three platforms are already tested. Packaging is not done.
 
 ## Non-goals
 
 The first product does not claim a recovered original, host cloud collaboration, or publish an edition by itself. Non-Greek HTR, rolls, 3D geometry, and multispectral capture are outside the first product. Multispectral capture is [Q-SCI-18](SCAN_PROTOCOL.md#q-sci-18). Rolls and irregular sheets are [Q-SCI-01](ALGORITHM.md#q-sci-01).
 
-The checkout's software is checksum verification, coordinate frames, provenance envelopes, synthetic fixtures, segmentation, outline agreement, chord edges, pairwise join ranking, join recall, assembly search, assembly rank, placement error, end-to-end join presence, a thin window that lists ranked joins, line recognition on an operator-supplied image when the optional `htr` group and a local `medium.safetensors` are present, a synthetic-fixture character-error report, and the `language` channel from [P6-02](../tasks/P6-02.md). Qt assemblies and readings, scholarly export, a stored project, and a CLI command that writes a human outline or a validation decision stay later. The declared weighted sum and the language-score quality report also stay later. [Q-SCI-16](EVALUATION.md#q-sci-16) is closed. [P5-04](../tasks/P5-04.md) reports character error rate on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. FR-1 through FR-6 remain the full workflow above. That slice is the current tree.
+The checkout's software is checksum verification, coordinate frames, provenance envelopes, synthetic fixtures, segmentation, outline agreement, chord edges, pairwise join ranking, join recall, assembly search, assembly rank, placement error, end-to-end join presence, a thin window that lists ranked joins, line recognition on an operator-supplied image when the optional `htr` group and a local `medium.safetensors` are present, a synthetic-fixture character-error report, and the `language` channel from [P6-02](../tasks/P6-02.md). Qt assemblies and readings, canvas editing of placements, scholarly export, a stored project, packaging for macOS, Linux, and Windows, and a CLI command that writes a human outline or a validation decision stay later. The declared weighted sum and the language-score quality report also stay later. [Q-SCI-16](EVALUATION.md#q-sci-16) is closed. [P5-04](../tasks/P5-04.md) reports character error rate on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. FR-1 through FR-6 remain the full workflow above. That slice is the current tree.
 
 ## Success criteria
 
@@ -91,10 +93,9 @@ The index restates these entries and does not close them.
 
 Are scholar, imaging operator, and benchmark operator separate roles in v1, or one operator?
 
-Separate accounts change the validation record and the export rules for operator names. One shared operator is enough for a single-user desktop tool.
+Closed on 9 December 2026 (Asia/Hong_Kong). Andu decided. No ADR: the decision does not touch evidence semantics, project format, a public API, or privacy policy. There is no role field to add or remove. The actor string already stored is not a role. No role field at all. Scholar, imaging operator, and benchmark operator are jobs one person may do. They are not stored roles. The actor string `local-operator` is not a role and stays. This close-out does not remove it from code and does not add a role field.
 
-- Options: one local operator with a role label on each action; three distinct local profiles; no role field at all.
-- Blocks: role-specific UI in P7. P1 can store a single actor string under the labeled assumption of one local operator. Pilot-05 stores the actor string `local-operator` and does not define roles. This question stays open.
+- Blocks: nothing further for roles. Role-specific UI is not a P7 requirement. Export rules for operator names remain [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02).
 
 ### Q-PRD-02
 
@@ -135,10 +136,9 @@ Closed by [ADR-0012](adr/0012-export-types.md). An audit export carries master b
 
 Is macOS the only first desktop target?
 
-Qt can target more than one operating system. The first tested platform still has to be chosen.
+Closed on 9 December 2026 (Asia/Hong_Kong). Andu decided. No ADR: the decision does not touch evidence semantics, project format, a public API, or privacy policy. It is a target claim for the first desktop. [ADR-0005](adr/0005-qt-shell-and-headless-core.md) chooses the toolkit. The first desktop target is macOS, Linux, and Windows. This is a target and packaging claim for the first desktop. It does not say that all three are already tested. Packaging is not done.
 
-- Options: macOS only; macOS and Linux; macOS, Linux, and Windows.
-- Blocks: P7 packaging claims. Documentation in P0 is platform-neutral. Pilot-05 does not choose a desktop target. This question stays open.
+- Blocks: nothing further for the target claim. Packaging work remains. This close-out does not mark packaging done.
 
 ### Q-PRD-07
 
@@ -161,10 +161,9 @@ Closed by [ADR-0013](adr/0013-human-outline-correction.md). A human correction i
 
 Is a working reconstruction a named selection, or only a set of validation decisions?
 
-A named selection can be mistaken for the original page if the UI labels it poorly.
+Closed by [ADR-0017](adr/0017-canvas-placement-revisions.md). Andu decided on 9 December 2026 (Asia/Hong_Kong). The canvas can be edited. Each move is a new revision that cites the earlier placement. The earlier placement stays. [ADR-0006](adr/0006-append-only-hypotheses.md) stays in force. That ADR rejected mutable hypothesis rows that replace the polygon or the pose in place. This decision is that clarification. It is not the option wording "a mutable canvas that edits placements in place" standing alone. In-place overwrite of a stored pose is not adopted. Epistemic class of a placement stays `hypothesis`. This close-out does not implement the canvas and does not add a project-format field. [Q-ENG-01](ARCHITECTURE.md#q-eng-01) stays open.
 
-- Options: validation decisions only; a named selection that cites hypothesis ids and keeps its epistemic class as scholarly restoration; a mutable canvas that edits placements in place.
-- Blocks: the P7 working-set UI, and any project-format field for a preferred reconstruction. Pilot-05 records validation decisions only and does not name a reconstruction. This question stays open.
+- Blocks: nothing further for the working-reconstruction rule. The P7 canvas is not implemented. Pilot-05 still records validation decisions only and does not edit a placement.
 
 ### Q-PRD-10
 

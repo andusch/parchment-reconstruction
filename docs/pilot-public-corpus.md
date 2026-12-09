@@ -1,11 +1,11 @@
 # Public-corpus pilot
 
-- Status: Working note. Partial answer to [Q-SCI-15](EVALUATION.md#q-sci-15) for the candidate set below.
+- Status: Working note. License review for the three named sources under the permitted-corpus rule in [Q-SCI-15](EVALUATION.md#q-sci-15).
 - Reviewed: 8 November 2026, from the terms pages linked in each section.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
-This note names three published sources an operator may download, store outside Git, and checksum locally. It is the license review for that candidate set. It leaves [Q-SCI-15](OPEN_QUESTIONS.md#q-sci-15) open for every other corpus and for any accuracy claim on real images.
+This note names three published sources an operator may download, store outside Git, and checksum locally. It is the license review for that candidate set. The permitted-corpus rule is general: published images stored outside Git under a named license and cited by hash. This note records the licenses for these three sources only. It does not license-check any other corpus. A corpus still needs a named license recorded and a hash citation. [Q-SCI-15](OPEN_QUESTIONS.md#q-sci-15) stays open for any accuracy claim on real images. That block is explicit.
 
 The operator downloads these files in a browser or another client of their own. [ADR-0001](adr/0001-local-only-processing.md) still forbids a network call from the program.
 
@@ -34,7 +34,7 @@ For each file, write a text sidecar beside it. The sidecar is an operator note. 
 - `sha256:` plus the lowercase hexadecimal digest of the unchanged bytes
 - attribution line when the license requires one, or `absent` when it does not
 
-Leave the downloaded bytes unchanged. CC0 would allow redistribution. This repository still refuses the files. Do not place the directory under a cloud-sync folder when the copy should stay on the machine. [Q-PRI-01](SECURITY_AND_PRIVACY.md#q-pri-01) remains open.
+Leave the downloaded bytes unchanged. CC0 would allow redistribution. This repository still refuses the files. Do not place the directory under a cloud-sync folder when the copy should stay on the machine. [Q-PRI-01](SECURITY_AND_PRIVACY.md#q-pri-01) is closed by [ADR-0018](adr/0018-sync-root-warning.md): warn when the path is under a known sync root. Detection is not implemented here, and project creation is not refused.
 
 `prw verify` accepts a file whose first four bytes are `II*\x00` or `MM\x00*` and records media type `image/tiff`. Any other prefix is an unsupported media type. The command hashes bytes. It does not decode pixels.
 
@@ -86,4 +86,4 @@ uv run prw verify "$PILOT/downloads/object.tif" --expected "sha256:…"
 
 ## What stays open
 
-[Q-SCI-15](OPEN_QUESTIONS.md#q-sci-15) is answered only for this candidate set, and only as a license posture for local storage and checksums. An accuracy claim on real manuscripts stays blocked. Synthetic tears remain the in-repository corpus. Any further source needs its own reading of that source's terms page. Operator steps for one downloaded file are [Public import path](pilot-import-path.md). One such file, checksummed and passed to `segment` and `rank`, is [First public-leaf run](pilot-first-run.md). Three Cleveland cuttings that stop in segmentation are [Cleveland 1999.137 retry](pilot-cma-1999-137.md). [Q-ENG-05](OPEN_QUESTIONS.md#q-eng-05) is closed for the TIFF library. It does not authorize a find-site, a language, or a reading.
+The permitted-corpus rule in [Q-SCI-15](OPEN_QUESTIONS.md#q-sci-15) is decided. This note is the recorded license for the three sources above, for local storage and checksums. Any further source needs its own named license and a hash citation before it is permitted. An accuracy claim on real manuscripts stays blocked. Synthetic tears remain the in-repository corpus. Operator steps for one downloaded file are [Public import path](pilot-import-path.md). One such file, checksummed and passed to `segment` and `rank`, is [First public-leaf run](pilot-first-run.md). Three Cleveland cuttings that stop in segmentation are [Cleveland 1999.137 retry](pilot-cma-1999-137.md). [Q-ENG-05](OPEN_QUESTIONS.md#q-eng-05) is closed for the TIFF library. It does not authorize a find-site, a language, or a reading.

@@ -16,10 +16,11 @@ The default application processes data on the local machine. It includes no tele
 - HTR weights, if a later phase uses them, are read from a local path. A downloader is a network call and is not approved here.
 - Tests and benchmarks use local fixtures.
 - [SECURITY_AND_PRIVACY.md](../SECURITY_AND_PRIVACY.md) is the P0 privacy policy. Changes to it require stop-and-ask.
+- A project path under a known sync root draws a warning. Project creation is not refused. [ADR 0018](0018-sync-root-warning.md) closes [Q-PRI-01](../OPEN_QUESTIONS.md#q-pri-01). Detection is not implemented here.
 
 ## Related
 
 - [Q-SCI-14](../OPEN_QUESTIONS.md#q-sci-14)
 - [Q-ENG-03](../OPEN_QUESTIONS.md#q-eng-03)
-- [Q-PRI-01](../OPEN_QUESTIONS.md#q-pri-01)
+- [Q-PRI-01](../OPEN_QUESTIONS.md#q-pri-01), closed by [ADR 0018](0018-sync-root-warning.md)
 - [ADR 0010](0010-local-greek-htr-runtime.md)

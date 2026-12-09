@@ -12,7 +12,7 @@ This document states how a later phase may claim that an algorithm change is an 
 - Ground truth is a `BenchmarkLabel` record. It is frozen before scoring.
 - Ground truth is not edited to make a check pass.
 - The `BenchmarkLabel` store is a separate SQLite or JSON store under `benchmarks/`. It is never written into the project evidence database. It is the only place a ground-truth label is allowed. Solver code paths never read it. Agent rule 13 names this store.
-- Real manuscript images stay outside Git. In-repo evaluation material is synthetic. See [Q-SCI-15](#q-sci-15). One public-corpus candidate set is recorded in [pilot-public-corpus.md](pilot-public-corpus.md). The operator steps for one file from that set are [pilot-import-path.md](pilot-import-path.md). One worked file is [pilot-first-run.md](pilot-first-run.md). Those notes do not lift the block on accuracy claims.
+- Real manuscript images stay outside Git. In-repo evaluation material is synthetic. Published images may be stored outside Git under a named license and cited by hash ([Q-SCI-15](#q-sci-15)). A corpus is permitted only when that license is recorded and the image is cited by hash. The 8 November 2026 license review for The Metropolitan Museum of Art Open Access (CC0), Cleveland Museum of Art Open Access (CC0 when the image itself is CC0), and Wikimedia Commons files tagged public domain, CC0, or CC BY is [pilot-public-corpus.md](pilot-public-corpus.md). The operator steps for one file from that set are [pilot-import-path.md](pilot-import-path.md). One worked file is [pilot-first-run.md](pilot-first-run.md). Those notes do not lift the block on accuracy claims. [Q-SCI-15](#q-sci-15) still blocks any accuracy claim on a real manuscript.
 - Synthetic tears measure geometry under the generator's cuts. They do not measure ink loss, script, or parchment warp.
 - A scholar's acceptance of rank 1 is a decision record. It is not accuracy.
 - Every algorithm change publishes a comparison against the previous benchmark record on the same frozen fixture.
@@ -131,11 +131,9 @@ An algorithm change is incomplete without this comparison. See the benchmark rul
 
 Which evaluation corpora are permitted, and under what license?
 
-Real manuscript images are culturally sensitive and often unpublished or licensed. Synthetic tears cannot stand in for them.
+Partially closed on 9 December 2026 (Asia/Hong_Kong). Andu decided the permitted-corpus rule. No ADR: that rule does not touch evidence semantics, project format, a public API, or privacy policy. The question stays open for any accuracy claim on real manuscripts. Published images are stored outside Git under a named license and cited by hash. This matches and generalizes the 8 November 2026 partial answer for The Metropolitan Museum of Art Open Access (CC0), Cleveland Museum of Art Open Access (CC0 when the image itself is CC0), and Wikimedia Commons files whose file page states a public-domain tag, CC0, or CC BY. The license review for those three sources remains [pilot-public-corpus.md](pilot-public-corpus.md). The operator steps are [pilot-import-path.md](pilot-import-path.md). One worked file is [pilot-first-run.md](pilot-first-run.md). A corpus is permitted only when a named license is recorded and the image is cited by hash. This decision does not record a license for any other corpus. It does not lift the block on accuracy claims on real manuscripts. That block stays explicit.
 
-- Options: synthetic tears only, including in the repository; published images stored outside Git under a named license and cited by hash; no real-image claims until a separate license review.
-- Partial answer: [pilot-public-corpus.md](pilot-public-corpus.md) applies the second option to three named sources, for local storage and checksums. The operator steps are [pilot-import-path.md](pilot-import-path.md). One worked file is [pilot-first-run.md](pilot-first-run.md). The question stays open for every other corpus.
-- Blocks: any accuracy claim on real manuscripts. In-repo benchmark material stays synthetic.
+- Blocks: any accuracy claim on real manuscripts. In-repo benchmark material stays synthetic. Nothing further for the permitted-corpus rule.
 
 ### Q-SCI-16
 

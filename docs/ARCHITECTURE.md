@@ -30,9 +30,9 @@ flowchart LR
   usecases --> adapters
 ```
 
-- **Qt shell.** Presents hypotheses, epistemic class, and text status. It shows rank inside one hypothesis type and one channel. It never displays a cross-type total order. It does not run detection, search, or HTR on the UI thread. [ADR-0005](adr/0005-qt-shell-and-headless-core.md). The Pilot-05 window shows ranked joins only. Readings, assemblies, and a worker process remain P7. [ADR-0015](adr/0015-thin-review-window.md).
+- **Qt shell.** Presents hypotheses, epistemic class, and text status. It shows rank inside one hypothesis type and one channel. It never displays a cross-type total order. It does not run detection, search, or HTR on the UI thread. [ADR-0005](adr/0005-qt-shell-and-headless-core.md). The Pilot-05 window shows ranked joins only and still runs rank on a Qt thread. Readings, assemblies, and the P7 worker process remain unimplemented. [ADR-0015](adr/0015-thin-review-window.md).
 - **Headless CLI.** Calls the same use cases as the shell. Benchmarks and ingest can run without Qt.
-- **Local workers.** Run expensive use cases off the UI thread. Thread versus process is [Q-ENG-06](#q-eng-06).
+- **Local workers.** Run expensive use cases off the UI thread. P7 uses a worker process that calls the same use-case entry points as the CLI ([Q-ENG-06](#q-eng-06)). The review window still runs rank on a Qt thread. This document does not add that process.
 - **Use cases.** Import, verify, detect, rank joins, assemble, recognize text, score language, record decisions, and export.
 - **Domain model.** Entities in [DATA_MODEL.md](DATA_MODEL.md). Hypothesis ranking and epistemic class live here.
 - **Local adapters.** Filesystem project store, image reading, and the HTR runtime named in [ADR-0010](adr/0010-local-greek-htr-runtime.md). [P5-02](../tasks/P5-02.md) wires that runtime for one operator-supplied line image. Adapters do not open network connections unless a later approval says so. A weight download is not approved.
@@ -117,6 +117,9 @@ A runtime dependency is added only with a documented reason and license, and onl
 | Human outline correction | [0013](adr/0013-human-outline-correction.md) | Accepted |
 | Standard-library lossless TIFF | [0014](adr/0014-stdlib-lossless-tiff.md) | Accepted |
 | Thin review window | [0015](adr/0015-thin-review-window.md) | Accepted |
+| Pixel-space review list | [0016](adr/0016-pixel-space-review-list.md) | Accepted |
+| Canvas edits as new placement revisions | [0017](adr/0017-canvas-placement-revisions.md) | Accepted |
+| Warn on a known sync root | [0018](adr/0018-sync-root-warning.md) | Accepted |
 
 ## Open questions
 
@@ -166,7 +169,6 @@ Closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md) and [PILOT-03](../tasks/P
 
 Worker thread or worker process for expensive jobs?
 
-[ADR-0005](adr/0005-qt-shell-and-headless-core.md) requires work off the UI thread. It does not choose the isolation mechanism. A process crash can leave the shell up. A thread shares memory and needs a stricter cancellation story.
+Closed on 9 December 2026 (Asia/Hong_Kong). Andu decided. No ADR: the decision does not touch evidence semantics, project format, a public API, or privacy policy. [ADR-0005](adr/0005-qt-shell-and-headless-core.md) already requires work off the UI thread and does not choose the isolation mechanism. This decision chooses a process for P7. A worker process calls the same use-case entry points as the CLI. The current review window still runs rank on a Qt thread. This close-out does not change that runtime and does not add a worker process. See [ADR-0015](adr/0015-thin-review-window.md).
 
-- Options: a worker thread; a worker process that calls the same use-case entry points as the CLI; either, chosen per job class.
-- Blocks: P7 worker implementation. P1 CLI work can run in the foreground process. Pilot-05 runs one rank on a Qt thread inside the review window and does not choose thread versus process for P7. This question stays open. See [ADR-0015](adr/0015-thin-review-window.md).
+- Blocks: nothing further for the isolation mechanism. P7 implementation of the process remains. P1 CLI work can still run in the foreground process.
