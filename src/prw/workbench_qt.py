@@ -59,6 +59,7 @@ from prw.review import (
     review_list_heading,
     shown_hypothesis_lines,
 )
+from prw.segment import FRAME_MODE_SUPPORT, NOT_ABOVE_FRAME_SPLIT
 from prw.synthetic_tear import generate_synthetic_leaf
 from prw.ui.components import (
     BannerCard,
@@ -155,6 +156,11 @@ class WorkbenchWindow(QMainWindow):
         self.label_field = Field("fragment label")
         self._parameter_fields: list[LabeledField] = []
         self.threshold = self._field("Foreground threshold", "1")
+        self.border_mount = self._field(
+            "Border mount treatment (empty: omitted)",
+            "",
+            "not_above_frame_split or frame_mode_support",
+        )
         self.pixels_per_mm = self._field(
             "Pixels per millimetre (empty: pixel space)",
             "",
@@ -326,8 +332,12 @@ class WorkbenchWindow(QMainWindow):
         minimum_edge_length_mm: float,
         code_version: str,
         review_count: int = HUMAN_REVIEW_COUNT,
+        border_mount_treatment: str | None = None,
     ) -> None:
         self.threshold.setText(str(foreground_threshold))
+        self.border_mount.setText(
+            "" if border_mount_treatment is None else border_mount_treatment
+        )
         self.pixels_per_mm.setText("" if pixels_per_mm is None else str(pixels_per_mm))
         self.uncertainty.setText("" if uncertainty is None else str(uncertainty))
         self.minimum_edge.setText(str(minimum_edge_length_mm))
@@ -410,6 +420,7 @@ class WorkbenchWindow(QMainWindow):
             foreground_threshold=_int_field(
                 self.threshold.text(), "foreground_threshold"
             ),
+            border_mount_treatment=_optional_mount_field(self.border_mount.text()),
             pixels_per_mm=_optional_float_field(
                 self.pixels_per_mm.text(), "pixels_per_mm"
             ),
@@ -641,6 +652,14 @@ def _float_field(text: str, label: str) -> float:
         raise ValueError(f"{label} is a number.") from exc
 
 
+def _optional_mount_field(text: str) -> str | None:
+    """Empty omits the mount rule. Any other token is validated on the request."""
+    stripped = text.strip()
+    if stripped == "":
+        return None
+    return stripped
+
+
 def _optional_float_field(text: str, label: str) -> float | None:
     """Empty means absent: the rank stays in source pixels."""
     stripped = text.strip()
@@ -668,6 +687,7 @@ def run(argv: Sequence[str] | None = None) -> int:
     window = WorkbenchWindow(theme_mode=args.theme)
     window.set_parameters(
         foreground_threshold=args.foreground_threshold,
+        border_mount_treatment=args.border_mount_treatment,
         pixels_per_mm=args.pixels_per_mm,
         uncertainty=args.uncertainty,
         minimum_edge_length_mm=args.minimum_edge_length_mm,
@@ -693,7 +713,9 @@ def _parser() -> argparse.ArgumentParser:
             "unfrozen and is not a stable interface. Rank 1 is a "
             "hypothesis. Omit --pixels-per-mm and --uncertainty to list the "
             "top N in source pixels; calibration is absent and no "
-            "millimetre scale is invented."
+            "millimetre scale is invented. --border-mount-treatment is "
+            "the segmentation parameter prw rank already accepts. Omit "
+            "it and the threshold mask is unchanged."
         ),
     )
     parser.add_argument(
@@ -706,6 +728,18 @@ def _parser() -> argparse.ArgumentParser:
         help="One pool image: a label and an existing path. Repeat to add another.",
     )
     parser.add_argument("--foreground-threshold", type=int, default=1)
+    parser.add_argument(
+        "--border-mount-treatment",
+        default=None,
+        choices=(NOT_ABOVE_FRAME_SPLIT, FRAME_MODE_SUPPORT),
+        help=(
+            "Reclassify a mounted border as background, the same parameter "
+            "prw rank passes to segmentation. not_above_frame_split uses "
+            "the frame Otsu split. frame_mode_support uses the frame mode "
+            "plus its recorded offset and drops shallow residue. Omit to "
+            "leave the threshold mask unchanged."
+        ),
+    )
     parser.add_argument(
         "--pixels-per-mm",
         type=float,

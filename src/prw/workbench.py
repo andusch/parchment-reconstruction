@@ -17,7 +17,8 @@ A calibrated rank stores its outlines in ``fragment_local_mm``, whose
 origin is the establishing outline's centroid. To draw the real pixels in
 that frame the canvas needs the pixel-space polygon, which this module
 reads by running the segmentation use case once more per image with the
-same parameters the rank used. In an uncalibrated pixel rank the session's
+same parameters the rank used, including an omitted or named
+``border_mount_treatment``. In an uncalibrated pixel rank the session's
 own polygons are already in ``source_pixels`` and no second pass runs.
 """
 
@@ -227,8 +228,8 @@ def _pixel_outlines(
     An uncalibrated rank already stores them in ``source_pixels`` on the
     session fragments. A calibrated rank stores millimetre polygons, so
     the segmentation use case runs once more per image with the same
-    parameters; the result is deterministic and matches the outline the
-    rank established.
+    parameters, including an omitted or named ``border_mount_treatment``.
+    The result is deterministic and matches the outline the rank established.
     """
     if not isinstance(outcome, ReviewSession):
         return ()
@@ -251,6 +252,7 @@ def _pixel_outlines(
             foreground_threshold=request.foreground_threshold,
             code_version=request.code_version,
             recorded_at=request.recorded_at,
+            border_mount_treatment=request.border_mount_treatment,
         )
         if isinstance(segmented, FailedSegmentation):
             raise ValueError(f"{image.label} did not segment: {segmented.kind}")

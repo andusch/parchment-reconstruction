@@ -301,6 +301,117 @@ def test_pool_raster_requires_a_hash_identifier() -> None:
         )
 
 
+def _rectangle(x0: int, y0: int, x1: int, y1: int) -> set[tuple[int, int]]:
+    return {
+        (x_coord, y_coord)
+        for x_coord in range(x0, x1 + 1)
+        for y_coord in range(y0, y1 + 1)
+    }
+
+
+def _mounted_cutting(
+    width: int,
+    height: int,
+    piece: set[tuple[int, int]],
+    hole: tuple[int, int],
+) -> bytes:
+    samples = bytearray([20]) * (width * height)
+    for x_coord, y_coord in piece:
+        samples[y_coord * width + x_coord] = 180
+    samples[hole[1] * width + hole[0]] = 0
+    return write_fixture_tiff(width, height, bytes(samples))
+
+
+def _mounted_request(
+    paths: tuple[Path, Path],
+    *,
+    treatment: str | None,
+    pixels_per_mm: float | None,
+    uncertainty: float | None,
+) -> RankRequest:
+    return RankRequest(
+        images=(
+            PoolImage(label="piece-a", path=paths[0]),
+            PoolImage(label="piece-b", path=paths[1]),
+        ),
+        foreground_threshold=1,
+        pixels_per_mm=pixels_per_mm,
+        uncertainty=uncertainty,
+        minimum_edge_length_mm=0,
+        code_version="test-code",
+        recorded_at=_RECORDED,
+        border_mount_treatment=treatment,
+    )
+
+
+def test_workbench_keeps_the_hole_until_the_mount_treatment_is_named(
+    tmp_path: Path,
+) -> None:
+    paths = (tmp_path / "a.tif", tmp_path / "b.tif")
+    paths[0].write_bytes(_mounted_cutting(30, 30, _rectangle(8, 8, 21, 21), (2, 2)))
+    paths[1].write_bytes(_mounted_cutting(36, 36, _rectangle(10, 10, 25, 25), (3, 2)))
+    untreated = load_workbench_pool(
+        _mounted_request(
+            paths,
+            treatment=None,
+            pixels_per_mm=None,
+            uncertainty=None,
+        )
+    )
+    assert isinstance(untreated.outcome, ReviewFailure)
+    assert untreated.outcome.record == "FailedSegmentation"
+    assert untreated.outcome.detail == "hole"
+    assert untreated.frame == "source_pixels"
+    assert untreated.unit == "px"
+    assert untreated.pixel_outlines == ()
+    assert len(untreated.rasters) == 2
+
+    treated = load_workbench_pool(
+        _mounted_request(
+            paths,
+            treatment="frame_mode_support",
+            pixels_per_mm=None,
+            uncertainty=None,
+        )
+    )
+    assert isinstance(treated.outcome, ReviewSession)
+    assert treated.frame == "source_pixels"
+    assert treated.unit == "px"
+    assert treated.pixels_per_mm is None
+    assert treated.pixel_outline("piece-a").polygon == (
+        (8.0, 8.0),
+        (21.0, 8.0),
+        (21.0, 21.0),
+        (8.0, 21.0),
+    )
+    assert treated.outcome.rows()
+    assert all(row.epistemic_class == "hypothesis" for row in treated.outcome.rows())
+
+    # A measured scale stores millimetre polygons, so the pixel pass runs
+    # again. It has to carry the same mount treatment or the hole returns.
+    scaled = load_workbench_pool(
+        _mounted_request(
+            paths,
+            treatment="frame_mode_support",
+            pixels_per_mm=10.0,
+            uncertainty=0.1,
+        )
+    )
+    assert isinstance(scaled.outcome, ReviewSession)
+    assert scaled.frame == "fragment_local_mm"
+    assert scaled.unit == "mm"
+    assert (
+        scaled.pixel_outline("piece-a").polygon
+        == treated.pixel_outline("piece-a").polygon
+    )
+    assert scaled.pixel_outline("piece-b").polygon == (
+        (10.0, 10.0),
+        (25.0, 10.0),
+        (25.0, 25.0),
+        (10.0, 25.0),
+    )
+
+
 def test_load_exposes_the_session_rows_without_reordering(
     tmp_path: Path,
 ) -> None:
