@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from prw.fixture_tiff import write_fixture_tiff
 from prw.join_rank import HUMAN_REVIEW_COUNT
 from prw.review import (
     LOCAL_OPERATOR,
@@ -429,6 +430,136 @@ def test_placement_sketch_is_a_hypothesis_in_local_millimetres(tmp_path: Path) -
     assert math.isclose(moved[1], anchor[1], abs_tol=1e-6)
     with pytest.raises(ValueError, match="No join hypothesis"):
         session.placement(uuid.uuid4())
+
+
+def test_border_mount_treatment_is_omitted_or_one_of_two_rules() -> None:
+    omitted = RankRequest(
+        images=(),
+        foreground_threshold=1,
+        pixels_per_mm=None,
+        uncertainty=None,
+        minimum_edge_length_mm=0,
+        code_version="test-code",
+        recorded_at=_RECORDED,
+    )
+    assert omitted.border_mount_treatment is None
+    for token in ("not_above_frame_split", "frame_mode_support"):
+        named = RankRequest(
+            images=(),
+            foreground_threshold=1,
+            pixels_per_mm=None,
+            uncertainty=None,
+            minimum_edge_length_mm=0,
+            code_version="test-code",
+            recorded_at=_RECORDED,
+            border_mount_treatment=token,
+        )
+        assert named.border_mount_treatment == token
+    with pytest.raises(ValueError, match="border_mount_treatment"):
+        RankRequest(
+            images=(),
+            foreground_threshold=1,
+            pixels_per_mm=None,
+            uncertainty=None,
+            minimum_edge_length_mm=0,
+            code_version="test-code",
+            recorded_at=_RECORDED,
+            border_mount_treatment="hole",
+        )
+    with pytest.raises(ValueError, match="border_mount_treatment"):
+        RankRequest(
+            images=(),
+            foreground_threshold=1,
+            pixels_per_mm=None,
+            uncertainty=None,
+            minimum_edge_length_mm=0,
+            code_version="test-code",
+            recorded_at=_RECORDED,
+            border_mount_treatment="",
+        )
+
+
+def _rectangle(x0: int, y0: int, x1: int, y1: int) -> set[tuple[int, int]]:
+    return {
+        (x_coord, y_coord)
+        for x_coord in range(x0, x1 + 1)
+        for y_coord in range(y0, y1 + 1)
+    }
+
+
+def _mounted_cutting(
+    width: int,
+    height: int,
+    piece: set[tuple[int, int]],
+    hole: tuple[int, int],
+) -> bytes:
+    """A bright mount around a cutting, with one dark sample enclosed in the mount."""
+    samples = bytearray([20]) * (width * height)
+    for x_coord, y_coord in piece:
+        samples[y_coord * width + x_coord] = 180
+    samples[hole[1] * width + hole[0]] = 0
+    return write_fixture_tiff(width, height, bytes(samples))
+
+
+def test_omitted_mount_treatment_still_fails_a_mounted_hole(tmp_path: Path) -> None:
+    path = tmp_path / "mounted.tif"
+    path.write_bytes(_mounted_cutting(30, 30, _rectangle(8, 8, 21, 21), (2, 2)))
+    loaded = load_ranked_joins(
+        RankRequest(
+            images=(PoolImage(label="mounted", path=path),),
+            foreground_threshold=1,
+            pixels_per_mm=None,
+            uncertainty=None,
+            minimum_edge_length_mm=0,
+            code_version="test-code",
+            recorded_at=_RECORDED,
+        )
+    )
+    assert isinstance(loaded, ReviewFailure)
+    assert loaded.record == "FailedSegmentation"
+    assert loaded.detail == "hole"
+    assert failure_line(loaded) == "FailedSegmentation: hole"
+
+
+def test_frame_mode_support_ranks_the_cutting_inside_the_mount(tmp_path: Path) -> None:
+    first = tmp_path / "a.tif"
+    second = tmp_path / "b.tif"
+    first.write_bytes(_mounted_cutting(30, 30, _rectangle(8, 8, 21, 21), (2, 2)))
+    second.write_bytes(_mounted_cutting(36, 36, _rectangle(10, 10, 25, 25), (3, 2)))
+    loaded = load_ranked_joins(
+        RankRequest(
+            images=(
+                PoolImage(label="piece-a", path=first),
+                PoolImage(label="piece-b", path=second),
+            ),
+            foreground_threshold=1,
+            pixels_per_mm=None,
+            uncertainty=None,
+            minimum_edge_length_mm=0,
+            code_version="test-code",
+            recorded_at=_RECORDED,
+            border_mount_treatment="frame_mode_support",
+        )
+    )
+    assert isinstance(loaded, ReviewSession)
+    polygons = {item.label: item.polygon for item in loaded.fragments()}
+    assert polygons["piece-a"] == (
+        (8.0, 8.0),
+        (21.0, 8.0),
+        (21.0, 21.0),
+        (8.0, 21.0),
+    )
+    assert polygons["piece-b"] == (
+        (10.0, 10.0),
+        (25.0, 10.0),
+        (25.0, 25.0),
+        (10.0, 25.0),
+    )
+    rows = loaded.rows()
+    assert rows
+    assert all(row.epistemic_class == "hypothesis" for row in rows)
+    assert rows[0].rank == 1
+    assert loaded.fragments()[0].epistemic_class == "interpretation"
 
 
 def test_one_fragment_proposes_no_join(tmp_path: Path) -> None:

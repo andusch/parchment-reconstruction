@@ -31,7 +31,7 @@ from prw.workbench import (
     WorkbenchLoad,
     pool_cells,
 )
-from prw.workbench_qt import WorkbenchWindow
+from prw.workbench_qt import WorkbenchWindow, _parser
 
 
 def click(window: WorkbenchWindow, text: str) -> None:
@@ -283,10 +283,127 @@ def drive_canvas_pixels() -> dict[str, object]:
     return out
 
 
+def _rectangle(x0: int, y0: int, x1: int, y1: int) -> set[tuple[int, int]]:
+    return {
+        (x_coord, y_coord)
+        for x_coord in range(x0, x1 + 1)
+        for y_coord in range(y0, y1 + 1)
+    }
+
+
+def _mounted(
+    width: int,
+    height: int,
+    piece: set[tuple[int, int]],
+    hole: tuple[int, int],
+) -> bytes:
+    samples = bytearray([20]) * (width * height)
+    for x_coord, y_coord in piece:
+        samples[y_coord * width + x_coord] = 180
+    samples[hole[1] * width + hole[0]] = 0
+    return write_fixture_tiff(width, height, bytes(samples))
+
+
+def _parse(argv: list[str]) -> tuple[object, object]:
+    try:
+        return _parser().parse_args(argv), 0
+    except SystemExit as exc:
+        return None, exc.code
+
+
+def _wait(window: WorkbenchWindow) -> None:
+    loop = QEventLoop()
+    window.settled.connect(loop.quit)
+    timer = QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(loop.quit)
+    timer.start(60000)
+    window.rank()
+    loop.exec()
+    window.settled.disconnect(loop.quit)
+
+
+def drive_mount() -> dict[str, object]:
+    out: dict[str, object] = {}
+    omitted, omitted_code = _parse([])
+    named, named_code = _parse(["--border-mount-treatment", "frame_mode_support"])
+    _bad, bad_code = _parse(["--border-mount-treatment", "hole"])
+    out["default"] = None if omitted is None else omitted.border_mount_treatment
+    out["omitted_code"] = omitted_code
+    out["choice"] = None if named is None else named.border_mount_treatment
+    out["named_code"] = named_code
+    out["bad_choice"] = bad_code
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        first = root / "a.tif"
+        second = root / "b.tif"
+        first.write_bytes(_mounted(30, 30, _rectangle(8, 8, 21, 21), (2, 2)))
+        second.write_bytes(_mounted(36, 36, _rectangle(10, 10, 25, 25), (3, 2)))
+        app = QApplication(["prw-workbench-mount"])
+        del app
+        window = WorkbenchWindow()
+        window.add_pool_image("piece-a", first)
+        window.add_pool_image("piece-b", second)
+        window.set_parameters(
+            foreground_threshold=1,
+            pixels_per_mm=None,
+            uncertainty=None,
+            minimum_edge_length_mm=0,
+            code_version="test-code",
+            border_mount_treatment="frame_mode_support",
+        )
+        out["request_treatment"] = window._request().border_mount_treatment
+        out["field_text"] = window.border_mount.text()
+        window.show()
+        _wait(window)
+        out["status"] = window.status_label.text()
+        out["frame_label"] = window.frame_label.text()
+        out["heading"] = window.list_heading.text()
+        shown = lines(window)
+        out["first_line"] = shown[0] if shown else None
+        out["row_count"] = len(shown)
+        sketch = window.canvas.sketch()
+        out["sketch_class"] = None if sketch is None else sketch.epistemic_class
+        out["sketch_frame"] = None if sketch is None else sketch.frame
+        out["posed"] = (
+            sketch is not None
+            and sketch.epistemic_class == "hypothesis"
+            and len(sketch.moved_polygon) >= 3
+            and sketch.moved_label != ""
+        )
+        if window.hypotheses.count() > 1:
+            window.hypotheses.setCurrentRow(1)
+            again = window.canvas.sketch()
+            out["second_pose"] = (
+                again is not None and again.epistemic_class == "hypothesis"
+            )
+        else:
+            out["second_pose"] = None
+        window.border_mount.setText("hole")
+        window.rank()
+        out["invalid_status"] = window.status_label.text()
+        window.set_parameters(
+            foreground_threshold=1,
+            pixels_per_mm=None,
+            uncertainty=None,
+            minimum_edge_length_mm=0,
+            code_version="test-code",
+        )
+        out["cleared_field"] = window.border_mount.text()
+        _wait(window)
+        out["untreated_status"] = window.status_label.text()
+        out["untreated_heading"] = window.list_heading.text()
+        untreated = lines(window)
+        out["untreated_line"] = untreated[0] if untreated else None
+    return out
+
+
 def main() -> int:
     mode = sys.argv[1]
     if mode == "canvas":
         report = drive_canvas_pixels()
+    elif mode == "mount":
+        report = drive_mount()
     else:
         report = drive_window(mode)
     print(json.dumps(report), flush=True)
@@ -407,3 +524,31 @@ def test_workbench_help_mentions_hypotheses() -> None:
     )
     assert completed.returncode == 0, completed.stderr
     assert "hypothes" in completed.stdout
+    assert "--border-mount-treatment" in completed.stdout
+    assert "frame_mode_support" in completed.stdout
+    assert "not_above_frame_split" in completed.stdout
+
+
+def test_workbench_window_applies_border_mount_treatment(tmp_path: Path) -> None:
+    report = _run_driver(tmp_path, "mount")
+    assert report["default"] is None
+    assert report["omitted_code"] == 0
+    assert report["choice"] == "frame_mode_support"
+    assert report["named_code"] == 0
+    assert report["bad_choice"] == 2
+    assert report["request_treatment"] == "frame_mode_support"
+    assert report["field_text"] == "frame_mode_support"
+    assert report["status"] == "Ranked hypotheses."
+    assert report["frame_label"] == "frame source_pixels · unit px · calibration absent"
+    assert str(report["heading"]).startswith("Showing ")
+    assert str(report["first_line"]).startswith("Rank 1 hypothesis")
+    assert report["row_count"] >= 1
+    assert report["sketch_class"] == "hypothesis"
+    assert report["sketch_frame"] == "source_pixels"
+    assert report["posed"] is True
+    assert report["second_pose"] is True
+    assert "border_mount_treatment" in str(report["invalid_status"])
+    assert report["cleared_field"] == ""
+    assert report["untreated_status"] == "FailedSegmentation: hole"
+    assert report["untreated_heading"] == "Ranked join hypotheses"
+    assert report["untreated_line"] == "FailedSegmentation: hole"

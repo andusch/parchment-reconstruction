@@ -42,6 +42,8 @@ from prw.scale import (
     UnscaledOutline,
 )
 from prw.segment import (
+    FRAME_MODE_SUPPORT,
+    NOT_ABOVE_FRAME_SPLIT,
     FailedSegmentation,
     SegmentationLog,
     SegmentedOutline,
@@ -95,7 +97,9 @@ class RankRequest:
     ``pixels_per_mm`` and ``uncertainty`` are supplied together or both
     absent. Both absent ranks in ``source_pixels`` with calibration absent;
     no millimetre scale is invented. A millimetre minimum edge length applies
-    only when a scale is measured.
+    only when a scale is measured. ``border_mount_treatment`` is omitted,
+    ``not_above_frame_split``, or ``frame_mode_support``. Omitted leaves
+    the threshold mask unchanged, the same default as ``prw rank``.
     """
 
     images: tuple[PoolImage, ...]
@@ -105,6 +109,7 @@ class RankRequest:
     minimum_edge_length_mm: float
     code_version: str
     recorded_at: str
+    border_mount_treatment: str | None = None
 
     def __post_init__(self) -> None:
         if (self.pixels_per_mm is None) != (self.uncertainty is None):
@@ -114,6 +119,15 @@ class RankRequest:
         if self.pixels_per_mm is None and self.minimum_edge_length_mm != 0.0:
             raise ValueError(
                 "minimum_edge_length_mm applies only when pixels_per_mm is measured."
+            )
+        if self.border_mount_treatment not in (
+            None,
+            NOT_ABOVE_FRAME_SPLIT,
+            FRAME_MODE_SUPPORT,
+        ):
+            raise ValueError(
+                "border_mount_treatment is not_above_frame_split or "
+                "frame_mode_support, or omitted."
             )
 
 
@@ -465,6 +479,7 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
             foreground_threshold=request.foreground_threshold,
             code_version=request.code_version,
             recorded_at=request.recorded_at,
+            border_mount_treatment=request.border_mount_treatment,
         )
         failure = _segment_failure(segmented)
         if failure is not None:
