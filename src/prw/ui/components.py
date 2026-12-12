@@ -13,21 +13,38 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import (
+    QEvent,
+    QModelIndex,
+    QObject,
+    QPersistentModelIndex,
+    QPointF,
+    QRect,
+    QRectF,
+    QSize,
+    Qt,
+    Signal,
+)
 from PySide6.QtGui import (
     QBrush,
     QColor,
+    QFontMetrics,
     QImage,
     QKeyEvent,
     QMouseEvent,
     QPainter,
     QPaintEvent,
+    QPalette,
     QPen,
     QPolygonF,
+    QResizeEvent,
+    QShowEvent,
     QTransform,
     QWheelEvent,
 )
 from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QApplication,
     QCheckBox,
     QHBoxLayout,
     QLabel,
@@ -35,13 +52,16 @@ from PySide6.QtWidgets import (
     QListWidget,
     QPushButton,
     QSlider,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QVBoxLayout,
     QWidget,
 )
 
 from prw.review import PlacementSketch, ReviewSession
 from prw.ui import theme
-from prw.ui.tokens import SPACE, Palette
+from prw.ui.tokens import SPACE, TARGET_MIN_HEIGHT, Palette
 from prw.workbench import (
     Pose,
     WorkbenchLoad,
@@ -193,13 +213,192 @@ class LabeledField(QWidget):
         layout.addWidget(self.field)
 
 
+# Horizontal padding on ``QListWidget::item`` in the token stylesheet.
+_ROW_PAD_X = 8
+_ROW_PAD_Y = 5
+
+
+def hypothesis_display_lines(
+    text: str,
+    max_width: int,
+    metrics: QFontMetrics,
+) -> tuple[str, ...]:
+    """Wrap one hypothesis row so each painted line fits ``max_width``.
+
+    ``row_line`` separates fields with two spaces. A field stays whole,
+    including ``status proposed`` and the hypothesis label, when it fits
+    the column. A string with no field break wraps on spaces. No field is
+    elided.
+    """
+    if text == "":
+        return ("",)
+    if max_width <= 0:
+        return (text,)
+    fields = text.split("  ")
+    if len(fields) == 1:
+        return _wrap_on_spaces(text, max_width, metrics)
+    lines: list[str] = []
+    current = ""
+    for field in fields:
+        proposed = field if current == "" else f"{current}  {field}"
+        overflows = current != "" and metrics.horizontalAdvance(proposed) > max_width
+        if overflows:
+            lines.append(current)
+            current = field
+        else:
+            current = proposed
+    if current != "":
+        lines.append(current)
+    fitted: list[str] = []
+    for line in lines:
+        if metrics.horizontalAdvance(line) <= max_width:
+            fitted.append(line)
+        else:
+            fitted.extend(_wrap_on_spaces(line, max_width, metrics))
+    return tuple(fitted)
+
+
+def _wrap_on_spaces(
+    text: str,
+    max_width: int,
+    metrics: QFontMetrics,
+) -> tuple[str, ...]:
+    words = [word for word in text.split(" ") if word != ""]
+    if not words:
+        return ("",)
+    lines: list[str] = []
+    current = ""
+    for word in words:
+        proposed = word if current == "" else f"{current} {word}"
+        overflows = current != "" and metrics.horizontalAdvance(proposed) > max_width
+        if overflows:
+            lines.append(current)
+            current = word
+        else:
+            current = proposed
+    if current != "":
+        lines.append(current)
+    return tuple(lines)
+
+
+class _HypothesisRowDelegate(QStyledItemDelegate):
+    """Paints a hypothesis row wrapped to the list column."""
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> None:
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        text = opt.text
+        opt.text = ""
+        widget = opt.widget
+        style = widget.style() if widget is not None else QApplication.style()
+        painter.save()
+        style.drawControl(
+            QStyle.ControlElement.CE_ItemViewItem,
+            opt,
+            painter,
+            widget,
+        )
+        width = _column_width(opt)
+        metrics = opt.fontMetrics
+        lines = hypothesis_display_lines(text, width, metrics)
+        selected = bool(opt.state & QStyle.StateFlag.State_Selected)
+        role = (
+            QPalette.ColorRole.HighlightedText if selected else QPalette.ColorRole.Text
+        )
+        painter.setFont(opt.font)
+        painter.setPen(opt.palette.color(role))
+        line_height = metrics.lineSpacing()
+        top = opt.rect.top() + _ROW_PAD_Y
+        left = opt.rect.left() + _ROW_PAD_X
+        for line in lines:
+            painter.drawText(
+                QRect(left, top, width, line_height),
+                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                line,
+            )
+            top += line_height
+        painter.restore()
+
+    def sizeHint(
+        self,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> QSize:
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        text = opt.text
+        width = _column_width(opt)
+        metrics = opt.fontMetrics
+        lines = hypothesis_display_lines(text, width, metrics)
+        line_height = metrics.lineSpacing()
+        height = max(
+            len(lines) * line_height + _ROW_PAD_Y * 2,
+            TARGET_MIN_HEIGHT - 6,
+        )
+        widget = opt.widget
+        if isinstance(widget, QAbstractItemView):
+            full = widget.viewport().width()
+        else:
+            full = width + _ROW_PAD_X * 2
+        return QSize(max(full, 1), height)
+
+
+def _column_width(option: QStyleOptionViewItem) -> int:
+    widget = option.widget
+    if isinstance(widget, HypothesisList):
+        return widget.text_column_width()
+    return max(option.rect.width() - _ROW_PAD_X * 2, 1)
+
+
 class HypothesisList(QListWidget):
-    """Monospace ranked-hypothesis rows."""
+    """Monospace ranked-hypothesis rows, wrapped to the column.
+
+    The stored item text is still the one-line ``row_line``. Painting wraps
+    on field breaks so rank, the hypothesis label, the fragment pair, the
+    physical score, and the status stay visible without a horizontal
+    scrollbar.
+    """
 
     def __init__(self) -> None:
         super().__init__()
         self.setObjectName("hypotheses")
         self.setSpacing(2)
+        self.setUniformItemSizes(False)
+        self.setWordWrap(True)
+        self.setTextElideMode(Qt.TextElideMode.ElideNone)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setItemDelegate(_HypothesisRowDelegate(self))
+        self.viewport().installEventFilter(self)
+
+    def text_column_width(self) -> int:
+        """Width available for one painted row, inside the item padding."""
+        return max(self.viewport().width() - _ROW_PAD_X * 2, 1)
+
+    def display_lines(self, text: str) -> tuple[str, ...]:
+        """The lines ``text`` paints at the current column width."""
+        return hypothesis_display_lines(
+            text,
+            self.text_column_width(),
+            self.fontMetrics(),
+        )
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if (
+            watched is self.viewport()
+            and isinstance(event, QResizeEvent)
+            and event.size().width() != event.oldSize().width()
+        ):
+            self.scheduleDelayedItemsLayout()
+        return super().eventFilter(watched, event)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self.scheduleDelayedItemsLayout()
 
 
 class PoolList(QListWidget):

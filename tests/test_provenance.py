@@ -209,13 +209,53 @@ def test_replay_continues_a_log_and_refuses_a_late_first_event() -> None:
     stream.replay(proposed)
     assert stream.current_status(target) == "proposed"
     assert stream.events[-1].id == proposed.id
+    assert len(stream) == len(stream.events) == 1
+    refused = uuid.uuid4()
     with pytest.raises(ValueError, match="first status event"):
         stream.replay(
             StatusEvent(
                 id=uuid.uuid4(),
-                target_id=uuid.uuid4(),
+                target_id=refused,
                 status="rejected-via-ValidationDecision",
                 recorded_at=_RECORDED,
                 actor="local-operator",
             )
         )
+    assert stream.current_status(refused) is None
+    assert stream.current_status(target) == "proposed"
+    assert len(stream) == 1
+    assert stream.events[-1].id == proposed.id
+
+
+def test_current_status_follows_the_latest_event_for_each_target() -> None:
+    stream = StatusStream()
+    first = uuid.uuid4()
+    second = uuid.uuid4()
+    stream.append(
+        target_id=first,
+        status="proposed",
+        recorded_at=_RECORDED,
+        actor="run",
+    )
+    stream.append(
+        target_id=second,
+        status="proposed",
+        recorded_at=_RECORDED,
+        actor="run",
+    )
+    stream.append(
+        target_id=first,
+        status="rejected",
+        recorded_at=_LATER,
+        actor="run",
+    )
+    assert stream.current_status(first) == "rejected"
+    assert stream.current_status(second) == "proposed"
+    assert stream.current_status(uuid.uuid4()) is None
+    assert len(stream) == len(stream.events) == 3
+    assert [event.target_id for event in stream.events] == [first, second, first]
+    assert [event.status for event in stream.events] == [
+        "proposed",
+        "proposed",
+        "rejected",
+    ]
