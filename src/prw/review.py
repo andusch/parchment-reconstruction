@@ -259,6 +259,9 @@ class ReviewSession:
         self._fragments = {item.fragment_id: item for item in fragments}
         self._edges = {item.edge_id: item for item in edges}
         self._joins = joins
+        self._joins_by_id: dict[uuid.UUID, JoinHypothesis] = {}
+        for join in joins:
+            self._joins_by_id.setdefault(join.id, join)
         self._transforms = {item.id: item for item in transforms}
         self._frames = {item.id: item for item in frames}
         self._run = run
@@ -266,6 +269,11 @@ class ReviewSession:
         for event in proposed:
             self._status.replay(event)
         self._decisions: list[ValidationDecision] = []
+        self._row_cache: tuple[ReviewJoinRow, ...] | None = None
+        self._rows_by_id: dict[uuid.UUID, ReviewJoinRow] = {}
+        self._cache_stamp: tuple[int, int] | None = None
+        self._order_cache: tuple[JoinHypothesis, ...] | None = None
+        self._order_stamp: int | None = None
 
     def banner(self) -> str:
         """The sentence shown above every ranked list."""
@@ -296,32 +304,115 @@ class ReviewSession:
 
     def rows(self) -> tuple[ReviewJoinRow, ...]:
         """Physical order. A rejected join stays. Rank is the position."""
+        return self._ranked_rows()
+
+    def row(self, join_id: uuid.UUID) -> ReviewJoinRow:
+        """The ranked row for one join.
+
+        Rank is that join's position in the full physical order. A join the
+        order omits has no row.
+        """
+        self._ranked_rows()
+        found = self._rows_by_id.get(join_id)
+        if found is None:
+            raise ValueError("No join hypothesis has that id.")
+        return found
+
+    def _ranked_rows(self) -> tuple[ReviewJoinRow, ...]:
+        stamp = (len(self._status), len(self._decisions))
+        cached = self._row_cache
+        if cached is not None and self._cache_stamp == stamp:
+            return cached
+        ordered = self._ordered_joins()
+        decisions = self._decision_by_join()
+        built: list[ReviewJoinRow] = []
+        by_id: dict[uuid.UUID, ReviewJoinRow] = {}
+        for position, join in enumerate(ordered, start=1):
+            row = self._make_row(position, join, decisions.get(join.id))
+            built.append(row)
+            by_id.setdefault(join.id, row)
+        stored = tuple(built)
+        self._row_cache = stored
+        self._rows_by_id = by_id
+        self._cache_stamp = stamp
+        return stored
+
+    def _ordered_joins(self) -> tuple[JoinHypothesis, ...]:
+        count = len(self._status)
+        cached = self._order_cache
+        if cached is not None and self._order_stamp == count:
+            return cached
         ordered = physical_join_order(self._joins, (self._run,), self._status)
+        self._order_cache = ordered
+        self._order_stamp = count
+        return ordered
+
+    def _decision_by_join(self) -> dict[uuid.UUID, DecisionWord]:
         latest: dict[uuid.UUID, DecisionWord] = {}
         for decision in self._decisions:
             latest[decision.target_hypothesis_id] = decision.decision
-        built: list[ReviewJoinRow] = []
-        for position, join in enumerate(ordered, start=1):
-            status = self._status.current_status(join.id)
-            if status is None:
-                raise ValueError("A join has a status event.")
-            channel = join.scores[0].channel
-            if channel != "physical":
-                raise ValueError("This review sorts the physical channel.")
-            built.append(
-                ReviewJoinRow(
-                    rank=position,
-                    join_id=join.id,
-                    epistemic_class=join.epistemic_class,
-                    fragment_a_label=self._fragments[join.fragment_a_id].label,
-                    fragment_b_label=self._fragments[join.fragment_b_id].label,
-                    score=float(join.scores[0].value),
-                    channel=channel,
-                    status=status,
-                    decision=latest.get(join.id),
-                )
-            )
-        return tuple(built)
+        return latest
+
+    def _make_row(
+        self,
+        position: int,
+        join: JoinHypothesis,
+        decision: DecisionWord | None,
+    ) -> ReviewJoinRow:
+        status = self._status.current_status(join.id)
+        if status is None:
+            raise ValueError("A join has a status event.")
+        channel = join.scores[0].channel
+        if channel != "physical":
+            raise ValueError("This review sorts the physical channel.")
+        return ReviewJoinRow(
+            rank=position,
+            join_id=join.id,
+            epistemic_class=join.epistemic_class,
+            fragment_a_label=self._fragments[join.fragment_a_id].label,
+            fragment_b_label=self._fragments[join.fragment_b_id].label,
+            score=float(join.scores[0].value),
+            channel=channel,
+            status=status,
+            decision=decision,
+        )
+
+    def _clear_row_cache(self) -> None:
+        self._row_cache = None
+        self._rows_by_id = {}
+        self._cache_stamp = None
+
+    def _note_decision(self, join_id: uuid.UUID) -> None:
+        """Refresh one cached row after a validation decision.
+
+        Accept, reject, and defer do not change the physical order. Reject
+        appends ``rejected-via-ValidationDecision``, and that status stays
+        in the order. The cached sequence is kept and that one row is
+        replaced. A join the order omits drops the cache.
+        """
+        cached = self._row_cache
+        found = self._rows_by_id.get(join_id)
+        if cached is None or found is None:
+            self._clear_row_cache()
+            return
+        index = found.rank - 1
+        if index >= len(cached) or cached[index].join_id != join_id:
+            self._clear_row_cache()
+            return
+        join = self._joins_by_id.get(join_id)
+        if join is None:
+            self._clear_row_cache()
+            return
+        updated = self._make_row(
+            found.rank,
+            join,
+            self._decision_by_join().get(join_id),
+        )
+        rows = list(cached)
+        rows[index] = updated
+        self._row_cache = tuple(rows)
+        self._rows_by_id[join_id] = updated
+        self._cache_stamp = (len(self._status), len(self._decisions))
 
     def placement(self, join_id: uuid.UUID) -> PlacementSketch:
         """Draw fragment A into fragment B's rank frame."""
@@ -386,6 +477,7 @@ class ReviewSession:
                 actor=actor,
             )
         self._decisions.append(record)
+        self._note_decision(join.id)
         return record
 
     def decisions(self) -> tuple[ValidationDecision, ...]:
@@ -393,10 +485,10 @@ class ReviewSession:
         return tuple(self._decisions)
 
     def _require_join(self, join_id: uuid.UUID) -> JoinHypothesis:
-        for join in self._joins:
-            if join.id == join_id:
-                return join
-        raise ValueError("No join hypothesis has that id.")
+        found = self._joins_by_id.get(join_id)
+        if found is None:
+            raise ValueError("No join hypothesis has that id.")
+        return found
 
 
 def row_line(row: ReviewJoinRow) -> str:

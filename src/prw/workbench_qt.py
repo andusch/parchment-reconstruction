@@ -57,7 +57,7 @@ from prw.review import (
     ReviewSession,
     failure_line,
     review_list_heading,
-    shown_hypothesis_lines,
+    row_line,
 )
 from prw.segment import FRAME_MODE_SUPPORT, NOT_ABOVE_FRAME_SPLIT
 from prw.synthetic_tear import generate_synthetic_leaf
@@ -517,7 +517,7 @@ class WorkbenchWindow(QMainWindow):
             self._fill((EMPTY_JOINS,), ())
             return
         self._fill(
-            shown_hypothesis_lines(session, self._review_count),
+            tuple(row_line(row) for row in shown),
             tuple(row.join_id for row in shown),
         )
 
@@ -532,7 +532,7 @@ class WorkbenchWindow(QMainWindow):
             return
         sketch = session.placement(join_id)
         self.canvas.select_join(join_id)
-        row = next(item for item in session.rows() if item.join_id == join_id)
+        row = session.row(join_id)
         decision = "" if row.decision is None else f" · validation {row.decision}"
         self.selection_detail.setText(
             f"Rank {row.rank} · {row.fragment_a_label} + {row.fragment_b_label} · "

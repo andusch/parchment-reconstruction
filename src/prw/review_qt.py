@@ -48,7 +48,7 @@ from prw.review import (
     failure_line,
     load_ranked_joins,
     review_list_heading,
-    shown_hypothesis_lines,
+    row_line,
 )
 from prw.synthetic_tear import generate_synthetic_leaf
 from prw.ui.components import (
@@ -388,7 +388,7 @@ class ReviewWindow(QMainWindow):
             self._fill((EMPTY_JOINS,), ())
             return
         self._fill(
-            shown_hypothesis_lines(session, self._review_count),
+            tuple(row_line(row) for row in shown),
             tuple(row.join_id for row in shown),
         )
 

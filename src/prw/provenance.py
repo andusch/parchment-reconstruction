@@ -486,21 +486,28 @@ class StatusEvent:
 
 
 class StatusStream:
-    """Append-only ``StatusEvent`` log. Hypothesis rows are not updated."""
+    """Append-only ``StatusEvent`` log. Hypothesis rows are not updated.
+
+    The log is the record. ``current_status`` is the latest event for a
+    target, kept as an index so a reader does not scan the log. ``replay``
+    is the only writer of both.
+    """
 
     def __init__(self) -> None:
         self._events: list[StatusEvent] = []
+        self._latest: dict[uuid.UUID, HypothesisStatus] = {}
 
     @property
     def events(self) -> tuple[StatusEvent, ...]:
         return tuple(self._events)
 
+    def __len__(self) -> int:
+        """How many events have been appended."""
+        return len(self._events)
+
     def current_status(self, target_id: uuid.UUID) -> HypothesisStatus | None:
         """Return the status on the latest event for ``target_id``."""
-        found = [event.status for event in self._events if event.target_id == target_id]
-        if not found:
-            return None
-        return found[-1]
+        return self._latest.get(target_id)
 
     def append(
         self,
@@ -540,6 +547,7 @@ class StatusStream:
                 "for a machine rejection."
             )
         self._events.append(event)
+        self._latest[event.target_id] = event.status
         return event
 
 

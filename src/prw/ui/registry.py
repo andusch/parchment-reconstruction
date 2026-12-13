@@ -73,7 +73,10 @@ REGISTRY: tuple[Block, ...] = (
     Block(
         name="HypothesisList",
         module="prw.ui.components",
-        summary="Monospace ranked-hypothesis rows with hover and selection.",
+        summary=(
+            "Monospace ranked-hypothesis rows that wrap to the column "
+            "so rank, score, and status stay visible."
+        ),
         tokens=("background", "border", "primary", "on_primary", "muted"),
     ),
     Block(
