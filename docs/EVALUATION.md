@@ -30,7 +30,7 @@ This document states how an algorithm change is claimed as an improvement. A ben
 
 ## Synthetic-tear fixture contract
 
-Later tests may generate fixtures. P0 does not generate them and does not commit images.
+The generator writes fixtures outside the checkout. This repository does not commit those images.
 
 Fragment-local coordinates follow [ADR-0011](adr/0011-frame-conventions.md). `fragment_local_mm` has its origin at the centroid of the establishing outline polygon, `+x` right, `+y` down, in millimetres. `page_global_mm` uses the same axes. Placements and ground-truth transforms use that convention.
 
@@ -50,7 +50,7 @@ The fixture does not authorize a claim about a real manuscript.
 
 ## Metrics
 
-Each metric has a unit and a limit on what it means. No target threshold is set in P0.
+Each metric has a unit and a limit on what it means. No target threshold is set.
 
 ### Checksum and protocol conformance
 

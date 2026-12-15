@@ -5,7 +5,7 @@
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
-These requirements describe the product. The P0 exit was the documentation set. The tree now contains `src/` and the CLI named in [USAGE.md](USAGE.md). That software is the headless path through assembly reports, plus the thin join-review window. It is not the later end-state in the workflow below.
+These requirements describe the product. The P0 exit was the documentation set. The tree now contains `src/` and the CLI named in [USAGE.md](USAGE.md). The current commands run through the `language` channel, and the Qt shells are `prw-review` and `prw-workbench`. That software is not the later end-state in the workflow below.
 
 ## Problem
 
@@ -147,7 +147,7 @@ What fragment count and page count must a project handle?
 Search cost and UI density depend on the bound.
 
 - Options: tens of fragments and one page; low hundreds of fragments and a handful of pages; a larger bound stated with a number before P3.
-- Blocks: performance targets for P3 and P4. P0 states no capacity number.
+- Blocks: performance targets for P3 and P4. No capacity number is stated.
 
 ### Q-PRD-08
 

@@ -54,6 +54,10 @@ STALE = (
     "P0 mitigations are documentary",
     "P0 describes the structure",
     "P7 and P8 stay later",
+    "P0 does not generate them",
+    "P0 adds no dependencies",
+    "headless path through assembly reports",
+    "This checkout does not depend on Kraken",
 )
 
 PROPOSED = {

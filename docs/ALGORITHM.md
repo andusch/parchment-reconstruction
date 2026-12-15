@@ -44,7 +44,7 @@ The target type and the acceptable scale error are [Q-SCI-10](SCAN_PROTOCOL.md#q
 - **Outputs.** `EdgeArc` rows scoped to that outline revision, and the descriptors the join stage will consume. Descriptors are epistemic class `interpretation`, producer `machine`, and travel inside the run's provenance. The implemented algorithm `edge_chord` version `1` records descriptor `chord`. A `fragment_local_mm` outline records `minimum_edge_length_mm`. Passing that millimetre minimum with another frame is a failed run, and an outline with no usable side is a completed run with no edges. A `source_pixels` outline records `length_unit` `px` and `minimum_edge_length_px`. Those lengths are pixels. They are not millimetres, and the trace does not write a `CalibrationObservation`. When a rank trace keeps more than 48 chords, it traces again with `contour_vertex_budget` 48. That trace samples the closed ring at equal arc length, keeps at most 48 original vertices, and records `contour_spacing` in the outline's unit. `prw edge` does not apply the budget.
 - **Failure.** An outline with no usable edge yields no join that names that outline. The outline itself remains. Superseding the outline revision invalidates its edge arcs and the join candidates that cite them. Those rows stay stored and leave the rank list.
 
-Descriptor choice and numeric parameters are part of the parameter blob. P0 does not set them.
+Descriptor choice and numeric parameters are part of the parameter blob. This contract does not pick one descriptor for every later algorithm.
 
 ### 5. Propose pairwise rigid joins
 
@@ -118,7 +118,7 @@ When no scale is supplied, both commands rank in `source_pixels`: the envelope r
 
 ## Known failure modes
 
-These modes are expected limits of the proposal. They are not solved in P0.
+These modes are expected limits of the proposal. They are not solved.
 
 - **Wrong scale.** A bad calibration shifts every millimetre pose.
 - **Bleed-through.** Ink from the other face is read as text on this face.

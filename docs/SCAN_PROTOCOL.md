@@ -37,7 +37,7 @@ Bit depth, scanner versus camera, and the specific calibration target remain ope
 
 Scale evidence is what later code converts between `source_pixels` and millimetre frames. Until a calibration observation exists, millimetre placements are not emitted. See [ALGORITHM.md](ALGORITHM.md).
 
-Color control matters because fragment segmentation and ink detection use color and luminance. P0 does not mandate a named color chart. The sidecar records whether a color target was in frame and whether any tonal edit was baked into a derivative rather than the source.
+Color control matters because fragment segmentation and ink detection use color and luminance. This protocol does not mandate a named color chart. The sidecar records whether a color target was in frame and whether any tonal edit was baked into a derivative rather than the source.
 
 A claimed resolution in the file header is a claim. The calibration observation is the measurement that later geometry uses. The importer never fills `pixels_per_mm` from the claim.
 

@@ -39,11 +39,11 @@ The workbench is a local application. It has no telemetry endpoint and no accoun
 - Exports are labeled as hypotheses and carry epistemic class, text status, and hashes. The scholar chooses what leaves the machine.
 - Source bytes stay immutable. Validation decisions do not overwrite hypotheses. Checksums are verified before use.
 - A project path under a known sync root draws a warning. The app does not refuse to create the project. Detection of sync roots is not implemented in this checkout ([ADR-0018](adr/0018-sync-root-warning.md)).
-- A museum or archive restriction, if the project must store one, is [Q-PRI-03](#q-pri-03). P0 defines no such field.
+- A museum or archive restriction, if the project must store one, is [Q-PRI-03](#q-pri-03). No such field is defined.
 
 ## What the local user controls
 
-The project directory is the retention boundary. Removing the directory removes the local copy. The application, once it exists, does not send a copy elsewhere unless a future change to this policy is explicitly approved.
+The project directory is the retention boundary. Removing the directory removes the local copy. The application does not send a copy elsewhere unless a future change to this policy is explicitly approved.
 
 ## Open questions
 
@@ -71,4 +71,4 @@ Do museum or archive agreements need an access-restriction field on a project?
 Some captures may be stored locally and still be contractually barred from export or from being shown to a wider group.
 
 - Options: no field, with restrictions handled outside the tool; a free-text restriction note that export must display; a structured flag that blocks export until the operator confirms.
-- Blocks: any P8 access-control behavior. P0 stores no restriction field.
+- Blocks: any P8 access-control behavior. No restriction field is stored.
