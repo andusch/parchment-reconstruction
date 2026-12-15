@@ -1,11 +1,11 @@
 # Evaluation
 
-- Status: Draft for review
-- Phase: P0 (measurement contract; no benchmark numbers and no fixture files)
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
-This document states how a later phase may claim that an algorithm change is an improvement. P0 runs no benchmark and writes no score. Publishing a benchmark means a local write under `benchmarks/`. It is not a network publication.
+This document states how an algorithm change is claimed as an improvement. A benchmark is a local write under `benchmarks/`. It is not a network publication. Join recall, placement error, and character error write those local reports. [Q-SCI-15](#q-sci-15) still blocks an accuracy claim on a real manuscript.
 
 ## Principles
 
@@ -30,7 +30,7 @@ This document states how a later phase may claim that an algorithm change is an 
 
 ## Synthetic-tear fixture contract
 
-Later tests may generate fixtures. P0 does not generate them and does not commit images.
+The generator writes fixtures outside the checkout. This repository does not commit those images.
 
 Fragment-local coordinates follow [ADR-0011](adr/0011-frame-conventions.md). `fragment_local_mm` has its origin at the centroid of the establishing outline polygon, `+x` right, `+y` down, in millimetres. `page_global_mm` uses the same axes. Placements and ground-truth transforms use that convention.
 
@@ -50,7 +50,7 @@ The fixture does not authorize a claim about a real manuscript.
 
 ## Metrics
 
-Each metric has a unit and a limit on what it means. No target threshold is set in P0.
+Each metric has a unit and a limit on what it means. No target threshold is set.
 
 ### Checksum and protocol conformance
 

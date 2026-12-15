@@ -1,5 +1,8 @@
 # Parchment Reconstruction Workbench
 
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+
 Local-first desktop application that ranks physical and textual reconstruction hypotheses for fragmented parchment. A scholar reviews every hypothesis. Algorithmic output remains a hypothesis about the page and the text.
 
 The Python package is `prw` (`src/prw`), distributed as `parchment-workbench`. The headless console has no third-party requirement in `project.dependencies`. The review window uses PySide6-Essentials from the `ui` group ([ADR-0015](docs/adr/0015-thin-review-window.md)). Line recognition uses Kraken >= 7.1.0 from the optional `htr` group ([ADR-0010](docs/adr/0010-local-greek-htr-runtime.md), [P5-02](tasks/P5-02.md)). That group is not installed by default, and the command does not download weights. Internal helpers emit canonical JSON, `sha256:` digests, and content-derived UUIDv5 identifiers. In-memory provenance envelopes and an append-only status stream record parameters and negative knowledge. In-memory coordinate frames name kind, origin, and axes. Ingest hashes caller-supplied bytes, accepts classic TIFF magic, and records a checksum mismatch as an integrity failure. Pixel commands read other classic lossless TIFF masters with the standard library ([ADR-0014](docs/adr/0014-stdlib-lossless-tiff.md)). A seeded generator writes synthetic fragment geometry, and its ground truth, only under `benchmarks/`. It also writes uncompressed fixture TIFFs and a SHA-256 image manifest beside that store. Those types are not a stable public API. Checks:

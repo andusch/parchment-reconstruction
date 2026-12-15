@@ -1,8 +1,8 @@
 # Security and privacy
 
-- Status: Draft for review
-- Phase: P0
-- This file is the privacy policy for P0
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+- This file is the privacy policy
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -18,7 +18,7 @@ Operator names typed into validation records and sidecars are personal data. How
 
 The workbench is a single-user local tool. The person at the machine is trusted. This policy addresses accidental disclosure and silent alteration of evidence. It does not treat remote multi-user attacks as the design center.
 
-P0 has no application, no telemetry endpoint, and no account system.
+The workbench is a local application. It has no telemetry endpoint and no account system.
 
 ## Threats
 
@@ -39,11 +39,11 @@ P0 has no application, no telemetry endpoint, and no account system.
 - Exports are labeled as hypotheses and carry epistemic class, text status, and hashes. The scholar chooses what leaves the machine.
 - Source bytes stay immutable. Validation decisions do not overwrite hypotheses. Checksums are verified before use.
 - A project path under a known sync root draws a warning. The app does not refuse to create the project. Detection of sync roots is not implemented in this checkout ([ADR-0018](adr/0018-sync-root-warning.md)).
-- A museum or archive restriction, if the project must store one, is [Q-PRI-03](#q-pri-03). P0 defines no such field.
+- A museum or archive restriction, if the project must store one, is [Q-PRI-03](#q-pri-03). No such field is defined.
 
 ## What the local user controls
 
-The project directory is the retention boundary. Removing the directory removes the local copy. The application, once it exists, does not send a copy elsewhere unless a future change to this policy is explicitly approved.
+The project directory is the retention boundary. Removing the directory removes the local copy. The application does not send a copy elsewhere unless a future change to this policy is explicitly approved.
 
 ## Open questions
 
@@ -71,4 +71,4 @@ Do museum or archive agreements need an access-restriction field on a project?
 Some captures may be stored locally and still be contractually barred from export or from being shown to a wider group.
 
 - Options: no field, with restrictions handled outside the tool; a free-text restriction note that export must display; a structured flag that blocks export until the operator confirms.
-- Blocks: any P8 access-control behavior. P0 stores no restriction field.
+- Blocks: any P8 access-control behavior. No restriction field is stored.

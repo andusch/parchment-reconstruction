@@ -1,5 +1,8 @@
 # Rank joins
 
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+
 Rank joins prints a top-N prefix of pairwise join hypotheses in `physical` score order. The default N is 10. The record names the census. The command reads fixture TIFFs. It leaves the BenchmarkLabel file unchanged and does not print a ground-truth join.
 
 ## Sub-features

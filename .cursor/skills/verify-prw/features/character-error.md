@@ -1,5 +1,8 @@
 # Report character error
 
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+
 Report character error writes a frozen synthetic line fixture under scratch, then a character-error report beside that fixture's labels. The first report states that no previous character-error report exists. The seeded leaf's `labels.json` stays unchanged. The command does not download weights.
 
 ## Sub-features

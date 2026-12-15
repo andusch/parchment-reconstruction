@@ -1,5 +1,8 @@
 # Segment a lossless master
 
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+
 A classic lossless TIFF that is not the synthetic fixture layout prints a machine outline, and two such files can be ranked. The outline is an interpretation. Each join is a hypothesis. The TIFF bytes stay as they were.
 
 ## Sub-features

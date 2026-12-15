@@ -1,5 +1,8 @@
 # Parchment workbench verification map
 
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+
 This directory is the maintained source for verifying the user-facing behavior of the parchment-workbench CLI and the review window. Read this index before driving the app, then use the matching feature file as the recipe.
 
 ## Baseline preconditions
@@ -34,7 +37,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 ## Feature entry contract
 
-Each feature file starts with an H1 title and one paragraph describing the user-visible behavior. It then uses exactly four H2 sections in this order.
+Each feature file starts with an H1 title, the status line, the phase line, and one paragraph describing the user-visible behavior. It then uses exactly four H2 sections in this order.
 
 1. `Sub-features` lists short IDs with one line for each behavior.
 2. `How to get to it (user POV)` lists every user entry point.

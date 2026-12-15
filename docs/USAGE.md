@@ -1,6 +1,9 @@
 # Using the workbench
 
-This guide runs the commands that exist in version `0.0.0`. The headless console is `prw`. The review window is `prw-review`. Command names and flags are unfrozen. They are not a stable interface. The project format is still [Q-ENG-01](OPEN_QUESTIONS.md#q-eng-01).
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+
+This guide runs the commands that exist in version `0.0.0`. The headless console is `prw`. The review window is `prw-review`. The workbench window is `prw-workbench`. Command names and flags are unfrozen. They are not a stable interface. The project format is still [Q-ENG-01](OPEN_QUESTIONS.md#q-eng-01).
 
 Terms are defined in the [glossary](DATA_MODEL.md#glossary). A ranked row is a hypothesis. The first row is the highest score in that list.
 

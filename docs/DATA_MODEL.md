@@ -1,7 +1,7 @@
 # Data model
 
-- Status: Draft for review
-- Phase: P0
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 - Schema version: `1` (described; stored in `manifest.json` when a project exists)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -39,7 +39,7 @@ This is the only glossary in the repository. Other documents use these terms and
 - **Coordinate frame.** `source_pixels`, `fragment_local_mm`, or `page_global_mm`, with the origin, axes, and unit fixed by [ADR-0011](adr/0011-frame-conventions.md).
 - **Score channel.** One of `physical`, `htr`, or `language`. A channel is an uncalibrated ranking feature unless a later evaluation shows otherwise.
 - **Working assumption.** A labeled premise the documents use so they stay coherent. It is not a decision.
-- **Open question.** A product, scientific, privacy, or engineering choice that P0 leaves unresolved.
+- **Open question.** A product, scientific, privacy, or engineering choice that is still unresolved.
 
 ### Epistemic classes
 

@@ -1,15 +1,15 @@
 # Scan protocol
 
-- Status: Draft for review
-- Phase: P0 (capture contract for later ingest, not a scanner manual)
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
-This protocol states how a source image becomes usable evidence. P0 does not operate a scanner and does not add sample images to the repository.
+This protocol states how a source image becomes usable evidence. It does not operate a scanner or add sample images to the repository.
 
 ## Purpose
 
-A source image supports fragment outlines, millimetre placements, and later readings only when the bytes are intact, a scale reference is present, and the file name does not smuggle a reconstruction conclusion. The protocol is the capture contract that later ingest will check.
+A source image supports fragment outlines, millimetre placements, and later readings only when the bytes are intact, a scale reference is present, and the file name does not smuggle a reconstruction conclusion. Ingest checks the bytes. This file is the capture contract, not a scanner manual.
 
 ## Handling limits
 
@@ -37,7 +37,7 @@ Bit depth, scanner versus camera, and the specific calibration target remain ope
 
 Scale evidence is what later code converts between `source_pixels` and millimetre frames. Until a calibration observation exists, millimetre placements are not emitted. See [ALGORITHM.md](ALGORITHM.md).
 
-Color control matters because fragment segmentation and ink detection use color and luminance. P0 does not mandate a named color chart. The sidecar records whether a color target was in frame and whether any tonal edit was baked into a derivative rather than the source.
+Color control matters because fragment segmentation and ink detection use color and luminance. This protocol does not mandate a named color chart. The sidecar records whether a color target was in frame and whether any tonal edit was baked into a derivative rather than the source.
 
 A claimed resolution in the file header is a claim. The calibration observation is the measurement that later geometry uses. The importer never fills `pixels_per_mm` from the claim.
 

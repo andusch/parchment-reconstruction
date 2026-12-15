@@ -1,7 +1,7 @@
 # Open questions
 
-- Status: Draft for review
-- Phase: P0
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 
 This index lists every question that is still open, and it records questions that have been closed. The owning document holds the same decision or the same options; if the two diverge, the owning document is the one to amend in the same change as this index.
@@ -65,7 +65,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Question.** What fragment count and page count must a project handle?
 - **Why it matters.** Search cost and UI density depend on the bound.
 - **Options.** Tens of fragments and one page; low hundreds of fragments and a handful of pages; a larger bound stated with a number before P3.
-- **Blocks.** Performance targets for P3 and P4. P0 states no capacity number.
+- **Blocks.** Performance targets for P3 and P4. No capacity number is stated.
 
 ### Q-PRD-08
 
@@ -269,7 +269,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Question.** Do museum or archive agreements need an access-restriction field on a project?
 - **Why it matters.** Some captures may be stored locally and still be contractually barred from export or from being shown to a wider group.
 - **Options.** No field, with restrictions handled outside the tool; a free-text restriction note that export must display; a structured flag that blocks export until the operator confirms.
-- **Blocks.** Any P8 access-control behavior. P0 stores no restriction field.
+- **Blocks.** Any P8 access-control behavior. No restriction field is stored.
 
 ## Engineering
 

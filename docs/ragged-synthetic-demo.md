@@ -1,6 +1,7 @@
 # Ragged synthetic demo
 
 - Status: Working note. One synthetic leaf with non-zero edge erosion, rotation, and lighting variation. The measured record is join recall at K=1 and K=3, and placement error at N=2.
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 - Algorithms: `synthetic_tear` version `1`, `edge_chord` version `1`, `pairwise_rigid_join` version `1`, and `rigid_assembly_search` version `1`. The length-difference record is commit `1989e7766792018b7b878b277e38da6bf4dfd13e` (merge of PR #31). The curve-and-overlap record is commit `8a6c2e569ed8107cd47848e29005e528ec397a8e`. `git rev-parse 8a6c2e569ed8107cd47848e29005e528ec397a8e:src/prw` is `f18269ba46ce7c03c9d79cc6cb15da92b7702b3f`. The exterior-side record is commit `2fe603838c5e160c3a1e3d6a65a3d487d8f1b28b`. `git rev-parse 2fe603838c5e160c3a1e3d6a65a3d487d8f1b28b:src/prw` is `bd4a0645c85e71186cd6c2bdad51fccf870baf34`. The shared-cut record is commit `5b668f1ffdb78d4fbe5781c09a006038db29ecae`. `git rev-parse 5b668f1ffdb78d4fbe5781c09a006038db29ecae:src/prw` is `b4cc2267b83594f68b9ec884669c0ba57cdfd2c7`.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Evaluation: [EVALUATION.md](EVALUATION.md)
