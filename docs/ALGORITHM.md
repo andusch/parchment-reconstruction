@@ -1,12 +1,12 @@
 # Algorithms
 
-- Status: Draft for review
-- Phase: P0 (contracts only)
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Geometry proposal: [ADR-0008](adr/0008-rigid-rectangular-page.md)
 - Score channels: [ADR-0009](adr/0009-separate-score-channels.md), accepted as option 2 by [P6-01](../tasks/P6-01.md)
 
-P0 states inputs, outputs, invariants, and failure behavior. It does not implement stages, and it does not publish weights as valid.
+This document states inputs, outputs, invariants, and failure behavior. The tree implements the stages through the `language` channel. It does not publish weights as valid. The declared weighted sum, the language-score quality report, and calibration-uncertainty propagation are not implemented.
 
 The rigid rectangular leaf is the proposal in ADR-0008. It is not an accepted geometric model. Rolls, warps, and anisotropic shrinkage sit outside that proposal. See [Q-SCI-01](#q-sci-01), [Q-SCI-03](#q-sci-03), and [Q-SCI-20](#q-sci-20).
 

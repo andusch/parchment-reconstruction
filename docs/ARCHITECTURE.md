@@ -1,17 +1,17 @@
 # Architecture
 
-- Status: Draft for review
-- Phase: P0 (logical structure only; no module code)
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
 ## Context
 
-The workbench is a local desktop application. Scholars import scans, inspect ranked hypotheses, and record validation decisions. P0 describes the structure those later phases will implement. It does not add a package, a Qt shell, or a network client.
+The workbench is a local desktop application. Scholars import scans, inspect ranked hypotheses, and record validation decisions. The package is `src/prw`. The headless CLI and the Qt shells call the same use cases. The default process has no network client.
 
 ## Non-goals
 
-P0 does not choose a persistence engine or a geometry library. Those choices are [Q-ENG-01](#q-eng-01) and [Q-ENG-04](#q-eng-04). The HTR runtime is [Q-ENG-03](#q-eng-03), closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md). [P5-02](../tasks/P5-02.md) adds Kraken >= 7.1.0 in the optional `htr` group. That group is not installed by default, and the default process does not download weights. The TIFF reader is [Q-ENG-05](#q-eng-05), closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md). Packaging is [Q-ENG-02](#q-eng-02), closed by [P1-01](../tasks/P1-01.md). The default process has no network client. See [ADR-0001](adr/0001-local-only-processing.md).
+This document does not choose a persistence engine or a geometry library. Those choices are [Q-ENG-01](#q-eng-01) and [Q-ENG-04](#q-eng-04). The HTR runtime is [Q-ENG-03](#q-eng-03), closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md). [P5-02](../tasks/P5-02.md) adds Kraken >= 7.1.0 in the optional `htr` group. That group is not installed by default, and the default process does not download weights. The TIFF reader is [Q-ENG-05](#q-eng-05), closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md). Packaging is [Q-ENG-02](#q-eng-02), closed by [P1-01](../tasks/P1-01.md). The default process has no network client. See [ADR-0001](adr/0001-local-only-processing.md).
 
 ## Layering
 

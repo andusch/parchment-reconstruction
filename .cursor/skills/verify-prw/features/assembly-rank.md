@@ -1,5 +1,8 @@
 # Rank assemblies
 
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+
 Rank assemblies prints the assemblies that the search kept, in the physical channel. On this seed the first and third sorted fragments produce two rows. Scores do not increase down the list. Every row is a hypothesis.
 
 ## Sub-features

@@ -1,5 +1,8 @@
 # Sample fragmented leaf
 
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+
 A newcomer can materialize one synthetic leaf, rank two of its fragment files, and open that pair in `prw-review`. The TIFF bytes are not in Git. `*.tif` is gitignored, and this leaf is not a scan.
 
 The pixels come from `prw generate` (`synthetic_tear`). There is no publisher image and no third-party license. The recorded hashes, the 32-join transcript, and the review flags are [Multi-fragment pool](../../docs/pilot-multi-fragment-pool.md). [Using the workbench](../../docs/USAGE.md) is the longer walkthrough.

@@ -1,7 +1,7 @@
 # Product requirements
 
-- Status: Draft for review
-- Phase: living requirements. The checkout contains the headless CLI through the P4 assembly commands, a thin review window for ranked joins, the P5-02 line recognizer, the P5-04 synthetic character-error report, and the P6-02 language channel. P5's official exit criteria are met. The character-error number is a synthetic-fixture result: edit distance 1 over reference length 22. It does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. [Q-SCI-06](DATA_MODEL.md#q-sci-06) and [Q-SCI-13](DATA_MODEL.md#q-sci-13) stay open. P6 is not complete. The later end-state below is not shipped.
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 

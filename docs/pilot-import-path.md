@@ -1,6 +1,7 @@
 # Public import path
 
 - Status: Working note. Directory, checksum, and scale record for one file from the [public-corpus pilot](pilot-public-corpus.md).
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 - Applies to: the CLI in this checkout, version `0.0.0`. Command names and flags are unfrozen.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)

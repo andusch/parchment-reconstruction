@@ -1,15 +1,15 @@
 # Scan protocol
 
-- Status: Draft for review
-- Phase: P0 (capture contract for later ingest, not a scanner manual)
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
-This protocol states how a source image becomes usable evidence. P0 does not operate a scanner and does not add sample images to the repository.
+This protocol states how a source image becomes usable evidence. It does not operate a scanner or add sample images to the repository.
 
 ## Purpose
 
-A source image supports fragment outlines, millimetre placements, and later readings only when the bytes are intact, a scale reference is present, and the file name does not smuggle a reconstruction conclusion. The protocol is the capture contract that later ingest will check.
+A source image supports fragment outlines, millimetre placements, and later readings only when the bytes are intact, a scale reference is present, and the file name does not smuggle a reconstruction conclusion. Ingest checks the bytes. This file is the capture contract, not a scanner manual.
 
 ## Handling limits
 

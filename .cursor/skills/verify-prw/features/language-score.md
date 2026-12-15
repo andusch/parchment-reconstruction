@@ -1,5 +1,8 @@
 # Score language
 
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+
 Score language writes one `language` score for a join the physical gate already admitted, and a screening event for every hypothesis it is offered. A repeated call prints the same run. An exclusion writes no score and no join.
 
 ## Sub-features

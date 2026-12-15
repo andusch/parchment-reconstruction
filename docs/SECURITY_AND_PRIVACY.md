@@ -1,8 +1,8 @@
 # Security and privacy
 
-- Status: Draft for review
-- Phase: P0
-- This file is the privacy policy for P0
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+- This file is the privacy policy
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -18,7 +18,7 @@ Operator names typed into validation records and sidecars are personal data. How
 
 The workbench is a single-user local tool. The person at the machine is trusted. This policy addresses accidental disclosure and silent alteration of evidence. It does not treat remote multi-user attacks as the design center.
 
-P0 has no application, no telemetry endpoint, and no account system.
+The workbench is a local application. It has no telemetry endpoint and no account system.
 
 ## Threats
 

@@ -1,10 +1,10 @@
 # Risk register
 
-- Status: Draft for review
-- Phase: P0
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 
-Each entry is open. P0 mitigations are documentary. Residual risk stays until a later phase implements and checks the control.
+Each entry stays open while its residual status says open. Some controls are already in the tree. Residual risk stays until that entry's control is checked.
 
 ## R-01
 
@@ -84,7 +84,7 @@ Each entry is open. P0 mitigations are documentary. Residual risk stays until a 
 - **What can go wrong.** A run draws random numbers and does not record the seed.
 - **Consequence.** A ranked list cannot be tied back to source hashes and parameters.
 - **Current mitigation.** A deterministic algorithm omits `random_seed` and records that absence in the reproducibility key. An algorithm that uses randomness must store the seed. Calling an unseeded random generator is a defect. [ADR-0004](adr/0004-immutable-sources-and-provenance.md).
-- **Residual status.** Open until P1 records the envelope in stored runs.
+- **Residual status.** Open until a stored project records the envelope. In-memory envelopes exist. [Q-ENG-01](ARCHITECTURE.md#q-eng-01) stays open.
 
 ## R-11
 
@@ -108,7 +108,7 @@ Each entry is open. P0 mitigations are documentary. Residual risk stays until a 
 - **What can go wrong.** Benchmark ground truth is adjusted to make a change look better.
 - **Consequence.** Reported improvement is not comparable to the previous record.
 - **Current mitigation.** [EVALUATION.md](EVALUATION.md) freezes `BenchmarkLabel` rows before scoring and requires a local comparison under `benchmarks/` on the same fixture. Those labels stay outside the project evidence database. Agent rule 11 forbids altering them to pass checks.
-- **Residual status.** Open until the benchmark harness exists and the freeze is testable.
+- **Residual status.** Open as a process risk. Join recall, placement error, and character error exist. A later edit can still retune labels.
 
 ## R-14
 

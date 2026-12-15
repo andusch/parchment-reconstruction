@@ -1,0 +1,9 @@
+ts	phase	decision	why	evidence	result
+2026-12-15T14:50:00Z	start	aligned document status with the code phase	the living docs still said Draft and P0 while the commands run through language and the review windows	tests/test_doc_phase.py	open
+2026-12-15T14:55:00Z	frame	kept ADR Accepted and Proposed unchanged	decision status is not the project phase	docs/adr/README.md	ADR 0007 and 0008 stay Proposed
+2026-12-15T15:00:00Z	graph	treated P6 as in progress, P7 as started, P8 as not started	graph god nodes include ProvenanceEnvelope, JoinHypothesis, and ReviewSession, and the CLI registers language	src/prw/cli.py	used as the phase sentence
+2026-12-15T15:05:00Z	harness	added a reader-facing test before editing the headers	the check had to fail on the old Draft and P0 lines	tests/test_doc_phase.py	6 failed, then passed
+2026-12-15T15:08:00Z	headers	set living docs to Active and one shared phase line	one sentence stops the headers from drifting apart	docs/ROADMAP.md	VERIFIED
+2026-12-15T15:09:00Z	residuals	stopped R-10 from waiting on P1 and R-13 from waiting on a missing harness	P1 envelopes exist in memory and the comparison commands exist	docs/RISK_REGISTER.md	VERIFIED
+2026-12-15T15:10:00Z	readme	pointed the ragged sample at the script pin 5b668f1	the README named 2fe6038 while run.sh pins 5b668f1	samples/ragged-leaf/README.md	VERIFIED
+2026-12-15T15:12:36Z	checks	ruff, format, mypy, and pytest not slow passed, and the Qt files passed after libegl1	the first Qt failures were ImportError libEGL.so.1	uv run pytest -m "not slow"	VERIFIED

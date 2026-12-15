@@ -1,5 +1,8 @@
 # Generate a synthetic leaf
 
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+
 Generate a synthetic leaf writes fixture TIFFs, an image manifest, and BenchmarkLabel rows under caller-chosen directories. The same parameters write the same page hash. A destination inside a project-directory name is refused before any file is created.
 
 ## Sub-features

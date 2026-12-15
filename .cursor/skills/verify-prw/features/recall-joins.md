@@ -1,5 +1,8 @@
 # Write join recall
 
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+
 Write join recall writes a new report under the benchmarks directory. It reads `labels.json` only for that comparison. `--k` is the prefix length you declare before the run. On this seed the first-and-third sorted pair reports recall `0.0`, and the doctor-exported pair reports recall `0.25`.
 
 ## Sub-features

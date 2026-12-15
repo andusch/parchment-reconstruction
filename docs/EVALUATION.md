@@ -1,11 +1,11 @@
 # Evaluation
 
-- Status: Draft for review
-- Phase: P0 (measurement contract; no benchmark numbers and no fixture files)
+- Status: Active
+- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
-This document states how a later phase may claim that an algorithm change is an improvement. P0 runs no benchmark and writes no score. Publishing a benchmark means a local write under `benchmarks/`. It is not a network publication.
+This document states how an algorithm change is claimed as an improvement. A benchmark is a local write under `benchmarks/`. It is not a network publication. Join recall, placement error, and character error write those local reports. [Q-SCI-15](#q-sci-15) still blocks an accuracy claim on a real manuscript.
 
 ## Principles
 
