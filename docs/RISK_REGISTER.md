@@ -91,7 +91,7 @@ Each entry stays open while its residual status says open. Some controls are alr
 - **Class.** Engineering
 - **What can go wrong.** Expensive work blocks the Qt thread.
 - **Consequence.** The UI stalls during detection, search, or HTR.
-- **Current mitigation.** [ADR-0005](adr/0005-qt-shell-and-headless-core.md) and FR-5. [Q-ENG-06](ARCHITECTURE.md#q-eng-06) is closed: P7 uses a worker process that calls the same use-case entry points as the CLI. The review window still runs rank on a Qt thread. The process is not implemented.
+- **Current mitigation.** [ADR-0005](adr/0005-qt-shell-and-headless-core.md) and FR-5. [Q-ENG-06](ARCHITECTURE.md#q-eng-06) is closed: P7 uses a worker process that calls the same use-case entry points as the CLI. The review window still runs rank on a Qt thread. The process is `python -m prw.worker`. The workbench default executor stays `thread`.
 - **Residual status.** Open until P7 runs that process.
 
 ## R-12

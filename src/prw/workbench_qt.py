@@ -13,13 +13,13 @@ scale bar names the rank frame's unit (``mm`` with a measured scale,
 
 The shell calls only headless use cases through ``prw.workbench``: one load
 runs on a ``QThread`` and never enters ``load_ranked_joins`` on the UI
-thread, mirroring ADR-0005 and ADR-0015. The window never scores a join;
+thread, mirroring ADR-0005 and ADR-0015. ``--executor process`` runs that
+rank in ``python -m prw.worker`` instead. The default is ``thread``, and
+``_LoadThread`` stays the default path. The window never scores a join;
 every row stays a hypothesis and rank 1 is never a mate. The status bar
 shows one label, ``local-operator`` and this window's session id. There is
 no role field. Scholar, imaging operator, and benchmark operator are jobs,
 not stored roles. Closing the window waits for the running load.
-Cancellation and a worker process stay
-[Q-ENG-06](../../docs/OPEN_QUESTIONS.md#q-eng-06).
 """
 
 from __future__ import annotations
@@ -87,7 +87,9 @@ from prw.ui.components import (
 )
 from prw.ui.theme import apply_theme, current_mode, modes
 from prw.ui.tokens import DEFAULT_MODE, SPACE
-from prw.workbench import WorkbenchLoad, load_workbench_pool
+from prw.ui.worker_bridge import WorkerBridge
+from prw.workbench import WorkbenchLoad, assemble_workbench_load, load_workbench_pool
+from prw.worker_client import WorkerResult
 
 HYPOTHESIS_REMINDER = "Every join is a hypothesis. Rank 1 is not a mate."
 
@@ -113,12 +115,38 @@ class _LoadThread(QThread):
         self.succeeded.emit(outcome)
 
 
+class _DecodeThread(QThread):
+    """Decode pixels for a rank the worker process already finished."""
+
+    succeeded = Signal(object)
+    failed = Signal(str)
+
+    def __init__(
+        self, request: RankRequest, outcome: ReviewSession | ReviewFailure
+    ) -> None:
+        super().__init__()
+        self._request = request
+        self._outcome = outcome
+        self.thread_id = 0
+
+    def run(self) -> None:
+        self.thread_id = threading.get_ident()
+        try:
+            load = assemble_workbench_load(self._request, self._outcome)
+        except (OSError, ValueError, RecursionError) as exc:
+            self.failed.emit(str(exc))
+            return
+        self.succeeded.emit(load)
+
+
 class WorkbenchWindow(QMainWindow):
     """Dock-layout workbench: pixel canvas, fragment library, joins, inspector."""
 
     settled = Signal()
 
-    def __init__(self, theme_mode: str = DEFAULT_MODE) -> None:
+    def __init__(
+        self, theme_mode: str = DEFAULT_MODE, *, executor: str = "thread"
+    ) -> None:
         super().__init__()
         app = QApplication.instance()
         if isinstance(app, QApplication):
@@ -128,7 +156,12 @@ class WorkbenchWindow(QMainWindow):
         self._images: list[PoolImage] = []
         self._load: WorkbenchLoad | None = None
         self._session: ReviewSession | None = None
-        self._thread: _LoadThread | None = None
+        if executor not in {"thread", "process"}:
+            raise ValueError("executor is thread or process.")
+        self._executor = executor
+        self._thread: _LoadThread | _DecodeThread | None = None
+        self._bridge: WorkerBridge | None = None
+        self._pending_request: RankRequest | None = None
         self._demo: tempfile.TemporaryDirectory[str] | None = None
         self._review_count = HUMAN_REVIEW_COUNT
         self._project: ProjectStore | None = None
@@ -439,6 +472,8 @@ class WorkbenchWindow(QMainWindow):
         """Start one pool load on a worker thread."""
         if self._thread is not None and self._thread.isRunning():
             return
+        if self._bridge is not None and self._bridge.is_running():
+            return
         try:
             request = self._request()
         except ValueError as exc:
@@ -447,6 +482,9 @@ class WorkbenchWindow(QMainWindow):
             return
         self._set_busy(True)
         self.status_label.setText("Loading the pool off the UI thread.")
+        if self._executor == "process":
+            self._start_process(request)
+            return
         thread = _LoadThread(request)
         thread.succeeded.connect(self._on_loaded)
         thread.failed.connect(self._on_load_failed)
@@ -457,6 +495,8 @@ class WorkbenchWindow(QMainWindow):
     def load_synthetic_pair(self) -> None:
         """Write a disposable synthetic leaf and rank two of its pieces."""
         if self._thread is not None and self._thread.isRunning():
+            return
+        if self._bridge is not None and self._bridge.is_running():
             return
         if self._demo is not None:
             self._demo.cleanup()
@@ -489,6 +529,9 @@ class WorkbenchWindow(QMainWindow):
         self.rank()
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        bridge = self._bridge
+        if bridge is not None:
+            bridge.shutdown()
         thread = self._thread
         if thread is not None and thread.isRunning():
             thread.wait()
@@ -548,6 +591,37 @@ class WorkbenchWindow(QMainWindow):
         self._fill((message,), ())
         self._on_selected()
         self._update_frame_label()
+        self.settled.emit()
+
+    def _start_process(self, request: RankRequest) -> None:
+        self._pending_request = request
+        bridge = WorkerBridge(self)
+        bridge.finished.connect(self._on_process_finished)
+        self._bridge = bridge
+        bridge.start(request)
+
+    def _on_process_finished(self, result: object) -> None:
+        if not isinstance(result, WorkerResult):
+            raise TypeError("The worker bridge returned an unknown record.")
+        pending = self._pending_request
+        if result.session is not None and pending is not None:
+            thread = _DecodeThread(pending, result.session)
+            thread.succeeded.connect(self._on_loaded)
+            thread.failed.connect(self._on_load_failed)
+            thread.finished.connect(self._on_load_finished)
+            self._thread = thread
+            thread.start()
+            return
+        if result.failure is not None:
+            self._show_failure(result.failure)
+        elif result.event == "cancelled":
+            self.status_label.setText(
+                "Rank cancelled. Partial rows were kept. Every join is a hypothesis."
+            )
+        else:
+            reason = result.reason or "worker_terminated"
+            self.status_label.setText(f"Rank failed: {reason}.")
+        self._set_busy(False)
         self.settled.emit()
 
     def _on_load_finished(self) -> None:
@@ -776,7 +850,7 @@ def run(argv: Sequence[str] | None = None) -> int:
         print(str(exc), file=sys.stderr)
         return 2
     app = QApplication(["prw-workbench"])
-    window = WorkbenchWindow(theme_mode=args.theme)
+    window = WorkbenchWindow(theme_mode=args.theme, executor=args.executor)
     window.set_parameters(
         foreground_threshold=args.foreground_threshold,
         border_mount_treatment=args.border_mount_treatment,
@@ -872,6 +946,17 @@ def _parser() -> argparse.ArgumentParser:
             "Color mode of the token-driven stylesheet in prw.ui: light or "
             "dark. Default light. Both modes keep text contrast at 4.5:1 or "
             "better."
+        ),
+    )
+    parser.add_argument(
+        "--executor",
+        choices=("thread", "process"),
+        default="thread",
+        help=(
+            "Where a rank runs. thread uses the Qt worker thread and is "
+            "the default. process runs the rank in a child process "
+            "(python -m prw.worker) and decodes pixels off the UI thread. "
+            "The default launch stays the Qt thread."
         ),
     )
     return parser

@@ -30,9 +30,9 @@ flowchart LR
   usecases --> adapters
 ```
 
-- **Qt shell.** Presents hypotheses, epistemic class, and text status. It shows rank inside one hypothesis type and one channel. It never displays a cross-type total order. It does not run detection, search, or HTR on the UI thread. [ADR-0005](adr/0005-qt-shell-and-headless-core.md). The Pilot-05 window shows ranked joins only and still runs rank on a Qt thread. Readings, assemblies, and the P7 worker process remain unimplemented. [ADR-0015](adr/0015-thin-review-window.md).
+- **Qt shell.** Presents hypotheses, epistemic class, and text status. It shows rank inside one hypothesis type and one channel. It never displays a cross-type total order. It does not run detection, search, or HTR on the UI thread. [ADR-0005](adr/0005-qt-shell-and-headless-core.md). The Pilot-05 window shows ranked joins only and still runs rank on a Qt thread. Readings and assemblies remain unimplemented. The workbench rank can run in `python -m prw.worker` when `--executor process` is set. The default executor is `thread`. [ADR-0015](adr/0015-thin-review-window.md).
 - **Headless CLI.** Calls the same use cases as the shell. Benchmarks and ingest can run without Qt.
-- **Local workers.** Run expensive use cases off the UI thread. P7 uses a worker process that calls the same use-case entry points as the CLI ([Q-ENG-06](#q-eng-06)). The review window still runs rank on a Qt thread. This document does not add that process.
+- **Local workers.** Run expensive use cases off the UI thread. P7 uses a worker process that calls the same use-case entry points as the CLI ([Q-ENG-06](#q-eng-06)). `python -m prw.worker` speaks that protocol. The review window still runs rank on a Qt thread. The workbench default executor is `thread`. `--executor process` starts the worker.
 - **Use cases.** Import, verify, detect, rank joins, assemble, recognize text, score language, record decisions, and export.
 - **Domain model.** Entities in [DATA_MODEL.md](DATA_MODEL.md). Hypothesis ranking and epistemic class live here.
 - **Local adapters.** Filesystem project store, image reading, and the HTR runtime named in [ADR-0010](adr/0010-local-greek-htr-runtime.md). [P5-02](../tasks/P5-02.md) wires that runtime for one operator-supplied line image. Adapters do not open network connections except the explicit model fetch approved by [ADR-0019](adr/0019-htr-weight-fetch.md). That fetch is not in this checkout.
@@ -172,4 +172,4 @@ Worker thread or worker process for expensive jobs?
 
 Closed on 9 December 2026 (Asia/Hong_Kong). Andu decided. No ADR: the decision does not touch evidence semantics, project format, a public API, or privacy policy. [ADR-0005](adr/0005-qt-shell-and-headless-core.md) already requires work off the UI thread and does not choose the isolation mechanism. This decision chooses a process for P7. A worker process calls the same use-case entry points as the CLI. The current review window still runs rank on a Qt thread. This close-out does not change that runtime and does not add a worker process. See [ADR-0015](adr/0015-thin-review-window.md).
 
-- Blocks: nothing further for the isolation mechanism. P7 implementation of the process remains. P1 CLI work can still run in the foreground process.
+- Blocks: nothing further for the isolation mechanism. The process is `python -m prw.worker`. The default workbench executor stays `thread`. P1 CLI work can still run in the foreground process.

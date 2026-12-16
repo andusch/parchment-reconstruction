@@ -116,6 +116,15 @@ FLAGS: dict[str, dict[str, object]] = {
         "default": "light",
         "choices": ["light", "dark"],
     },
+    "--executor": {
+        "dest": "executor",
+        "action": "_StoreAction",
+        "nargs": None,
+        "metavar": None,
+        "type": None,
+        "default": "thread",
+        "choices": ["thread", "process"],
+    },
 }
 
 BUTTONS = (
