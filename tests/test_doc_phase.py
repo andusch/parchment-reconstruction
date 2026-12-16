@@ -61,7 +61,6 @@ STALE = (
 )
 
 PROPOSED = {
-    "docs/adr/0007-project-persistence.md",
     "docs/adr/0008-rigid-rectangular-page.md",
 }
 
@@ -112,7 +111,7 @@ def test_template_is_not_stuck_on_p0() -> None:
 
 def test_adr_decision_status_stays_put() -> None:
     index = _text("docs/adr/README.md")
-    assert "| Project persistence | Proposed |" in index
+    assert "| Project persistence | Accepted |" in index
     assert "| Rigid rectangular page | Proposed |" in index
     for path in sorted((ROOT / "docs/adr").glob("0*.md")):
         rel = str(path.relative_to(ROOT))

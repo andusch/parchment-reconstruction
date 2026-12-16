@@ -43,7 +43,7 @@ Agent rules that are not given their own ADR remain in force from [AGENTS.md](..
 | [0004](0004-immutable-sources-and-provenance.md) | Immutable sources and provenance | Accepted |
 | [0005](0005-qt-shell-and-headless-core.md) | Qt shell and headless core | Accepted |
 | [0006](0006-append-only-hypotheses.md) | Append-only hypotheses | Accepted |
-| [0007](0007-project-persistence.md) | Project persistence | Proposed |
+| [0007](0007-project-persistence.md) | Project persistence | Accepted |
 | [0008](0008-rigid-rectangular-page.md) | Rigid rectangular page | Proposed |
 | [0009](0009-separate-score-channels.md) | Separate score channels | Accepted |
 | [0010](0010-local-greek-htr-runtime.md) | Local Greek HTR runtime | Accepted |

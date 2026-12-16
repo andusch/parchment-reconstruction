@@ -29,4 +29,4 @@ Hypothesis content rows are immutable. A revision is a new row with a new conten
 
 - [Q-PRD-08](../OPEN_QUESTIONS.md#q-prd-08), closed by [ADR 0013](0013-human-outline-correction.md)
 - [Q-PRD-09](../OPEN_QUESTIONS.md#q-prd-09), closed by [ADR 0017](0017-canvas-placement-revisions.md)
-- [Q-ENG-01](../OPEN_QUESTIONS.md#q-eng-01)
+- [Q-ENG-01](../OPEN_QUESTIONS.md#q-eng-01), closed by [ADR 0007](0007-project-persistence.md)

@@ -29,7 +29,7 @@ No new runtime dependency. Classic lossless TIFF is read with `struct` and `zlib
 - A publisher TIFF outside the checkout can be checksummed and, when its layout is accepted, passed to `segment` and `rank`. The outline algorithm can still fail after a successful decode. `--foreground-threshold` stays caller-supplied.
 - Fixture provenance does not change, so this decision is not an algorithm change of `fragment_outline` and does not publish a new benchmark comparison. Solver paths still do not read `benchmarks/`.
 - No find-site, language, or accuracy claim follows from decoding a real file. [Q-SCI-15](../OPEN_QUESTIONS.md#q-sci-15) still blocks an accuracy claim on a real manuscript. The permitted-corpus rule in that question is decided and does not lift that block.
-- [Q-ENG-01](../OPEN_QUESTIONS.md#q-eng-01) stays open. The CLI still does not write `originals/` or `manifest.json`.
+- [Q-ENG-01](../OPEN_QUESTIONS.md#q-eng-01) is closed by [ADR 0007](0007-project-persistence.md). The CLI still does not write `originals/` or `manifest.json`.
 
 ## Related
 
