@@ -11,7 +11,7 @@ The workbench is a local desktop application. Scholars import scans, inspect ran
 
 ## Non-goals
 
-This document does not choose a persistence engine or a geometry library. Those choices are [Q-ENG-01](#q-eng-01) and [Q-ENG-04](#q-eng-04). The HTR runtime is [Q-ENG-03](#q-eng-03), closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md). [P5-02](../tasks/P5-02.md) adds Kraken >= 7.1.0 in the optional `htr` group. That group is not installed by default, and the default process does not download weights. The TIFF reader is [Q-ENG-05](#q-eng-05), closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md). Packaging is [Q-ENG-02](#q-eng-02), closed by [P1-01](../tasks/P1-01.md). The default process has no network client. See [ADR-0001](adr/0001-local-only-processing.md).
+This document does not choose a geometry library. That choice is [Q-ENG-04](#q-eng-04). The project store is [Q-ENG-01](#q-eng-01), closed by [ADR-0007](adr/0007-project-persistence.md): SQLite records through the standard-library `sqlite3` module, content-addressed original files, and append-only triggers that reject UPDATE and DELETE on hypothesis tables. The store is not implemented here. The HTR runtime is [Q-ENG-03](#q-eng-03), closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md). [P5-02](../tasks/P5-02.md) adds Kraken >= 7.1.0 in the optional `htr` group. That group is not installed by default, and the default process does not download weights. The TIFF reader is [Q-ENG-05](#q-eng-05), closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md). Packaging is [Q-ENG-02](#q-eng-02), closed by [P1-01](../tasks/P1-01.md). The default process has no network client. See [ADR-0001](adr/0001-local-only-processing.md).
 
 ## Layering
 
@@ -58,7 +58,7 @@ Use cases call these boundaries. The Qt shell does not import algorithm modules 
 
 ## Project directory
 
-This layout is proposed under [Q-ENG-01](#q-eng-01) and [ADR-0007](adr/0007-project-persistence.md). It is not an accepted project format.
+This layout is the accepted project format under [ADR-0007](adr/0007-project-persistence.md) option 3, which closes [Q-ENG-01](#q-eng-01). Records live in SQLite through the standard-library `sqlite3` module. Originals are content-addressed files. Append-only storage is triggers that reject UPDATE and DELETE on hypothesis tables. This section names that shape. It does not define the tables or the migration. The directory is not written in this checkout.
 
 ```text
 project/
@@ -108,7 +108,7 @@ A runtime dependency is added only with a documented reason and license, and onl
 | Immutable sources and provenance | [0004](adr/0004-immutable-sources-and-provenance.md) | Accepted |
 | Qt shell, headless core, off-thread work | [0005](adr/0005-qt-shell-and-headless-core.md) | Accepted |
 | Append-only hypotheses | [0006](adr/0006-append-only-hypotheses.md) | Accepted |
-| Project persistence | [0007](adr/0007-project-persistence.md) | Proposed |
+| Project persistence | [0007](adr/0007-project-persistence.md) | Accepted |
 | Rigid rectangular page | [0008](adr/0008-rigid-rectangular-page.md) | Proposed |
 | Separate score channels | [0009](adr/0009-separate-score-channels.md) | Accepted |
 | Local Greek HTR runtime | [0010](adr/0010-local-greek-htr-runtime.md) | Accepted |
@@ -127,10 +127,10 @@ A runtime dependency is added only with a documented reason and license, and onl
 
 Content-addressed files, SQLite, or both?
 
-The store is the project format. Changing it later requires a migration and stop-and-ask.
+Closed by [ADR-0007](adr/0007-project-persistence.md). Andu decided on 2026-12-16. Option 3. SQLite records use the standard-library `sqlite3` module. Original images are content-addressed files. Append-only storage is enforced by triggers that reject UPDATE and DELETE on hypothesis tables. The store is the project format. Changing it later requires a migration and stop-and-ask. This close-out does not write the schema, the triggers, or a migration. No new runtime dependency is added.
 
 - Options: a directory of content-addressed files plus JSON records; a single SQLite database with originals stored as files beside it; SQLite for records and content-addressed files for originals, which is the layout sketched above.
-- Blocks: accepting a project format. P1 may implement a store only after this question is closed, or must keep the implementation behind a decision that answers it. Pilot-05 keeps the review session in memory and writes no project directory. This question stays open.
+- Blocks: nothing further for the project-format choice. The store is not implemented. Pilot-05 keeps the review session in memory and writes no project directory. Changing the layout later still requires a migration and stop-and-ask.
 
 ### Q-ENG-02
 
@@ -138,7 +138,7 @@ What is the minimum Python version and the packaging layout?
 
 Closed by [P1-01](../tasks/P1-01.md). No ADR: the question does not touch evidence semantics, project format, a public API, or privacy policy. Minimum Python is 3.12. The layout is `src/`. The distribution name is `parchment-workbench`. The import package is `prw`.
 
-- Blocks: nothing further for packaging. A project format remains blocked by [Q-ENG-01](#q-eng-01). TIFF reading is [Q-ENG-05](#q-eng-05), closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md).
+- Blocks: nothing further for packaging. The project format is accepted by [ADR-0007](adr/0007-project-persistence.md), which closes [Q-ENG-01](#q-eng-01). The store is not implemented. TIFF reading is [Q-ENG-05](#q-eng-05), closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md).
 
 ### Q-ENG-03
 
@@ -163,7 +163,7 @@ Which TIFF and image libraries are allowed, including license?
 
 Closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md) and [PILOT-03](../tasks/PILOT-03.md). No new runtime dependency. Classic lossless TIFF is read with the standard library. The synthetic fixture layout keeps decoder `synthetic_uncompressed_tiff` version `1`. Other accepted masters use `lossless_tiff` version `1`.
 
-- Blocks: nothing further for the TIFF library. Layouts the pixel commands still refuse are listed in that ADR and in [pilot-import-path.md](pilot-import-path.md). A project format remains [Q-ENG-01](#q-eng-01).
+- Blocks: nothing further for the TIFF library. Layouts the pixel commands still refuse are listed in that ADR and in [pilot-import-path.md](pilot-import-path.md). The project format is [ADR-0007](adr/0007-project-persistence.md), which closes [Q-ENG-01](#q-eng-01). The store is not implemented.
 
 ### Q-ENG-06
 

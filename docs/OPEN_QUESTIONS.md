@@ -79,7 +79,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Status.** Closed by [ADR-0017](adr/0017-canvas-placement-revisions.md). Andu decided on 9 December 2026 (Asia/Hong_Kong).
 - **Owning document.** [PRD.md](PRD.md#q-prd-09)
 - **Question.** Is a working reconstruction a named selection, or only a set of validation decisions?
-- **Decision.** The canvas can be edited. Each move is a new revision that cites the earlier placement. The earlier placement stays. [ADR-0006](adr/0006-append-only-hypotheses.md) stays in force. That ADR rejected mutable hypothesis rows that replace the polygon or the pose in place. This decision is that clarification. It is not the option wording "a mutable canvas that edits placements in place" standing alone. In-place overwrite of a stored pose is not adopted. Epistemic class of a placement stays `hypothesis`. This close-out does not implement the canvas and does not add a project-format field. [Q-ENG-01](ARCHITECTURE.md#q-eng-01) stays open.
+- **Decision.** The canvas can be edited. Each move is a new revision that cites the earlier placement. The earlier placement stays. [ADR-0006](adr/0006-append-only-hypotheses.md) stays in force. That ADR rejected mutable hypothesis rows that replace the polygon or the pose in place. This decision is that clarification. It is not the option wording "a mutable canvas that edits placements in place" standing alone. In-place overwrite of a stored pose is not adopted. Epistemic class of a placement stays `hypothesis`. This close-out does not implement the canvas and does not add a project-format field. [Q-ENG-01](ARCHITECTURE.md#q-eng-01) was still open on this date. [ADR-0007](adr/0007-project-persistence.md) later closes it.
 - **Blocks.** Nothing further for the working-reconstruction rule. The P7 canvas is not implemented. Pilot-05 still records validation decisions only and does not edit a placement.
 
 ### Q-PRD-10
@@ -275,11 +275,13 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 
 ### Q-ENG-01
 
+- **Status.** Closed by [ADR-0007](adr/0007-project-persistence.md). Andu decided on 2026-12-16.
 - **Owning document.** [ARCHITECTURE.md](ARCHITECTURE.md#q-eng-01)
 - **Question.** Content-addressed files, SQLite, or both?
 - **Why it matters.** The store is the project format. Changing it later requires a migration and stop-and-ask.
 - **Options.** A directory of content-addressed files plus JSON records; a single SQLite database with originals stored as files beside it; SQLite for records and content-addressed files for originals, which is the layout sketched in the architecture.
-- **Blocks.** Accepting a project format. P1 implements a store only after this question is closed, or keeps the implementation behind a decision that answers it. Pilot-05 keeps the review session in memory and writes no project directory. This question stays open.
+- **Decision.** Option 3. SQLite records use the standard-library `sqlite3` module. Original images are content-addressed files. Append-only storage is enforced by triggers that reject UPDATE and DELETE on hypothesis tables. This close-out does not write the schema, the triggers, or a migration. No new runtime dependency is added.
+- **Blocks.** Nothing further for the project-format choice. The store is not implemented. Pilot-05 keeps the review session in memory and writes no project directory. Changing the layout later still requires a migration and stop-and-ask.
 
 ### Q-ENG-02
 
@@ -308,7 +310,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Status.** Closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md) and [PILOT-03](../tasks/PILOT-03.md).
 - **Owning document.** [ADR-0014](adr/0014-stdlib-lossless-tiff.md)
 - **Decision.** No new runtime dependency. `struct` and `zlib` from the Python standard library read classic lossless TIFF. The synthetic fixture layout keeps decoder `synthetic_uncompressed_tiff` version `1`. Every other accepted master records `lossless_tiff` version `1`. Epistemic class is unchanged. Header resolution is not `pixels_per_mm`.
-- **Blocks.** Nothing further for the TIFF library. Refused layouts are in the ADR. A project format remains [Q-ENG-01](ARCHITECTURE.md#q-eng-01).
+- **Blocks.** Nothing further for the TIFF library. Refused layouts are in the ADR. The project format is [ADR-0007](adr/0007-project-persistence.md), which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01). The store is not implemented.
 
 ### Q-ENG-06
 

@@ -13,7 +13,7 @@ The canvas can be edited. Each move is a new revision that cites the earlier pla
 
 This decision is that clarification. It is not the option wording "a mutable canvas that edits placements in place" standing alone. In-place overwrite of a stored pose is not adopted. [ADR 0006](0006-append-only-hypotheses.md) stays in force and is not superseded.
 
-This record does not implement the canvas, does not add a project-format field, and does not close [Q-ENG-01](../OPEN_QUESTIONS.md#q-eng-01).
+This record does not implement the canvas, does not add a project-format field, and does not close [Q-ENG-01](../OPEN_QUESTIONS.md#q-eng-01). [ADR 0007](0007-project-persistence.md) later closes that question.
 
 ## Consequences
 

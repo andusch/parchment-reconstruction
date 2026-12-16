@@ -57,7 +57,7 @@ How face identity constrains assembly is [Q-PRD-03](PRD.md#q-prd-03). Opposite-f
 
 File names and fragment labels identify the capture. They use an inventory number or another opaque label. They do not encode a proposed join, a page number in a reconstruction, or a reading.
 
-Content-addressed storage by SHA-256 is the persistence proposal in [ADR-0007](adr/0007-project-persistence.md). The capture name and the content hash are different fields.
+Content-addressed storage of originals by SHA-256 is the accepted project format in [ADR-0007](adr/0007-project-persistence.md). Records are SQLite. The capture name and the content hash are different fields.
 
 ## Sidecar metadata
 

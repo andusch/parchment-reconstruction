@@ -5,7 +5,7 @@
 - Schema version: `1` (described; stored in `manifest.json` when a project exists)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
-A stored project writes `schema_version: 1` in `manifest.json`. A later change is a migration from version `1`, with migration tests. Persistence of the directory layout remains [Q-ENG-01](ARCHITECTURE.md#q-eng-01) and [ADR-0007](adr/0007-project-persistence.md). The byte rule is already decided: after ingest, the `originals/` copy is the authoritative byte source.
+A stored project writes `schema_version: 1` in `manifest.json`. A later change is a migration from version `1`, with migration tests. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3, which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01): SQLite records through the standard-library `sqlite3` module, content-addressed original files, and append-only triggers that reject UPDATE and DELETE on hypothesis tables. This description names that shape and does not define the tables. The byte rule is already decided: after ingest, the `originals/` copy is the authoritative byte source.
 
 Every timestamp is UTC ISO-8601. Timestamps are metadata. They are never an input to an id. A hash value is `sha256:` followed by lowercase hexadecimal. The prefix is the algorithm identifier. Where a hash does not apply, the stored token is `absent`. An empty string is not a hash value.
 
