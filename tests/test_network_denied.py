@@ -6,7 +6,9 @@ reserved ``.invalid`` TLD, so a failure of the guard still cannot reach a real
 service.
 """
 
+import shutil
 import socket
+import tempfile
 import threading
 from pathlib import Path
 
@@ -111,17 +113,24 @@ def test_udp_loopback_sendto_is_allowed() -> None:
         assert receiver.recv(16) == b"datagram"
 
 
-def test_unix_domain_sockets_are_not_network_sockets(tmp_path: Path) -> None:
-    path = str(tmp_path / "s")
-    with (
-        socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server,
-        socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client,
-    ):
-        server.bind(path)
-        server.listen(1)
-        client.connect(path)
-        connection, _ = server.accept()
-        connection.close()
+def test_unix_domain_sockets_are_not_network_sockets() -> None:
+    # macOS limits an AF_UNIX path to 104 bytes. pytest's tmp_path on a
+    # GitHub runner is longer than that, so the socket file is created
+    # under a short directory.
+    directory = tempfile.mkdtemp(prefix="prw-nd-")
+    path = str(Path(directory) / "s")
+    try:
+        with (
+            socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server,
+            socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client,
+        ):
+            server.bind(path)
+            server.listen(1)
+            client.connect(path)
+            connection, _ = server.accept()
+            connection.close()
+    finally:
+        shutil.rmtree(directory)
 
 
 @pytest.mark.parametrize(
