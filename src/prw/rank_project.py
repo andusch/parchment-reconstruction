@@ -1,0 +1,380 @@
+"""Write one rank session into an open schema version 1 project.
+
+The rank command and the workbench call this after the in-memory session
+exists. Nothing here ranks, opens a project, or imports Qt. A repeated
+write of the same content-derived row keeps the first row. ``started_at``
+is not part of a run id, so a later rank with the same inputs does not
+replace that timestamp. Validation decisions and status events append.
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from collections.abc import Mapping, Sequence
+
+from prw.frames import CoordinateFrame
+from prw.joins import EdgeArc, JoinHypothesis, RigidTransform
+from prw.outlines import Fragment, FragmentOutlineRevision
+from prw.pairwise_join import FragmentChords
+from prw.provenance import AlgorithmRun, ProvenanceEnvelope, Score, StatusEvent
+from prw.review import (
+    LOCAL_OPERATOR,
+    DecisionWord,
+    ReviewEdge,
+    ReviewFragment,
+    ReviewSession,
+    ValidationDecision,
+)
+from prw.scale import CalibrationObservation, CalibrationTransform
+from prw.store import ProjectStore
+
+_DECISION = re.compile(r"\A([1-9][0-9]*)=(accept|reject|defer)\Z")
+
+
+def session_from_rank(
+    pool: Sequence[FragmentChords],
+    *,
+    joins: tuple[JoinHypothesis, ...],
+    transforms: tuple[RigidTransform, ...],
+    run: AlgorithmRun,
+    proposed: tuple[StatusEvent, ...],
+) -> ReviewSession:
+    """Build the in-memory session the rank already computed.
+
+    Decisions recorded on this session use ``ReviewSession.decide``. The
+    join objects stay the ones ``propose`` returned.
+    """
+    fragments: list[ReviewFragment] = []
+    edges: list[ReviewEdge] = []
+    frames: list[CoordinateFrame] = []
+    for item in pool:
+        if item.outline is None:
+            raise ValueError("A stored rank cites each fragment outline.")
+        fragments.append(
+            ReviewFragment(
+                label=item.fragment.label,
+                fragment_id=item.fragment.id,
+                polygon=item.outline,
+                epistemic_class="interpretation",
+                producer="machine",
+            )
+        )
+        for edge in item.edges:
+            edges.append(
+                ReviewEdge(
+                    edge_id=edge.id,
+                    fragment_id=item.fragment.id,
+                    geometry=edge.geometry,
+                    epistemic_class=edge.epistemic_class,
+                )
+            )
+        frames.append(item.frame)
+    return ReviewSession(
+        fragments=tuple(fragments),
+        edges=tuple(edges),
+        joins=joins,
+        transforms=transforms,
+        frames=tuple(frames),
+        run=run,
+        proposed=proposed,
+        materials=tuple(pool),
+    )
+
+
+def apply_rank_decisions(
+    session: ReviewSession,
+    specs: Sequence[str],
+    *,
+    actor: str = LOCAL_OPERATOR,
+    decided_at: str,
+) -> None:
+    """Append ``RANK=accept|reject|defer`` in the full physical order.
+
+    Rank 1 is the first row of that order. It is a hypothesis.
+    """
+    if not isinstance(specs, Sequence) or isinstance(specs, str | bytes):
+        raise TypeError("Decisions are RANK=accept, RANK=reject, or RANK=defer.")
+    rows = session.rows()
+    for spec in specs:
+        if not isinstance(spec, str):
+            raise TypeError("A decision is RANK=accept, RANK=reject, or RANK=defer.")
+        matched = _DECISION.fullmatch(spec)
+        if matched is None:
+            raise ValueError("A decision is RANK=accept, RANK=reject, or RANK=defer.")
+        position = int(matched.group(1))
+        if position > len(rows):
+            raise ValueError("A decision rank is a position in the physical order.")
+        decision = _decision_word(matched.group(2))
+        session.decide(
+            rows[position - 1].join_id,
+            decision,
+            actor=actor,
+            decided_at=decided_at,
+        )
+
+
+def write_review_session(store: ProjectStore, session: ReviewSession) -> None:
+    """Insert the session's rows. The same content-derived row stays put."""
+    if not isinstance(store, ProjectStore):
+        raise TypeError("A rank is written into a ProjectStore.")
+    if not isinstance(session, ReviewSession):
+        raise TypeError("A stored rank is a ReviewSession.")
+    for item in session.materials:
+        _insert_material(store, item)
+    _insert_run(store, session.algorithm_run())
+    for frame in session.frames():
+        _insert_frame(store, frame)
+    for transform in session.transforms():
+        _insert_pose(store, transform)
+    for join in session.joins():
+        _insert_join(store, join)
+    for event in session.status_events():
+        _insert_status(store, event)
+    for decision in session.decisions():
+        _insert_decision(store, decision)
+
+
+def read_join_ids(store: ProjectStore) -> tuple[uuid.UUID, ...]:
+    """Return stored join ids in insertion order."""
+    return tuple(uuid.UUID(item) for item in _ids(store, "join_hypothesis"))
+
+
+def read_decisions(store: ProjectStore) -> tuple[ValidationDecision, ...]:
+    """Return stored validation decisions in insertion order."""
+    records: list[ValidationDecision] = []
+    for row_id in _ids(store, "validation_decision"):
+        row = store.fetch("validation_decision", row_id)
+        if row is None:
+            raise ValueError("A listed validation decision is missing.")
+        comment = row.get("comment")
+        records.append(
+            ValidationDecision(
+                id=uuid.UUID(str(row["id"])),
+                target_hypothesis_id=uuid.UUID(str(row["target_hypothesis_id"])),
+                actor=str(row["actor"]),
+                decided_at=str(row["decided_at"]),
+                decision=_decision_word(str(row["decision"])),
+                comment=None if comment is None else str(comment),
+            )
+        )
+    return tuple(records)
+
+
+def _decision_word(value: str) -> DecisionWord:
+    if value == "accept":
+        return "accept"
+    if value == "reject":
+        return "reject"
+    if value == "defer":
+        return "defer"
+    raise ValueError("A validation decision is accept, reject, or defer.")
+
+
+def _ids(store: ProjectStore, table: str) -> tuple[str, ...]:
+    if table not in {"join_hypothesis", "validation_decision"}:
+        raise ValueError("That table is not read back from a rank.")
+    rows = store.connection.execute(
+        f'SELECT "id" FROM "{table}" ORDER BY rowid'
+    ).fetchall()
+    return tuple(str(row[0]) for row in rows)
+
+
+def _insert_material(store: ProjectStore, item: FragmentChords) -> None:
+    records = item.records
+    if records is not None and records.source_run is not None:
+        _insert_run(store, records.source_run)
+    if records is not None and records.scale_run is not None:
+        _insert_run(store, records.scale_run)
+    if records is not None:
+        _insert_run(store, records.edge_run)
+    else:
+        _insert_envelope(store, item.envelope)
+    _insert_fragment(store, item.fragment)
+    if records is not None and records.source_frame is not None:
+        _insert_frame(store, records.source_frame)
+    _insert_frame(store, item.frame)
+    if records is not None and records.source_outline is not None:
+        _insert_outline(store, records.source_outline)
+        if records.source_outline_status is not None:
+            _insert_status(store, records.source_outline_status)
+    if records is not None:
+        _insert_outline(store, records.ranked_outline)
+        _insert_status(store, records.ranked_outline_status)
+        for edge in item.edges:
+            _insert_edge(store, edge)
+        for event in records.edge_status:
+            _insert_status(store, event)
+    if item.transform is not None:
+        _insert_calibration_transform(store, item.transform)
+    if item.observation is not None:
+        _insert_observation(store, item.observation)
+
+
+def _insert_run(store: ProjectStore, run: AlgorithmRun) -> None:
+    """Keep the first row when this run id is already stored.
+
+    A scale run and the chord run that reuses its envelope share one
+    content id. A later rank of the same inputs does too. ``started_at``
+    stays the first value.
+    """
+    _insert_envelope(store, run.provenance)
+    if store.fetch("algorithm_run", str(run.id)) is not None:
+        return
+    row: dict[str, object] = {
+        "id": run.id,
+        "provenance_id": run.provenance.id,
+        "join_ids": list(run.join_ids),
+        "assembly_ids": list(run.assembly_ids),
+        "reading_ids": list(run.reading_ids),
+        "line_ids": list(run.line_ids),
+        "line_order_ids": list(run.line_order_ids),
+        "status": run.status,
+        "started_at": run.started_at,
+    }
+    if run.attempt_id is not None:
+        row["attempt_id"] = run.attempt_id
+    store.insert("algorithm_run", row)
+
+
+def _insert_envelope(store: ProjectStore, envelope: ProvenanceEnvelope) -> None:
+    store.insert(
+        "provenance_envelope",
+        _with_id(envelope.id, envelope.content_mapping()),
+    )
+
+
+def _insert_fragment(store: ProjectStore, fragment: Fragment) -> None:
+    store.insert(
+        "fragment",
+        {
+            "id": fragment.id,
+            "project_id": fragment.project_id,
+            "label": fragment.label,
+            "identification_status": fragment.identification_status,
+        },
+    )
+
+
+def _insert_frame(store: ProjectStore, frame: CoordinateFrame) -> None:
+    store.insert("coordinate_frame", _with_id(frame.id, frame.content_mapping()))
+
+
+def _insert_outline(store: ProjectStore, outline: FragmentOutlineRevision) -> None:
+    row: dict[str, object] = {
+        "id": outline.id,
+        "fragment_id": outline.fragment_id,
+        "frame_id": outline.frame_id,
+        "polygon": outline.polygon,
+        "producer": outline.producer,
+        "epistemic_class": outline.epistemic_class,
+    }
+    if outline.run_id is not None:
+        row["run_id"] = outline.run_id
+    if outline.operator_id is not None:
+        row["operator_id"] = outline.operator_id
+    if outline.session_id is not None:
+        row["session_id"] = outline.session_id
+    if outline.provenance_id is not None:
+        row["provenance_id"] = outline.provenance_id
+    if outline.supersedes_id is not None:
+        row["supersedes_id"] = outline.supersedes_id
+    store.insert("fragment_outline_revision", row)
+
+
+def _insert_edge(store: ProjectStore, edge: EdgeArc) -> None:
+    store.insert(
+        "edge_arc",
+        {
+            "id": edge.id,
+            "outline_revision_id": edge.outline_revision_id,
+            "frame_id": edge.frame_id,
+            "geometry": edge.geometry,
+            "producer": edge.producer,
+            "run_id": edge.run_id,
+            "epistemic_class": edge.epistemic_class,
+            "provenance_id": edge.provenance_id,
+        },
+    )
+
+
+def _insert_observation(
+    store: ProjectStore, observation: CalibrationObservation
+) -> None:
+    store.insert(
+        "calibration_observation",
+        _with_id(observation.id, observation.content_mapping()),
+    )
+
+
+def _insert_calibration_transform(
+    store: ProjectStore, transform: CalibrationTransform
+) -> None:
+    store.insert(
+        "calibration_transform",
+        _with_id(transform.id, transform.content_mapping()),
+    )
+
+
+def _insert_pose(store: ProjectStore, transform: RigidTransform) -> None:
+    store.insert(
+        "rigid_transform",
+        _with_id(transform.id, transform.content_mapping()),
+    )
+
+
+def _insert_join(store: ProjectStore, join: JoinHypothesis) -> None:
+    store.insert(
+        "join_hypothesis",
+        {
+            "id": join.id,
+            "run_id": join.run_id,
+            "fragment_a_id": join.fragment_a_id,
+            "edge_a_id": join.edge_a_id,
+            "fragment_b_id": join.fragment_b_id,
+            "edge_b_id": join.edge_b_id,
+            "transform_id": join.transform_id,
+            "producer": join.producer,
+            "scores": [_score_payload(item) for item in join.scores],
+            "provenance_id": join.provenance_id,
+        },
+    )
+
+
+def _insert_status(store: ProjectStore, event: StatusEvent) -> None:
+    store.insert(
+        "status_event",
+        {
+            "id": event.id,
+            "target_id": event.target_id,
+            "status": event.status,
+            "recorded_at": event.recorded_at,
+            "actor": event.actor,
+        },
+    )
+
+
+def _insert_decision(store: ProjectStore, decision: ValidationDecision) -> None:
+    row: dict[str, object] = {
+        "id": decision.id,
+        "target_hypothesis_id": decision.target_hypothesis_id,
+        "actor": decision.actor,
+        "decided_at": decision.decided_at,
+        "decision": decision.decision,
+    }
+    if decision.comment is not None:
+        row["comment"] = decision.comment
+    store.insert("validation_decision", row)
+
+
+def _score_payload(score: Score) -> dict[str, object]:
+    return {
+        "value": score.value,
+        "run_id": score.run_id,
+        "channel": score.channel,
+        "hypothesis_type": score.hypothesis_type,
+    }
+
+
+def _with_id(row_id: uuid.UUID, fields: Mapping[str, object]) -> dict[str, object]:
+    return {"id": row_id, **fields}

@@ -32,7 +32,12 @@ from prw.join_rank import HUMAN_REVIEW_COUNT, physical_join_order, require_revie
 from prw.joins import JoinHypothesis, RigidTransform
 from prw.lossless_tiff import TiffDecodeFailure
 from prw.outlines import Fragment, FragmentOutlineRevision
-from prw.pairwise_join import FailedPairwiseJoin, FragmentChords, PairwiseJoinLog
+from prw.pairwise_join import (
+    ChordRecords,
+    FailedPairwiseJoin,
+    FragmentChords,
+    PairwiseJoinLog,
+)
 from prw.provenance import AlgorithmRun, HypothesisStatus, StatusEvent, StatusStream
 from prw.scale import (
     CalibrationObservation,
@@ -256,6 +261,7 @@ class ReviewSession:
         frames: tuple[CoordinateFrame, ...],
         run: AlgorithmRun,
         proposed: tuple[StatusEvent, ...],
+        materials: tuple[FragmentChords, ...] = (),
     ) -> None:
         self._fragments = {item.fragment_id: item for item in fragments}
         self._edges = {item.edge_id: item for item in edges}
@@ -266,6 +272,7 @@ class ReviewSession:
         self._transforms = {item.id: item for item in transforms}
         self._frames = {item.id: item for item in frames}
         self._run = run
+        self.materials = materials
         self._status = StatusStream()
         for event in proposed:
             self._status.replay(event)
@@ -294,6 +301,26 @@ class ReviewSession:
         if labels == "":
             return "No outline was loaded."
         return f"Loaded outlines, epistemic class interpretation: {labels}."
+
+    def algorithm_run(self) -> AlgorithmRun:
+        """The pairwise join run. A decision does not replace it."""
+        return self._run
+
+    def joins(self) -> tuple[JoinHypothesis, ...]:
+        """Every join stored for this run, including a rejected one."""
+        return self._joins
+
+    def transforms(self) -> tuple[RigidTransform, ...]:
+        """The pose stored for each join."""
+        return tuple(self._transforms.values())
+
+    def frames(self) -> tuple[CoordinateFrame, ...]:
+        """Frames cited by those poses."""
+        return tuple(self._frames.values())
+
+    def status_events(self) -> tuple[StatusEvent, ...]:
+        """Status events in append order, including a later rejection."""
+        return self._status.events
 
     def hypothesis_ids(self) -> tuple[uuid.UUID, ...]:
         """Every join id stored for this run, including a rejected one."""
@@ -624,6 +651,31 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
             raise TypeError("Scale returned an unknown record.")
         if isinstance(traced, FailedEdgeChord):
             return ReviewFailure("FailedEdgeChord", "no edge")
+        if isinstance(placed, UnscaledOutline):
+            records = ChordRecords(
+                edge_run=traced.run,
+                edge_status=traced.proposed,
+                ranked_outline=traced.outline,
+                ranked_outline_status=segmented.proposed,
+                source_frame=segmented.frame,
+                source_outline=segmented.outline,
+                source_outline_status=segmented.proposed,
+                source_run=segmented.run,
+            )
+        elif isinstance(placed, ScaledOutline):
+            records = ChordRecords(
+                edge_run=traced.run,
+                edge_status=traced.proposed,
+                ranked_outline=traced.outline,
+                ranked_outline_status=placed.proposed,
+                scale_run=placed.run,
+                source_frame=segmented.frame,
+                source_outline=segmented.outline,
+                source_outline_status=segmented.proposed,
+                source_run=segmented.run,
+            )
+        else:
+            raise TypeError("Scale returned an unknown record.")
         fragment = segmented.fragment.confirm()
         fragments.append(_fragment(fragment, outline))
         for edge in traced.edges:
@@ -645,6 +697,7 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
                 observation=observation,
                 transform=transform,
                 outline=outline.polygon,
+                records=records,
             )
         )
     proposed = PairwiseJoinLog().propose(
@@ -662,6 +715,7 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
         frames=tuple(frames),
         run=proposed.run,
         proposed=proposed.proposed,
+        materials=tuple(chords),
     )
 
 

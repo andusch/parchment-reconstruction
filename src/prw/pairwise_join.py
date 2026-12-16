@@ -57,7 +57,7 @@ from dataclasses import dataclass
 from prw.frames import CoordinateFrame
 from prw.identity import ABSENT, content_id
 from prw.joins import EdgeArc, JoinHypothesis, JoinHypothesisLog, RigidTransform
-from prw.outlines import Fragment
+from prw.outlines import Fragment, FragmentOutlineRevision
 from prw.provenance import (
     AlgorithmRun,
     ProvenanceEnvelope,
@@ -297,14 +297,75 @@ def _millimetre_ready(item: FragmentChords) -> bool:
 
 
 @dataclass(frozen=True, slots=True)
+class ChordRecords:
+    """Outline and edge rows kept with one fragment's chords.
+
+    Callers that only propose joins leave this off the pool entry. A rank
+    that is written into a project fills it, including each edge's status
+    event. ``scale_run`` is set when the ranked outline is in
+    ``fragment_local_mm``. The source outline is the pixel revision.
+    """
+
+    edge_run: AlgorithmRun
+    edge_status: tuple[StatusEvent, ...]
+    ranked_outline: FragmentOutlineRevision
+    ranked_outline_status: StatusEvent
+    scale_run: AlgorithmRun | None = None
+    source_frame: CoordinateFrame | None = None
+    source_outline: FragmentOutlineRevision | None = None
+    source_outline_status: StatusEvent | None = None
+    source_run: AlgorithmRun | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.edge_run, AlgorithmRun):
+            raise TypeError("The edge run is an AlgorithmRun.")
+        if not isinstance(self.ranked_outline, FragmentOutlineRevision):
+            raise TypeError("The ranked outline is a FragmentOutlineRevision.")
+        if not isinstance(self.ranked_outline_status, StatusEvent):
+            raise TypeError("The outline status is a StatusEvent.")
+        if self.ranked_outline_status.target_id != self.ranked_outline.id:
+            raise ValueError("The outline status cites that outline.")
+        if self.scale_run is not None and not isinstance(self.scale_run, AlgorithmRun):
+            raise TypeError("The scale run is an AlgorithmRun.")
+        if self.source_frame is not None and not isinstance(
+            self.source_frame, CoordinateFrame
+        ):
+            raise TypeError("The source frame is a CoordinateFrame.")
+        if (self.source_outline is None) != (self.source_outline_status is None):
+            raise ValueError("A source outline is stored with its status event.")
+        if self.source_outline is not None and not isinstance(
+            self.source_outline, FragmentOutlineRevision
+        ):
+            raise TypeError("The source outline is a FragmentOutlineRevision.")
+        if (
+            self.source_outline is not None
+            and self.source_outline_status is not None
+            and self.source_outline_status.target_id != self.source_outline.id
+        ):
+            raise ValueError("The source outline status cites that outline.")
+        if self.source_run is not None and not isinstance(
+            self.source_run, AlgorithmRun
+        ):
+            raise TypeError("The source run is an AlgorithmRun.")
+        if isinstance(self.edge_status, str | bytes) or not isinstance(
+            self.edge_status, tuple
+        ):
+            raise TypeError("Edge status events are a tuple.")
+        for event in self.edge_status:
+            if not isinstance(event, StatusEvent):
+                raise TypeError("Edge status events are StatusEvent rows.")
+
+
+@dataclass(frozen=True, slots=True)
 class FragmentChords:
     """Edges of one fragment and the calibration that established their frame.
 
     ``observation`` and ``transform`` are omitted when calibration is missing.
     ``outline`` is the fragment polygon in the edge frame. It is omitted
     when the caller has no outline. A pixel outline is in ``source_pixels``
-    and is not a millimetre polygon. A ``detected`` fragment is still
-    recorded here so the pool can skip it. See stage 5 in
+    and is not a millimetre polygon. ``records`` is omitted unless the
+    caller kept the outline run and each edge status event. A ``detected``
+    fragment is still recorded here so the pool can skip it. See stage 5 in
     ``docs/ALGORITHM.md``.
     """
 
@@ -315,6 +376,7 @@ class FragmentChords:
     observation: CalibrationObservation | None = None
     transform: CalibrationTransform | None = None
     outline: tuple[Point, ...] | None = None
+    records: ChordRecords | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.fragment, Fragment):
@@ -340,6 +402,19 @@ class FragmentChords:
             raise TypeError("The calibration transform is a CalibrationTransform.")
         if self.outline is not None:
             _require_outline(self.outline)
+        if self.records is None:
+            return
+        if not isinstance(self.records, ChordRecords):
+            raise TypeError("Chord records are a ChordRecords.")
+        if self.records.edge_run.provenance.id != self.envelope.id:
+            raise ValueError("The edge run cites the chord envelope.")
+        if self.records.ranked_outline.frame_id != self.frame.id:
+            raise ValueError("The ranked outline cites the edge frame.")
+        if len(self.records.edge_status) != len(self.edges):
+            raise ValueError("Each edge is stored with its status event.")
+        for edge, event in zip(self.edges, self.records.edge_status, strict=True):
+            if event.target_id != edge.id:
+                raise ValueError("The edge status cites that edge.")
 
 
 @dataclass(frozen=True, slots=True)

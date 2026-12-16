@@ -47,6 +47,7 @@ Preconditions:
 ## Gotchas
 
 - An operator session uses a display. `prw-workbench` then blocks and prints no list. This recipe does not open a display. `drive_workbench.py` calls `prw.workbench_window.main` on the offscreen platform, prints one JSON object, and exits. A pytest is not this proof.
+- The default launch has no project. File > New project and File > Open project are not used in this drive. The open status and the Rank joins, Reject, Keep as hypothesis, and Defer labels stay as this recipe records them.
 - `tests/test_workbench_demo_surface.py` pins the same flags and the same button, banner, note, and status strings. A failure there names the flag or label that moved. The window drive is the second view of the same surface and does not replace it.
 - Offscreen Qt can segfault while the process tears the platform plugin down. The driver flushes the report and exits with `os._exit`. The transcript is that report.
 - `--help` imports PySide6 before it parses arguments. A missing `libEGL.so.1` exits `1` with an `ImportError` traceback on stderr and empty stdout.

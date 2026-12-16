@@ -22,6 +22,7 @@ window waits for the running load. Cancellation and a worker process stay
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import tempfile
 import threading
@@ -45,6 +46,7 @@ from PySide6.QtWidgets import (
 
 from prw import __version__
 from prw.join_rank import HUMAN_REVIEW_COUNT, require_review_count
+from prw.rank_project import write_review_session
 from prw.review import (
     DECISION_NOTE,
     EMPTY_JOINS,
@@ -59,7 +61,10 @@ from prw.review import (
     review_list_heading,
     row_line,
 )
+from prw.schema import StoreError
 from prw.segment import FRAME_MODE_SUPPORT, NOT_ABOVE_FRAME_SPLIT
+from prw.store import ProjectStore, SyncNotice, init_project, open_project
+from prw.syncroot import current_platform
 from prw.synthetic_tear import generate_synthetic_leaf
 from prw.ui.components import (
     BannerCard,
@@ -123,6 +128,7 @@ class WorkbenchWindow(QMainWindow):
         self._thread: _LoadThread | None = None
         self._demo: tempfile.TemporaryDirectory[str] | None = None
         self._review_count = HUMAN_REVIEW_COUNT
+        self._project: ProjectStore | None = None
 
         self.banner = BannerCard(REVIEW_BANNER)
         self.canvas = FragmentCanvas()
@@ -142,11 +148,16 @@ class WorkbenchWindow(QMainWindow):
         bar = self.statusBar()
         bar.addWidget(self.frame_label)
         bar.addWidget(self.status_label, stretch=1)
+        self.project_label = QLabel("")
+        self.project_label.setObjectName("projectNotice")
+        self.project_label.setVisible(False)
+        bar.addPermanentWidget(self.project_label)
         bar.addPermanentWidget(self.hypothesis_label)
 
         self._build_fragments_dock()
         self._build_joins_dock()
         self._build_inspector_dock()
+        self._build_file_menu()
         self._build_view_menu()
         self.resize(1440, 900)
 
@@ -290,6 +301,75 @@ class WorkbenchWindow(QMainWindow):
         self.inspector_dock = dock
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
 
+    def _build_file_menu(self) -> None:
+        """Open or create a project. The default launch has none.
+
+        The menu items do not change the docks, Rank joins, or the decision
+        buttons. A project notice stays hidden until a project is open.
+        """
+        menu = self.menuBar().addMenu("&File")
+        menu.setObjectName("fileMenu")
+        new_project = QAction("New project", self)
+        new_project.setObjectName("newProjectAction")
+        new_project.triggered.connect(self._new_project)
+        open_project_action = QAction("Open project", self)
+        open_project_action.setObjectName("openProjectAction")
+        open_project_action.triggered.connect(self._open_project)
+        menu.addAction(new_project)
+        menu.addAction(open_project_action)
+
+    def _new_project(self) -> None:
+        selected = QFileDialog.getExistingDirectory(self, "New project")
+        if selected == "":
+            return
+        self.open_project_at(Path(selected), create=True)
+
+    def _open_project(self) -> None:
+        selected = QFileDialog.getExistingDirectory(self, "Open project")
+        if selected == "":
+            return
+        self.open_project_at(Path(selected), create=False)
+
+    def open_project_at(self, path: Path, *, create: bool) -> None:
+        """Create or open ``path``. A sync-root match warns and does not refuse."""
+        home = Path.home()
+        platform = current_platform()
+        try:
+            store = (
+                init_project(path, home=home, env=os.environ, platform=platform)
+                if create
+                else open_project(path, home=home, env=os.environ, platform=platform)
+            )
+        except StoreError as exc:
+            self._show_project_notice(exc.notices)
+            self.status_label.setText(str(exc))
+            return
+        if self._project is not None:
+            self._project.close()
+        self._project = store
+        self._show_project_notice(store.notices)
+
+    def _show_project_notice(self, notices: tuple[object, ...]) -> None:
+        messages = [item.message for item in notices if isinstance(item, SyncNotice)]
+        if not messages:
+            self.project_label.clear()
+            self.project_label.setVisible(False)
+            return
+        self.project_label.setText(" ".join(messages))
+        self.project_label.setVisible(True)
+
+    def _persist_session(self, session: ReviewSession) -> bool:
+        """Write the session when a project is open. No project is success."""
+        project = self._project
+        if project is None:
+            return True
+        try:
+            write_review_session(project, session)
+        except StoreError as exc:
+            self.status_label.setText(str(exc))
+            return False
+        return True
+
     def _build_view_menu(self) -> None:
         menu = self.menuBar().addMenu("&View")
         for dock in (self.fragments_dock, self.joins_dock, self.inspector_dock):
@@ -408,6 +488,9 @@ class WorkbenchWindow(QMainWindow):
         if self._demo is not None:
             self._demo.cleanup()
             self._demo = None
+        if self._project is not None:
+            self._project.close()
+            self._project = None
         event.accept()
 
     # ---- load callbacks ----
@@ -473,7 +556,8 @@ class WorkbenchWindow(QMainWindow):
         self.banner.setText(session.banner())
         self.decision_note.setText(session.decision_note())
         self._show_ranked_list(session)
-        self.status_label.setText("Ranked hypotheses.")
+        if self._persist_session(session):
+            self.status_label.setText("Ranked hypotheses.")
         rows = session.rows()
         if rows:
             self._select(str(rows[0].join_id))
@@ -504,9 +588,10 @@ class WorkbenchWindow(QMainWindow):
         )
         self._show_ranked_list(session)
         self._select(str(join_id))
-        self.status_label.setText(
-            "Recorded a validation decision. The other hypotheses stay."
-        )
+        if self._persist_session(session):
+            self.status_label.setText(
+                "Recorded a validation decision. The other hypotheses stay."
+            )
 
     def _show_ranked_list(self, session: ReviewSession) -> None:
         """List the same top-N prefix ``prw rank`` prints."""

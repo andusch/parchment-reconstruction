@@ -10,12 +10,14 @@ Headless use cases live in ``prw.ingest``, ``prw.frames``, ``prw.outlines``,
 ``prw.join_recall``, ``prw.placement_error``,
 ``prw.assembly_join_presence``, ``prw.recognize``, ``prw.synthetic_line``,
 ``prw.character_error``, ``prw.language``, ``prw.review``, ``prw.codec``,
-and ``prw.store``.
+``prw.store``, and ``prw.rank_project``.
 ``prw.codec`` encodes and decodes the in-memory evidence records as canonical
 JSON. It does not write a project directory. ``prw.store`` writes one when
 a caller asks: ``manifest.json``, content-addressed ``originals/``, and
 SQLite records. The project format is ADR-0007 option 3. A caller that
-does not open a project keeps every current path in memory.
+does not open a project keeps every current path in memory. ``prw rank
+--project`` writes that rank and its validation decisions into an existing
+project.
 ``python -m prw.cli`` calls ingest, frames, provenance, the synthetic fixture
 generator, segmentation, caller-supplied scale, outline agreement, chord
 edges, pairwise joins, join recall, assembly search, assembly rank,
