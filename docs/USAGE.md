@@ -37,7 +37,7 @@ Stdout of each command below is one JSON object, with sorted keys and no insigni
 uv run prw --help
 ```
 
-The help text names these sixteen commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `edge`, `frame`, `generate`, `join-presence`, `language`, `placement-error`, `provenance`, `rank`, `recall`, `recognize`, `segment`, `verify`.
+The help text names these seventeen commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `edge`, `frame`, `generate`, `join-presence`, `language`, `placement-error`, `provenance`, `rank`, `recall`, `recognize`, `segment`, `sync-check`, `verify`.
 
 ## 2. Generate a synthetic leaf
 
@@ -540,6 +540,20 @@ Exit `0`. `record` is `LanguageScores`. `status` is `completed`. `envelope.algor
 
 `--input` reads the same fields from one JSON object. A path under `data/`, `scans/`, or `real_data/`, and a `.tif` path, are refused.
 
+## 16. Check a path for a known sync folder
+
+`sync-check` warns when a path is under a known cloud-sync folder. It does not refuse the path, it does not create a project, and it writes nothing. A missed or wrong result does not make the folder safe.
+
+```bash
+uv run prw sync-check "$DEMO"
+```
+
+Exit `0`. `record` is `SyncCheck`. `path` is the resolved path. When nothing matches, there is no `match` key and `message` is `No known sync folder detected. That does not make the folder safe.`
+
+When the path is inside a known root, `match.provider` names it and `message` is `This folder is inside NAME. Unpublished images may upload. Choose another folder if that is not intended.` `match.root` is the resolved root. `match.reason` says which rule matched.
+
+The check is best effort. On macOS it looks at `~/Library/Mobile Documents`, each directory in `~/Library/CloudStorage`, `~/Dropbox`, `~/OneDrive*`, `~/Google Drive`, and `~/Box`. On Windows it reads `OneDrive`, `OneDriveConsumer`, and `OneDriveCommercial`, and it looks at `~\Dropbox`, `~\iCloudDrive`, and `~\Google Drive`. On Linux it looks at `~/Dropbox`, `~/Nextcloud`, `~/ownCloud`, `~/OneDrive`, and `~/gdrive`. Dropbox's own `info.json` is read when it is present. `PRW_SYNC_ROOTS` adds more roots: absolute paths, or paths starting with `~`, separated by `:` (`;` on Windows). A Desktop or Documents folder that iCloud or OneDrive "Known Folder Move" syncs is detected on Windows, because that path sits under OneDrive, and is not detected reliably on macOS. A name that only resembles a root, such as `~/Dropboxes`, does not match.
+
 ## What this build leaves for later
 
 [Roadmap](ROADMAP.md) phases after the current CLI are still ahead:
@@ -547,7 +561,7 @@ Exit `0`. `record` is `LanguageScores`. `status` is `completed`. `envelope.algor
 - A line detector. `recognize` stores a machine reading and does not score it. `language` scores graphemes you already have. It does not detect lines and it does not report language-score quality. `character-error` reports the synthetic-fixture rate under the frozen abbreviation policy. That rate is not a handwriting measurement and it is not the language-score quality metric.
 - Readings, assemblies, and HTR in the Qt window. The review window shows ranked joins only. Detection, search, and later HTR stay off the UI thread when they arrive. A worker process is still open.
 - Scholarly export.
-- A stored project. The format is [ADR-0007](adr/0007-project-persistence.md) option 3. The CLI does not write `manifest.json` or `originals/`.
+- A stored project. The format is [ADR-0007](adr/0007-project-persistence.md) option 3. The CLI does not write `manifest.json` or `originals/`. `sync-check` is not run when a project is created, and it is not run for an export directory or a model cache.
 
 Human outline correction is a stored record in [ADR-0013](adr/0013-human-outline-correction.md). This CLI has no command that writes one. Validation decisions are specified in the [product requirements](PRD.md). This CLI has no command that records accept, reject, or defer.
 

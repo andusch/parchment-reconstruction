@@ -6,7 +6,8 @@ The use cases are ``prw.ingest``, ``prw.frames``, ``prw.provenance``,
 ``prw.join_rank``, ``prw.join_recall``, ``prw.assembly_search``,
 ``prw.assembly_rank``, ``prw.placement_error``,
 ``prw.assembly_join_presence``, ``prw.recognize``,
-``prw.synthetic_line``, ``prw.character_error``, and ``prw.language``.
+``prw.synthetic_line``, ``prw.character_error``, ``prw.language``, and
+``prw.syncroot``.
 Command names and flags are unfrozen. They are not a stable interface.
 The project format is still Q-ENG-01 in ``docs/OPEN_QUESTIONS.md``. This
 module does not import Qt, does not open a network connection, does not
@@ -18,13 +19,17 @@ image and a local ``medium.safetensors`` file. It does not download
 weights. ``character-error`` reports character error rate for a line
 fixture. It does not download weights. The synthetic reader uses no model.
 ``language`` scores hypotheses a physical gate already admitted. It does
-not download weights and it does not create a join.
+not download weights and it does not create a join. ``sync-check`` warns
+when a path is under a known cloud-sync root (``prw.syncroot``). It reads
+this machine's home directory and environment, never refuses, and writes
+nothing.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import uuid
 from collections.abc import Mapping, Sequence
@@ -116,6 +121,12 @@ from prw.segment import (
     SegmentedOutline,
     pool_project_id,
 )
+from prw.syncroot import (
+    NO_MATCH_MESSAGE,
+    current_platform,
+    detect,
+    warning_message,
+)
 from prw.synthetic_line import (
     generate_synthetic_lines,
     load_image_manifest,
@@ -144,8 +155,8 @@ def _parser() -> argparse.ArgumentParser:
             "fixture generator, segmentation, caller-supplied scale, outline "
             "agreement, chord edges, pairwise joins, join recall, assembly "
             "search, assembly rank, placement error, end-to-end join "
-            "presence, line recognition, character error, and language "
-            "scoring. Command names are unfrozen "
+            "presence, line recognition, character error, language "
+            "scoring, and the sync-folder check. Command names are unfrozen "
             "and are not a stable interface. The project format is still "
             "Q-ENG-01."
         ),
@@ -331,6 +342,15 @@ def _parser() -> argparse.ArgumentParser:
     language.add_argument("--supplied-text", default=None)
     language.add_argument("--supplied-label", default=None)
     language.add_argument("--supplied-treatment", default=None)
+
+    sync_check = commands.add_parser(
+        "sync-check",
+        help=(
+            "Warn when a path is under a known cloud-sync folder. "
+            "Unfrozen; not a stable interface."
+        ),
+    )
+    sync_check.add_argument("path", type=Path)
     return parser
 
 
@@ -1865,6 +1885,30 @@ def _print_language(result: LanguageScoreRun) -> None:
     )
 
 
+def _cmd_sync_check(args: argparse.Namespace) -> int:
+    match = detect(
+        args.path,
+        home=Path.home(),
+        env=os.environ,
+        platform=current_platform(),
+    )
+    payload: dict[str, Any] = {
+        "record": "SyncCheck",
+        "path": str(args.path.resolve()),
+    }
+    if match is None:
+        payload["message"] = NO_MATCH_MESSAGE
+    else:
+        payload["match"] = {
+            "root": str(match.root),
+            "provider": match.provider,
+            "reason": match.reason,
+        }
+        payload["message"] = warning_message(match)
+    _print_record(payload)
+    return 0
+
+
 _COMMANDS = {
     "verify": _cmd_verify,
     "frame": _cmd_frame,
@@ -1882,6 +1926,7 @@ _COMMANDS = {
     "recognize": _cmd_recognize,
     "character-error": _cmd_character_error,
     "language": _cmd_language,
+    "sync-check": _cmd_sync_check,
 }
 
 

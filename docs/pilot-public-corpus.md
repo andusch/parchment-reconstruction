@@ -35,7 +35,7 @@ For each file, write a text sidecar beside it. The sidecar is an operator note. 
 - `sha256:` plus the lowercase hexadecimal digest of the unchanged bytes
 - attribution line when the license requires one, or `absent` when it does not
 
-Leave the downloaded bytes unchanged. CC0 would allow redistribution. This repository still refuses the files. Do not place the directory under a cloud-sync folder when the copy should stay on the machine. [Q-PRI-01](SECURITY_AND_PRIVACY.md#q-pri-01) is closed by [ADR-0018](adr/0018-sync-root-warning.md): warn when the path is under a known sync root. Detection is not implemented here, and project creation is not refused.
+Leave the downloaded bytes unchanged. CC0 would allow redistribution. This repository still refuses the files. Do not place the directory under a cloud-sync folder when the copy should stay on the machine. [Q-PRI-01](SECURITY_AND_PRIVACY.md#q-pri-01) is closed by [ADR-0018](adr/0018-sync-root-warning.md): warn when the path is under a known sync root. `prw sync-check` reports a known root and does not refuse. This note does not call it.
 
 `prw verify` accepts a file whose first four bytes are `II*\x00` or `MM\x00*` and records media type `image/tiff`. Any other prefix is an unsupported media type. The command hashes bytes. It does not decode pixels.
 

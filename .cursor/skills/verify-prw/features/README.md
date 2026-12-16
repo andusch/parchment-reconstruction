@@ -12,7 +12,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 - Require the line `prw-verify ready <run-id>` before exporting variables or driving a feature.
 - The instance is `$TMPDIR/prw-verify/<run-id>/`. It is outside the checkout. Its seed is one synthetic leaf: missing-fragment percentage `0`, edge erosion `0`, rotation `0`, lighting variation `0`, random seed `3`, and `code-version` equal to `git rev-parse HEAD` at launch.
 - Export doctor fields with `eval "$(uv run python .cursor/skills/verify-prw/verify_prw.py exports --run RUN_ID)"`.
-- Run `doctor --run "$RUN_ID"` and require `prw-verify doctor ok`, version `0.0.0`, and a `commands` line of `agree,assemble,assembly-rank,character-error,edge,frame,generate,join-presence,language,placement-error,provenance,rank,recall,recognize,segment,verify`.
+- Run `doctor --run "$RUN_ID"` and require `prw-verify doctor ok`, version `0.0.0`, and a `commands` line of `agree,assemble,assembly-rank,character-error,edge,frame,generate,join-presence,language,placement-error,provenance,rank,recall,recognize,segment,sync-check,verify`.
 - Drive only the instance this launch created. A second run id is a second instance. The same run id refuses a concurrent drive.
 - There is no port, account, or project database. Do not open `data/`, `scans/`, `real_data/`, or a TIFF inside the checkout.
 - `prw-review` and `prw-workbench` are separate console scripts. They are not names on the `commands` line. The review-window and workbench-window features drive them. `--program` defaults to `prw`.
@@ -65,5 +65,6 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Recognize a line](./recognize-line.md) covers a missing weight path and a missing htr group. It does not download weights.
 - [Report character error](./character-error.md) covers the frozen synthetic line fixture, the first character-error report, and a missing weight path. It does not download weights.
 - [Score language](./language-score.md) covers an admitted count, a repeated run, a physical exclusion, a hypothesis with no grapheme, and supplied letters that lack a treatment.
+- [Check a sync folder](./sync-check.md) covers a synthetic Dropbox path and a path under no known root. It warns and does not refuse.
 - [Review ranked joins](./review-window.md) covers help, an offscreen list of hypotheses, the pixel-space (unscaled) list when no scale is supplied, Load synthetic pair, a BenchmarkLabel path, and a missing image.
 - [Open the workbench window](./workbench-window.md) covers help and the nine launch flags, an offscreen list of hypotheses with Reject hypothesis, Keep as hypothesis, and Defer, the pixel-space (unscaled) list, the Rank joins button, Load synthetic pair, a BenchmarkLabel path, a missing image, and a single scale flag.

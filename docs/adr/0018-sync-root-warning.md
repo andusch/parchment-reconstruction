@@ -20,6 +20,13 @@ This record does not implement detection. Pilot-05 writes no project directory a
 - The operator remains responsible for the directory until that warning exists.
 - [Q-PRI-02](../OPEN_QUESTIONS.md#q-pri-02) and [Q-PRI-03](../OPEN_QUESTIONS.md#q-pri-03) stay open.
 
+## Amendment
+
+- Date: 2026-12-16
+- Status stays Accepted.
+- Andu accepted the wider scope: the same warning covers the export directory and the model cache directory.
+- `prw.syncroot` and `prw sync-check PATH` report a known root and do not refuse. Project creation, export, and the model cache do not call them yet.
+
 ## Related
 
 - [SECURITY_AND_PRIVACY.md](../SECURITY_AND_PRIVACY.md#q-pri-01)

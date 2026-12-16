@@ -252,8 +252,8 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Status.** Closed by [ADR-0018](adr/0018-sync-root-warning.md). Andu decided on 9 December 2026 (Asia/Hong_Kong).
 - **Owning document.** [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md#q-pri-01)
 - **Question.** Should the app warn when the project directory is inside a cloud-sync folder?
-- **Decision.** Warn when the path is under a known sync root. Project creation is not refused. This close-out does not implement detection. Pilot-05 still writes no project directory and does not detect a sync folder.
-- **Blocks.** Nothing further for the warning policy. The P7 warning is not implemented.
+- **Decision.** Warn when the path is under a known sync root. Project creation is not refused. `prw sync-check` reports a known root. Pilot-05 still writes no project directory, and creating a project does not call the check.
+- **Blocks.** Nothing further for the warning policy. The warning is not shown on project creation, export, or the model cache.
 
 ### Q-PRI-02
 

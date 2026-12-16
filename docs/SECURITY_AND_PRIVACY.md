@@ -24,7 +24,7 @@ The workbench is a local application. It has no telemetry endpoint and no accoun
 
 - **Accidental commit.** A source image, a project database, or an export is added to Git.
 - **Agent ingestion.** An assistant session reads `data/`, `scans/`, `real_data/`, a TIFF, or a model-weight file and copies content into a transcript or a commit.
-- **Cloud-sync folders.** A project directory placed under a synced desktop or drive uploads unpublished images. The app warns when the path is under a known sync root ([Q-PRI-01](#q-pri-01), [ADR-0018](adr/0018-sync-root-warning.md)). Detection is not implemented. Project creation is not refused.
+- **Cloud-sync folders.** A project directory placed under a synced desktop or drive uploads unpublished images. The app warns when the path is under a known sync root ([Q-PRI-01](#q-pri-01), [ADR-0018](adr/0018-sync-root-warning.md)). `prw sync-check` reports a known root and does not refuse. Project creation, export, and the model cache do not call that check yet.
 - **Logs.** A log line includes a full path, pixel values, or a reading presented without its epistemic class.
 - **Model runtime.** A future HTR library checks a license server or downloads weights. That is a network call and is not approved. See [ADR-0001](adr/0001-local-only-processing.md) and [ADR-0010](adr/0010-local-greek-htr-runtime.md).
 - **Export.** A bundle leaves the machine with unpublished images or with hypotheses labeled as the original text.
@@ -38,7 +38,7 @@ The workbench is a local application. It has no telemetry endpoint and no accoun
 - Model files, when a later phase is allowed to use them, stay on the local machine and are recorded by hash in the provenance envelope.
 - Exports are labeled as hypotheses and carry epistemic class, text status, and hashes. The scholar chooses what leaves the machine.
 - Source bytes stay immutable. Validation decisions do not overwrite hypotheses. Checksums are verified before use.
-- A project path under a known sync root draws a warning. The app does not refuse to create the project. Detection of sync roots is not implemented in this checkout ([ADR-0018](adr/0018-sync-root-warning.md)).
+- A project path under a known sync root draws a warning. The app does not refuse to create the project. `prw sync-check PATH` reports a known root ([ADR-0018](adr/0018-sync-root-warning.md)). Nothing else in this checkout calls it.
 - A museum or archive restriction, if the project must store one, is [Q-PRI-03](#q-pri-03). No such field is defined.
 
 ## What the local user controls
@@ -51,9 +51,9 @@ The project directory is the retention boundary. Removing the directory removes 
 
 Should the app warn when the project directory is inside a cloud-sync folder?
 
-Closed by [ADR-0018](adr/0018-sync-root-warning.md). Andu decided on 9 December 2026 (Asia/Hong_Kong). Warn when the path is under a known sync root. Project creation is not refused. This close-out does not implement detection. Pilot-05 still writes no project directory and does not detect a sync folder. A missed or wrong detection does not make a sync folder safe.
+Closed by [ADR-0018](adr/0018-sync-root-warning.md). Andu decided on 9 December 2026 (Asia/Hong_Kong). Warn when the path is under a known sync root. Project creation is not refused. `prw sync-check` reports a known root. Pilot-05 still writes no project directory, and creating a project does not call the check. A missed or wrong detection does not make a sync folder safe.
 
-- Blocks: nothing further for the warning policy. The P7 warning is not implemented.
+- Blocks: nothing further for the warning policy. The warning is not shown on project creation, export, or the model cache.
 
 ### Q-PRI-02
 
