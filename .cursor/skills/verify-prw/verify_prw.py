@@ -54,6 +54,7 @@ EXPECTED_COMMANDS = (
     "recall",
     "recognize",
     "segment",
+    "sync-check",
     "verify",
 )
 SEED_ARGUMENTS = (
