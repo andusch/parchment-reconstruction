@@ -5,7 +5,9 @@
 - Schema version: `1` (described; stored in `manifest.json` when a project exists)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
-A stored project writes `schema_version: 1` in `manifest.json`. A later change is a migration from version `1`, with migration tests. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3, which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01): SQLite records through the standard-library `sqlite3` module, content-addressed original files, and append-only triggers that reject UPDATE and DELETE on hypothesis tables. This description names that shape and does not define the tables. The byte rule is already decided: after ingest, the `originals/` copy is the authoritative byte source.
+A stored project writes `schema_version: 1` and `project_id` in `manifest.json`. Records live in `records.sqlite` through the standard-library `sqlite3` module, one table per entity below. `originals/` stores the authoritative bytes. The file name is the lowercase SHA-256 hex digest, and the path does not encode a join, a page, or a reading. `observations/`, `runs/`, `validations/`, and `exports/` are directories in the accepted layout. Schema version 1 does not write records into them. `migrate_0_to_1` creates the tables on an empty database: SQLite `user_version` 0 and no application tables. Triggers reject UPDATE and DELETE on the hypothesis tables and on the other evidence tables. A later change is a migration from version `1`, with migration tests. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3, which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01). Schema version 1 does not add `supersedes_id` or `text_line_id` on readings, operator or session columns on assemblies, or a working-reconstruction table.
+
+`fragment.project_id`, `coordinate_frame.origin`, and `grapheme_hypothesis.position` are stored because those id rules already use them. `position` is a zero-based grapheme index, not a line-order index. After ingest, the `originals/` copy is the authoritative byte source.
 
 Every timestamp is UTC ISO-8601. Timestamps are metadata. They are never an input to an id. A hash value is `sha256:` followed by lowercase hexadecimal. The prefix is the algorithm identifier. Where a hash does not apply, the stored token is `absent`. An empty string is not a hash value.
 
@@ -214,6 +216,7 @@ A free affine fit. It is stored so the fit can be audited. It is never used for 
 | `unit` | `px` for `source_pixels`, `mm` for the millimetre frames |
 | `owner_id` | Source image, fragment, or the project page frame |
 | `establishing_outline_revision_id` | Set only for `fragment_local_mm`. The outline revision whose polygon centroid is the origin. Not updated when that revision is superseded |
+| `origin` | The origin coordinate the id already includes. `(0, 0)` for `source_pixels` and `page_global_mm`. The establishing polygon's centroid for `fragment_local_mm` |
 
 `source_pixels` is owned by one source image. Its origin is the top-left pixel. `fragment_local_mm` is owned by one fragment, and it does not exist until the establishing outline revision exists. Its origin is the area centroid of the polygon cited by `establishing_outline_revision_id`. A repeated closing vertex is not a second vertex. That citation does not change. The mask is that polygon. It is not a `FragmentExtent`. `page_global_mm` is owned by the project, through the one `PageFrame`. Its origin is the corner with the smallest x and the smallest y, at coordinate (0, 0). Width and height ranges are measured from that origin. An assembly does not own a page frame. Origin and axes are [ADR-0011](adr/0011-frame-conventions.md). The fields on this row repeat that decision. They do not choose a different origin. [Q-SCI-11](OPEN_QUESTIONS.md#q-sci-11) and [Q-SCI-12](OPEN_QUESTIONS.md#q-sci-12) are closed.
 
@@ -251,6 +254,7 @@ Identity of a physical piece. The label is an inventory label, not a conclusion.
 | Field | Required content |
 | --- | --- |
 | `id` | UUIDv5 over the project identity and the catalog label |
+| `project_id` | The project identity the id already uses. The manifest stores the same id |
 | `label` | Opaque label |
 | `identification_status` | `catalogued` (from an owner inventory or manifest), `detected` (machine-proposed), or `confirmed` (human-reviewed detection) |
 
@@ -432,10 +436,11 @@ A token sequence of grapheme ids, attached to a fragment or an assembly, with `h
 | `run_id` | Null when `producer` is `human`. Set when a run produced the row. When it is set, the id includes it |
 | `operator_id` | Set when `producer` is `human` |
 | `session_id` | Set when `producer` is `human` |
+| `position` | Zero-based index in the parent reading. It keeps a repeated letter a distinct row. It is not a line-order index |
 
 `missing` is not a grapheme status. A gap is a [GapRegion](#gapregion) on a page hypothesis. Show-through is [Q-SCI-06](#q-sci-06).
 
-The reading id includes grapheme ids, and the grapheme id includes the reading id, so the two sentences cite each other. The in-memory records hash the reading id from the run id and the reading fields other than `grapheme_ids`, plus the ordered NFC texts. Each grapheme id hashes the run id, that reading id, the zero-based position, and the grapheme content. The position keeps a repeated letter a distinct row. It is not a line-order index. No project file stores these rows, so there is no migration.
+The reading id includes grapheme ids, and the grapheme id includes the reading id, so the two sentences cite each other. The in-memory records hash the reading id from the run id and the reading fields other than `grapheme_ids`, plus the ordered NFC texts. Each grapheme id hashes the run id, that reading id, the zero-based position, and the grapheme content. The position keeps a repeated letter a distinct row. It is not a line-order index. The stored row includes `position`. Schema version 1 creates that column. It does not add `supersedes_id` or `text_line_id` on the reading.
 
 ### ValidationDecision
 

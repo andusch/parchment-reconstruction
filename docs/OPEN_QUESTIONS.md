@@ -252,8 +252,8 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Status.** Closed by [ADR-0018](adr/0018-sync-root-warning.md). Andu decided on 9 December 2026 (Asia/Hong_Kong).
 - **Owning document.** [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md#q-pri-01)
 - **Question.** Should the app warn when the project directory is inside a cloud-sync folder?
-- **Decision.** Warn when the path is under a known sync root. Project creation is not refused. `prw sync-check` reports a known root. Pilot-05 still writes no project directory, and creating a project does not call the check.
-- **Blocks.** Nothing further for the warning policy. The warning is not shown on project creation, export, or the model cache.
+- **Decision.** Warn when the path is under a known sync root. Project creation is not refused. `prw sync-check` reports a known root. `prw project init` and opening a project run the same check. An export directory or a model-cache path is checked when that path is passed.
+- **Blocks.** Nothing further for the warning policy. The warning is shown on project creation and on open. It is also shown for an export directory or a model-cache path when that path is passed.
 
 ### Q-PRI-02
 
@@ -281,7 +281,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Why it matters.** The store is the project format. Changing it later requires a migration and stop-and-ask.
 - **Options.** A directory of content-addressed files plus JSON records; a single SQLite database with originals stored as files beside it; SQLite for records and content-addressed files for originals, which is the layout sketched in the architecture.
 - **Decision.** Option 3. SQLite records use the standard-library `sqlite3` module. Original images are content-addressed files. Append-only storage is enforced by triggers that reject UPDATE and DELETE on hypothesis tables. This close-out does not write the schema, the triggers, or a migration. No new runtime dependency is added.
-- **Blocks.** Nothing further for the project-format choice. The store is not implemented. Pilot-05 keeps the review session in memory and writes no project directory. Changing the layout later still requires a migration and stop-and-ask.
+- **Blocks.** Nothing further for the project-format choice. Schema version 1 is `prw.store`. Pilot-05 keeps the review session in memory unless a caller opens a project. Changing the layout later still requires a migration and stop-and-ask.
 
 ### Q-ENG-02
 
@@ -310,7 +310,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Status.** Closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md) and [PILOT-03](../tasks/PILOT-03.md).
 - **Owning document.** [ADR-0014](adr/0014-stdlib-lossless-tiff.md)
 - **Decision.** No new runtime dependency. `struct` and `zlib` from the Python standard library read classic lossless TIFF. The synthetic fixture layout keeps decoder `synthetic_uncompressed_tiff` version `1`. Every other accepted master records `lossless_tiff` version `1`. Epistemic class is unchanged. Header resolution is not `pixels_per_mm`.
-- **Blocks.** Nothing further for the TIFF library. Refused layouts are in the ADR. The project format is [ADR-0007](adr/0007-project-persistence.md), which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01). The store is not implemented.
+- **Blocks.** Nothing further for the TIFF library. Refused layouts are in the ADR. The project format is [ADR-0007](adr/0007-project-persistence.md), which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01). Schema version 1 is `prw.store`.
 
 ### Q-ENG-06
 

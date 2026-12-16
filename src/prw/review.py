@@ -4,7 +4,8 @@ The rank order is ``physical_join_order``. This module does not score joins
 and does not read ``benchmarks/``. A join stays epistemic class ``hypothesis``.
 A validation decision is appended. It does not rewrite the join and it does
 not drop another join from the list. The session is not a project directory.
-``Q-ENG-01`` stays open.
+A project is optional. This module does not open one. The project format
+is ADR-0007 option 3.
 
 The actor string ``local-operator`` is one local operator. ``Q-PRD-01`` stays
 open, and the session does not store a person's name.
