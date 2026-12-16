@@ -112,14 +112,23 @@ class WorkerClient:
         *,
         cancel_on_stage: str | None = None,
         kill_on_stage: str | None = None,
+        timeout: float | None = None,
     ) -> WorkerResult:
         """Spawn a worker, run ``rank``, and return when the job finishes.
 
         ``cancel_on_stage`` sends ``{cancel: id}`` when that progress stage
         is announced. ``kill_on_stage`` waits until that stage has started,
         sends cancel, and kills the process if it is still alive when the
-        grace period ends.
+        grace period ends. ``timeout`` is a caller's deadline in seconds.
+        When it expires first, the child is killed and the run is
+        ``worker_terminated``. ``None`` waits until the protocol ends.
         """
+        if timeout is not None and (
+            isinstance(timeout, bool) or not isinstance(timeout, int | float)
+        ):
+            raise TypeError("The worker timeout is a number of seconds.")
+        if timeout is not None and timeout < 0:
+            raise ValueError("The worker timeout is zero or positive.")
         job_id = str(uuid.uuid4())
         command = worker_command()
         process = subprocess.Popen(
@@ -166,7 +175,13 @@ class WorkerClient:
         killed = False
         terminal: dict[str, Any] | None = None
         saw_exit = False
-        while terminal is None:
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while terminal is None and not killed:
+            if deadline is not None and time.monotonic() >= deadline:
+                if process.poll() is None:
+                    process.kill()
+                killed = True
+                break
             try:
                 line = lines.get(timeout=0.05)
             except Empty:

@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import subprocess
 import sys
+import threading
 import uuid
 from pathlib import Path
 
@@ -208,7 +210,7 @@ def test_worker_process_rank_matches_in_process_join_ids(tmp_path: Path) -> None
     request = _request(_pair(tmp_path))
     plain = load_ranked_joins(request)
     assert isinstance(plain, ReviewSession)
-    result = WorkerClient().run_rank(request)
+    result = WorkerClient().run_rank(request, timeout=60)
     assert result.event == "result"
     assert result.session is not None
     assert result.join_ids() == plain.hypothesis_ids()
@@ -219,7 +221,7 @@ def test_worker_process_rank_matches_in_process_join_ids(tmp_path: Path) -> None
 
 def test_worker_cancel_keeps_partial_rows(tmp_path: Path) -> None:
     request = _request(_pair(tmp_path))
-    result = WorkerClient().run_rank(request, cancel_on_stage="scale")
+    result = WorkerClient().run_rank(request, cancel_on_stage="scale", timeout=60)
     assert result.event == "cancelled"
     assert result.stage == "scale"
     assert result.run is not None
@@ -231,7 +233,9 @@ def test_worker_cancel_keeps_partial_rows(tmp_path: Path) -> None:
 
 def test_hard_kill_records_worker_terminated(tmp_path: Path) -> None:
     request = _request(_pair(tmp_path))
-    result = WorkerClient(grace_period=0).run_rank(request, kill_on_stage="segment")
+    result = WorkerClient(grace_period=0).run_rank(
+        request, kill_on_stage="segment", timeout=60
+    )
     assert result.event == "failure"
     assert result.reason == WORKER_TERMINATED
     assert result.run is not None
@@ -240,6 +244,16 @@ def test_hard_kill_records_worker_terminated(tmp_path: Path) -> None:
     blob = json.loads(result.run.provenance.parameter_blob)
     assert blob["reason"] == "worker_terminated"
     assert stderr_is_ids_and_hashes(result.stderr)
+
+
+def test_deadline_kills_the_child(tmp_path: Path) -> None:
+    request = _request(_pair(tmp_path))
+    result = WorkerClient().run_rank(request, timeout=0)
+    assert result.event == "failure"
+    assert result.reason == WORKER_TERMINATED
+    assert result.run is not None
+    blob = json.loads(result.run.provenance.parameter_blob)
+    assert blob["reason"] == "worker_terminated"
 
 
 def test_one_job_at_a_time(tmp_path: Path) -> None:
@@ -275,9 +289,24 @@ def test_one_job_at_a_time(tmp_path: Path) -> None:
             dumps({"id": second, "job": "rank", "params": params, "v": 1}) + "\n"
         )
         process.stdin.flush()
+        incoming: queue.Queue[str] = queue.Queue()
+
+        def _read_stdout() -> None:
+            assert process.stdout is not None
+            while True:
+                line = process.stdout.readline()
+                if line == "":
+                    incoming.put("")
+                    return
+                incoming.put(line)
+
+        threading.Thread(target=_read_stdout, daemon=True).start()
         seen: list[dict[str, object]] = []
         for _ in range(8):
-            line = process.stdout.readline()
+            try:
+                line = incoming.get(timeout=10)
+            except queue.Empty:
+                break
             if line == "":
                 break
             seen.append(loads(line))
@@ -298,6 +327,7 @@ def test_worker_imports_no_pyside_kraken_or_torch() -> None:
         capture_output=True,
         text=True,
         check=False,
+        timeout=60,
     )
     assert completed.returncode == 0, completed.stderr
     assert json.loads(completed.stdout) == []
@@ -310,6 +340,7 @@ def test_process_executor_ranks_off_the_ui_thread(tmp_path: Path) -> None:
         text=True,
         check=False,
         env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+        timeout=120,
     )
     assert completed.returncode == 0, completed.stderr
     report = json.loads(completed.stdout)
