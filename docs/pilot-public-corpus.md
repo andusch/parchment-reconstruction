@@ -25,7 +25,7 @@ PILOT="${TMPDIR:-/tmp}/prw-pilot-corpus"
 mkdir -p "$PILOT/downloads"
 ```
 
-For each file, write a text sidecar beside it. The sidecar is an operator note. It is not a provenance envelope, not a `BenchmarkLabel`, and not a project record. [Q-ENG-01](OPEN_QUESTIONS.md#q-eng-01) is closed by [ADR-0007](adr/0007-project-persistence.md). The CLI still does not write `manifest.json` or `originals/`. Suggested fields:
+For each file, write a text sidecar beside it. The sidecar is an operator note. It is not a provenance envelope, not a `BenchmarkLabel`, and not a project record. [Q-ENG-01](OPEN_QUESTIONS.md#q-eng-01) is closed by [ADR-0007](adr/0007-project-persistence.md). `prw project init` writes `manifest.json` and `originals/` in a directory the operator chooses. This sidecar is not that directory. Suggested fields:
 
 - source name
 - object or file URL

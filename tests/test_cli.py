@@ -5,6 +5,7 @@ import contextlib
 import inspect
 import io
 import json
+import os
 import subprocess
 import sys
 import time
@@ -34,7 +35,7 @@ def _run(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_help_names_seventeen_commands() -> None:
+def test_help_names_eighteen_commands() -> None:
     import prw.cli as cli
 
     subparsers = next(
@@ -53,6 +54,7 @@ def test_help_names_seventeen_commands() -> None:
         "join-presence",
         "language",
         "placement-error",
+        "project",
         "provenance",
         "rank",
         "recall",
@@ -1741,3 +1743,69 @@ def test_rank_finishes_on_a_dense_outline(tmp_path: Path) -> None:
     )
     assert "pixels_per_mm" not in claimed.stdout
     assert "25.4" not in claimed.stdout
+
+
+def test_project_init_then_verify(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    project = tmp_path / "project"
+    export_dir = tmp_path / "export-slot"
+    cache = tmp_path / "model-cache"
+    env = os.environ.copy()
+    env["HOME"] = str(home)
+    env["USERPROFILE"] = str(home)
+    env["LOCALAPPDATA"] = str(home / "AppData" / "Local")
+    for name in (
+        "PRW_SYNC_ROOTS",
+        "OneDrive",
+        "OneDriveConsumer",
+        "OneDriveCommercial",
+    ):
+        env.pop(name, None)
+    init = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "prw.cli",
+            "project",
+            "init",
+            str(project),
+            "--export-dir",
+            str(export_dir),
+            "--model-cache",
+            str(cache),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+    assert init.returncode == 0, init.stderr
+    created = json.loads(init.stdout)
+    assert created["record"] == "ProjectInit"
+    assert created["schema_version"] == 1
+    assert "No known sync folder detected" in init.stderr
+    assert not export_dir.exists()
+    assert not cache.exists()
+    verified = subprocess.run(
+        [sys.executable, "-m", "prw.cli", "project", "verify", str(project)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+    assert verified.returncode == 0, verified.stderr
+    report = json.loads(verified.stdout)
+    assert report["record"] == "ProjectVerify"
+    assert report["ok"] is True
+    assert report["problems"] == []
+    assert report["original_count"] == 0
+    info = subprocess.run(
+        [sys.executable, "-m", "prw.cli", "project", "info", str(project)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+    assert info.returncode == 0, info.stderr
+    assert json.loads(info.stdout)["table_count"] == 26

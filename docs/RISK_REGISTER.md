@@ -84,7 +84,7 @@ Each entry stays open while its residual status says open. Some controls are alr
 - **What can go wrong.** A run draws random numbers and does not record the seed.
 - **Consequence.** A ranked list cannot be tied back to source hashes and parameters.
 - **Current mitigation.** A deterministic algorithm omits `random_seed` and records that absence in the reproducibility key. An algorithm that uses randomness must store the seed. Calling an unseeded random generator is a defect. [ADR-0004](adr/0004-immutable-sources-and-provenance.md).
-- **Residual status.** Open until a stored project records the envelope. In-memory envelopes exist. The project format is accepted by [ADR-0007](adr/0007-project-persistence.md), which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01). The store is not implemented.
+- **Residual status.** Open until a rank or another algorithm writes its envelope into a project. The store can record an envelope. Rank still keeps its session in memory. The project format is accepted by [ADR-0007](adr/0007-project-persistence.md), which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01). Schema version 1 is `prw.store`.
 
 ## R-11
 

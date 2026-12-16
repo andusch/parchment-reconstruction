@@ -40,7 +40,7 @@ git check-ignore -v -- data/image.tif scans/image.tif real_data/image.tif image.
 
 `git status` in the checkout does not list `$HOME/prw-pilot`. A listing of the leaf means the leaf is inside the checkout.
 
-The leaf directory is a plain folder. It is not named `originals`. It does not contain `manifest.json`, `image_manifest.json`, or `benchmarks/`. `prw verify` reads the path you pass and writes nothing. [Q-ENG-01](OPEN_QUESTIONS.md#q-eng-01) is closed by [ADR-0007](adr/0007-project-persistence.md). The CLI still does not write `manifest.json` or `originals/`.
+The leaf directory is a plain folder. It is not named `originals`. It does not contain `manifest.json`, `image_manifest.json`, or `benchmarks/`. `prw verify` reads the path you pass and writes nothing. [Q-ENG-01](OPEN_QUESTIONS.md#q-eng-01) is closed by [ADR-0007](adr/0007-project-persistence.md). `prw project init` writes `manifest.json` and `originals/` in a directory the operator chooses. This leaf is not that directory.
 
 Keep the directory off a cloud-sync folder when the copy should stay on this machine. [Q-PRI-01](SECURITY_AND_PRIVACY.md#q-pri-01) is closed by [ADR-0018](adr/0018-sync-root-warning.md): warn when the path is under a known sync root. `prw sync-check` reports a known root and does not refuse. This import path does not call it.
 
@@ -83,7 +83,7 @@ A missing path exits `2`. Stdout is empty. Stderr says `<path> is not a fixture 
 
 ## Scale
 
-`prw --help` names seventeen commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `edge`, `frame`, `generate`, `join-presence`, `language`, `placement-error`, `provenance`, `rank`, `recall`, `recognize`, `segment`, `sync-check`, and `verify`. None of them is a scale store. `recognize` reads a line image and a local `medium.safetensors`. It does not download weights. `character-error` reports a synthetic-fixture character error rate and does not download weights. `language` scores graphemes the caller already has. It does not download weights.
+`prw --help` names eighteen commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `edge`, `frame`, `generate`, `join-presence`, `language`, `placement-error`, `project`, `provenance`, `rank`, `recall`, `recognize`, `segment`, `sync-check`, and `verify`. None of them is a scale store. `recognize` reads a line image and a local `medium.safetensors`. It does not download weights. `character-error` reports a synthetic-fixture character error rate and does not download weights. `language` scores graphemes the caller already has. It does not download weights.
 
 Scale reaches the pixel commands as two flags supplied together: `--pixels-per-mm` and `--uncertainty`. The flags are accepted on `segment`, `edge`, `rank`, `recall`, `assemble`, `assembly-rank`, `placement-error`, and `join-presence`. One flag without the other exits `2`, stdout is empty, and stderr is `pixels_per_mm and uncertainty are supplied together.` `pixels_per_mm` is a positive finite number. `uncertainty` is zero or a positive finite number, in the same units. The caller-supplied scale records producer `human`. The number is a measurement you supply. The algorithm does not recover a scale from the file.
 

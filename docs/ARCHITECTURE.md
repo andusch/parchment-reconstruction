@@ -11,7 +11,7 @@ The workbench is a local desktop application. Scholars import scans, inspect ran
 
 ## Non-goals
 
-This document does not choose a geometry library. That choice is [Q-ENG-04](#q-eng-04). The project store is [Q-ENG-01](#q-eng-01), closed by [ADR-0007](adr/0007-project-persistence.md): SQLite records through the standard-library `sqlite3` module, content-addressed original files, and append-only triggers that reject UPDATE and DELETE on hypothesis tables. The store is not implemented here. The HTR runtime is [Q-ENG-03](#q-eng-03), closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md). [P5-02](../tasks/P5-02.md) adds Kraken >= 7.1.0 in the optional `htr` group. That group is not installed by default, and the default process does not download weights. The TIFF reader is [Q-ENG-05](#q-eng-05), closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md). Packaging is [Q-ENG-02](#q-eng-02), closed by [P1-01](../tasks/P1-01.md). The default process has no network client except the explicit model fetch approved by [ADR-0019](adr/0019-htr-weight-fetch.md). That fetch is not in this checkout. See [ADR-0001](adr/0001-local-only-processing.md).
+This document does not choose a geometry library. That choice is [Q-ENG-04](#q-eng-04). The project store is [Q-ENG-01](#q-eng-01), closed by [ADR-0007](adr/0007-project-persistence.md): SQLite records through the standard-library `sqlite3` module, content-addressed original files, and append-only triggers that reject UPDATE and DELETE on hypothesis tables. The store is `prw.store`. The HTR runtime is [Q-ENG-03](#q-eng-03), closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md). [P5-02](../tasks/P5-02.md) adds Kraken >= 7.1.0 in the optional `htr` group. That group is not installed by default, and the default process does not download weights. The TIFF reader is [Q-ENG-05](#q-eng-05), closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md). Packaging is [Q-ENG-02](#q-eng-02), closed by [P1-01](../tasks/P1-01.md). The default process has no network client except the explicit model fetch approved by [ADR-0019](adr/0019-htr-weight-fetch.md). That fetch is not in this checkout. See [ADR-0001](adr/0001-local-only-processing.md).
 
 ## Layering
 
@@ -58,11 +58,12 @@ Use cases call these boundaries. The Qt shell does not import algorithm modules 
 
 ## Project directory
 
-This layout is the accepted project format under [ADR-0007](adr/0007-project-persistence.md) option 3, which closes [Q-ENG-01](#q-eng-01). Records live in SQLite through the standard-library `sqlite3` module. Originals are content-addressed files. Append-only storage is triggers that reject UPDATE and DELETE on hypothesis tables. This section names that shape. It does not define the tables or the migration. The directory is not written in this checkout.
+This layout is the accepted project format under [ADR-0007](adr/0007-project-persistence.md) option 3, which closes [Q-ENG-01](#q-eng-01). Records live in `records.sqlite` through the standard-library `sqlite3` module. Originals are content-addressed files. Append-only storage is triggers that reject UPDATE and DELETE on hypothesis tables. `prw.store` writes the directory. `migrate_0_to_1` creates schema version 1 on an empty database. The tables are the entities in [DATA_MODEL.md](DATA_MODEL.md).
 
 ```text
 project/
   manifest.json
+  records.sqlite
   originals/
   observations/
   runs/
@@ -71,11 +72,10 @@ project/
 ```
 
 - `manifest.json` records project identity and `schema_version: 1`.
+- `records.sqlite` stores every schema-version-1 entity. Hypothesis tables reject UPDATE and DELETE.
 - `originals/` stores the authoritative immutable bytes under a content-addressed name derived from the SHA-256. After ingest, later reads use this copy. The path does not encode a join, a page, or a reading.
-- `observations/` stores human observations and protocol exceptions.
-- `runs/` stores algorithm runs, provenance envelopes, and hypotheses.
-- `validations/` stores validation decisions and scholarly restorations.
-- `exports/` stores bundles a scholar chose to write. Exports are generated files, not sources.
+- `observations/`, `runs/`, and `validations/` are directories in this layout. Schema version 1 stores those records in `records.sqlite`, not as files in the directories.
+- `exports/` is the directory a later export would write. This build does not write an export.
 
 A path is an address. Scientific conclusions live in records, not in path segments.
 
@@ -131,7 +131,7 @@ Content-addressed files, SQLite, or both?
 Closed by [ADR-0007](adr/0007-project-persistence.md). Andu decided on 2026-12-16. Option 3. SQLite records use the standard-library `sqlite3` module. Original images are content-addressed files. Append-only storage is enforced by triggers that reject UPDATE and DELETE on hypothesis tables. The store is the project format. Changing it later requires a migration and stop-and-ask. This close-out does not write the schema, the triggers, or a migration. No new runtime dependency is added.
 
 - Options: a directory of content-addressed files plus JSON records; a single SQLite database with originals stored as files beside it; SQLite for records and content-addressed files for originals, which is the layout sketched above.
-- Blocks: nothing further for the project-format choice. The store is not implemented. Pilot-05 keeps the review session in memory and writes no project directory. Changing the layout later still requires a migration and stop-and-ask.
+- Blocks: nothing further for the project-format choice. Schema version 1 is `prw.store`. Pilot-05 keeps the review session in memory unless a caller opens a project. Changing the layout later still requires a migration and stop-and-ask.
 
 ### Q-ENG-02
 
@@ -139,7 +139,7 @@ What is the minimum Python version and the packaging layout?
 
 Closed by [P1-01](../tasks/P1-01.md). No ADR: the question does not touch evidence semantics, project format, a public API, or privacy policy. Minimum Python is 3.12. The layout is `src/`. The distribution name is `parchment-workbench`. The import package is `prw`.
 
-- Blocks: nothing further for packaging. The project format is accepted by [ADR-0007](adr/0007-project-persistence.md), which closes [Q-ENG-01](#q-eng-01). The store is not implemented. TIFF reading is [Q-ENG-05](#q-eng-05), closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md).
+- Blocks: nothing further for packaging. The project format is accepted by [ADR-0007](adr/0007-project-persistence.md), which closes [Q-ENG-01](#q-eng-01). Schema version 1 is `prw.store`. TIFF reading is [Q-ENG-05](#q-eng-05), closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md).
 
 ### Q-ENG-03
 
@@ -164,7 +164,7 @@ Which TIFF and image libraries are allowed, including license?
 
 Closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md) and [PILOT-03](../tasks/PILOT-03.md). No new runtime dependency. Classic lossless TIFF is read with the standard library. The synthetic fixture layout keeps decoder `synthetic_uncompressed_tiff` version `1`. Other accepted masters use `lossless_tiff` version `1`.
 
-- Blocks: nothing further for the TIFF library. Layouts the pixel commands still refuse are listed in that ADR and in [pilot-import-path.md](pilot-import-path.md). The project format is [ADR-0007](adr/0007-project-persistence.md), which closes [Q-ENG-01](#q-eng-01). The store is not implemented.
+- Blocks: nothing further for the TIFF library. Layouts the pixel commands still refuse are listed in that ADR and in [pilot-import-path.md](pilot-import-path.md). The project format is [ADR-0007](adr/0007-project-persistence.md), which closes [Q-ENG-01](#q-eng-01). Schema version 1 is `prw.store`.
 
 ### Q-ENG-06
 

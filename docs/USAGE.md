@@ -3,7 +3,7 @@
 - Status: Active
 - Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 
-This guide runs the commands that exist in version `0.0.0`. The headless console is `prw`. The review window is `prw-review`. The workbench window is `prw-workbench`. Command names and flags are unfrozen. They are not a stable interface. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3: SQLite records and content-addressed originals. This build does not write a project directory.
+This guide runs the commands that exist in version `0.0.0`. The headless console is `prw`. The review window is `prw-review`. The workbench window is `prw-workbench`. Command names and flags are unfrozen. They are not a stable interface. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3: SQLite records and content-addressed originals. `prw project init` writes that directory. The other commands stay in memory.
 
 Terms are defined in the [glossary](DATA_MODEL.md#glossary). A ranked row is a hypothesis. The first row is the highest score in that list.
 
@@ -37,7 +37,7 @@ Stdout of each command below is one JSON object, with sorted keys and no insigni
 uv run prw --help
 ```
 
-The help text names these seventeen commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `edge`, `frame`, `generate`, `join-presence`, `language`, `placement-error`, `provenance`, `rank`, `recall`, `recognize`, `segment`, `sync-check`, `verify`.
+The help text names these eighteen commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `edge`, `frame`, `generate`, `join-presence`, `language`, `placement-error`, `project`, `provenance`, `rank`, `recall`, `recognize`, `segment`, `sync-check`, `verify`.
 
 ## 2. Generate a synthetic leaf
 
@@ -554,7 +554,24 @@ When the path is inside a known root, `match.provider` names it and `message` is
 
 The check is best effort. On macOS it looks at `~/Library/Mobile Documents`, each directory in `~/Library/CloudStorage`, `~/Dropbox`, `~/OneDrive*`, `~/Google Drive`, and `~/Box`. On Windows it reads `OneDrive`, `OneDriveConsumer`, and `OneDriveCommercial`, and it looks at `~\Dropbox`, `~\iCloudDrive`, and `~\Google Drive`. On Linux it looks at `~/Dropbox`, `~/Nextcloud`, `~/ownCloud`, `~/OneDrive`, and `~/gdrive`. Dropbox's own `info.json` is read when it is present. `PRW_SYNC_ROOTS` adds more roots: absolute paths, or paths starting with `~`, separated by `:` (`;` on Windows). A Desktop or Documents folder that iCloud or OneDrive "Known Folder Move" syncs is detected on Windows, because that path sits under OneDrive, and is not detected reliably on macOS. A name that only resembles a root, such as `~/Dropboxes`, does not match.
 
-## 17. Model weights
+## 17. Create a project directory
+
+`project` writes a directory the operator chooses. `init` creates `manifest.json`, `records.sqlite`, and `originals/`. `info` reads the project id and schema version. `verify` checks the manifest, the schema, and the bytes under `originals/`. The other commands do not open a project. Rank, the review window, and the workbench stay in memory.
+
+```bash
+uv run prw project init "$DEMO/project"
+uv run prw project verify "$DEMO/project"
+```
+
+Exit `0` for both. `init` has `record` `ProjectInit` and `schema_version` `1`. `verify` has `record` `ProjectVerify`, `ok` true, and `problems` an empty array. `manifest.json` and `records.sqlite` exist. `originals/` exists and is empty until an original is stored.
+
+stderr is the sync-folder check. When nothing matches, the line is `No known sync folder detected. That does not make the folder safe.` When the path is inside a known root, the line is `This folder is inside NAME. Unpublished images may upload. Choose another folder if that is not intended.` The command still exits `0`. It does not refuse.
+
+`--export-dir` and `--model-cache` run the same check on those paths. They do not create the paths, an export, or a model cache. Omit them and only the project path is checked.
+
+`info` prints `record` `ProjectInfo` and `table_count` `26`. Opening a directory that is not a project exits `2`.
+
+## 18. Model weights
 
 This build has no `prw model` command. `recognize`, `character-error`, and `language` still do not download weights. [ADR-0019](adr/0019-htr-weight-fetch.md) is the approval for one later fetch, and that fetch is not in this checkout.
 
@@ -569,7 +586,7 @@ Line detection uses the segmenter bundled with locked Kraken 7.1.1. That choice 
 - A line detector. Line detection, when it arrives, uses the segmenter bundled with locked Kraken 7.1.1. That choice adds no second download. `recognize` stores a machine reading and does not score it. `language` scores graphemes you already have. It does not detect lines and it does not report language-score quality. `character-error` reports the synthetic-fixture rate under the frozen abbreviation policy. That rate is not a handwriting measurement and it is not the language-score quality metric.
 - Readings, assemblies, and HTR in the Qt window. The review window shows ranked joins only. Detection, search, and later HTR stay off the UI thread when they arrive. A worker process is still open.
 - Scholarly export.
-- A stored project. The format is [ADR-0007](adr/0007-project-persistence.md) option 3. The CLI does not write `manifest.json` or `originals/`. `sync-check` is not run when a project is created, and it is not run for an export directory or a model cache.
+- Writing a rank, a reading, or an assembly into the project. `prw project` creates schema version 1 and checks it. The rank commands and both windows stay in memory. An export writer and a model cache are not in this build. Passing `--export-dir` or `--model-cache` only runs the sync-folder check.
 
 Human outline correction is a stored record in [ADR-0013](adr/0013-human-outline-correction.md). This CLI has no command that writes one. Validation decisions are specified in the [product requirements](PRD.md). This CLI has no command that records accept, reject, or defer.
 

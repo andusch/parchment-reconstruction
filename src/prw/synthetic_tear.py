@@ -204,7 +204,7 @@ def require_fixture_destination(path: Path) -> Path:
     A project evidence database is refused: ``originals/`` and the other
     directory names in the ADR-0007 sketch, and any destination already
     inside a directory that holds ``manifest.json``. This refusal does not
-    accept a project format. Q-ENG-01 stays open.
+    write a project. The project format is ADR-0007 option 3.
     """
     if not isinstance(path, Path):
         raise TypeError("A fixture destination is a path.")

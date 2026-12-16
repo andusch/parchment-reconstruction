@@ -9,9 +9,13 @@ Headless use cases live in ``prw.ingest``, ``prw.frames``, ``prw.outlines``,
 ``prw.segment``, ``prw.scale``, ``prw.outline_agreement``,
 ``prw.join_recall``, ``prw.placement_error``,
 ``prw.assembly_join_presence``, ``prw.recognize``, ``prw.synthetic_line``,
-``prw.character_error``, ``prw.language``, ``prw.review``, and ``prw.codec``.
+``prw.character_error``, ``prw.language``, ``prw.review``, ``prw.codec``,
+and ``prw.store``.
 ``prw.codec`` encodes and decodes the in-memory evidence records as canonical
-JSON. It does not write a project directory.
+JSON. It does not write a project directory. ``prw.store`` writes one when
+a caller asks: ``manifest.json``, content-addressed ``originals/``, and
+SQLite records. The project format is ADR-0007 option 3. A caller that
+does not open a project keeps every current path in memory.
 ``python -m prw.cli`` calls ingest, frames, provenance, the synthetic fixture
 generator, segmentation, caller-supplied scale, outline agreement, chord
 edges, pairwise joins, join recall, assembly search, assembly rank,
@@ -25,7 +29,7 @@ PySide6-Essentials is installed. That command is unfrozen.
 ``prw.fixture_tiff`` reads that writer's uncompressed grayscale layout.
 ``prw.lossless_tiff`` reads other classic lossless TIFF masters. Command
 names are unfrozen and are not a stable interface. The project format is
-still Q-ENG-01 in ``docs/OPEN_QUESTIONS.md``.
+ADR-0007 option 3, implemented by ``prw.store``.
 """
 
 __version__ = "0.0.0"

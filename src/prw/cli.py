@@ -6,12 +6,13 @@ The use cases are ``prw.ingest``, ``prw.frames``, ``prw.provenance``,
 ``prw.join_rank``, ``prw.join_recall``, ``prw.assembly_run``,
 ``prw.assembly_search``, ``prw.assembly_rank``, ``prw.placement_error``,
 ``prw.assembly_join_presence``, ``prw.recognize``,
-``prw.synthetic_line``, ``prw.character_error``, ``prw.language``, and
-``prw.syncroot``.
+``prw.synthetic_line``, ``prw.character_error``, ``prw.language``,
+``prw.syncroot``, and ``prw.store``.
 Command names and flags are unfrozen. They are not a stable interface.
-The project format is still Q-ENG-01 in ``docs/OPEN_QUESTIONS.md``. This
-module does not import Qt, does not open a network connection, does not
-start a worker, and does not write ``manifest.json`` or ``originals/``.
+The project format is ADR-0007 option 3. ``project init`` writes
+``manifest.json``, content-addressed ``originals/``, and ``records.sqlite``.
+The other commands do not. This module does not import Qt, does not open a
+network connection, and does not start a worker.
 A pool image is one repeated flag with a label and an existing path. A
 missing path is an error that lists the fragment names in the sibling
 ``image_manifest.json``. The recognizer reads one operator-supplied line
@@ -112,6 +113,7 @@ from prw.scale import (
     ScaleLog,
     record_claimed_resolution,
 )
+from prw.schema import ENTITY_TABLES, SCHEMA_VERSION, StoreError
 from prw.segment import (
     FILL_WITHOUT_4_INTERIOR,
     FRAME_MODE_SUPPORT,
@@ -120,6 +122,11 @@ from prw.segment import (
     SegmentationLog,
     SegmentedOutline,
     pool_project_id,
+)
+from prw.store import (
+    SyncNotice,
+    init_project,
+    open_project,
 )
 from prw.syncroot import (
     NO_MATCH_MESSAGE,
@@ -156,9 +163,11 @@ def _parser() -> argparse.ArgumentParser:
             "agreement, chord edges, pairwise joins, join recall, assembly "
             "search, assembly rank, placement error, end-to-end join "
             "presence, line recognition, character error, language "
-            "scoring, and the sync-folder check. Command names are unfrozen "
-            "and are not a stable interface. The project format is still "
-            "Q-ENG-01."
+            "scoring, the sync-folder check, and project init, info, and "
+            "verify. Command names are unfrozen and are not a stable "
+            "interface. The project format is ADR-0007 option 3. "
+            "project writes manifest.json, originals/, and records.sqlite. "
+            "The other commands do not."
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -351,6 +360,32 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     sync_check.add_argument("path", type=Path)
+
+    project = commands.add_parser(
+        "project",
+        help=(
+            "Create, describe, or check a project directory. "
+            "Unfrozen; not a stable interface."
+        ),
+    )
+    project_commands = project.add_subparsers(dest="project_command", required=True)
+    project_init = project_commands.add_parser(
+        "init",
+        help="Create manifest.json, originals/, and records.sqlite.",
+    )
+    project_info = project_commands.add_parser(
+        "info",
+        help="Print the project id and schema version.",
+    )
+    project_verify = project_commands.add_parser(
+        "verify",
+        help="Check the manifest, the schema, and original bytes.",
+    )
+    for subcommand in (project_init, project_info, project_verify):
+        subcommand.add_argument("path", type=Path)
+        subcommand.add_argument("--export-dir", type=Path, default=None)
+        subcommand.add_argument("--model-cache", type=Path, default=None)
+    project_init.add_argument("--project-id", default=None)
     return parser
 
 
@@ -1786,6 +1821,105 @@ def _print_language(result: LanguageScoreRun) -> None:
     )
 
 
+def _cmd_project(args: argparse.Namespace) -> int:
+    """Run ``project init``, ``info``, or ``verify``. A sync warning does not refuse."""
+    try:
+        if args.project_command == "init":
+            store = init_project(
+                args.path,
+                project_id=_parse_project_id(args.project_id),
+                **_project_check_arguments(args),
+            )
+            record = "ProjectInit"
+        else:
+            store = open_project(args.path, **_project_check_arguments(args))
+            record = (
+                "ProjectInfo" if args.project_command == "info" else "ProjectVerify"
+            )
+    except StoreError as exc:
+        _emit_sync_notices(_notices_from(exc))
+        print(str(exc), file=sys.stderr)
+        return 2
+    try:
+        _emit_sync_notices(store.notices)
+        if args.project_command == "verify":
+            problems = store.verify()
+            originals = store.root / "originals"
+            original_count = sum(1 for path in originals.iterdir() if path.is_file())
+            _print_record(
+                {
+                    "record": record,
+                    "path": str(store.root),
+                    "project_id": store.project_id,
+                    "schema_version": SCHEMA_VERSION,
+                    "ok": not problems,
+                    "problems": list(problems),
+                    "original_count": original_count,
+                    "sync": _sync_payload(store.notices),
+                }
+            )
+            return 0 if not problems else 1
+        payload: dict[str, Any] = {
+            "record": record,
+            "path": str(store.root),
+            "project_id": store.project_id,
+            "schema_version": SCHEMA_VERSION,
+            "sync": _sync_payload(store.notices),
+        }
+        if args.project_command == "init":
+            payload["manifest"] = "manifest.json"
+            payload["records"] = "records.sqlite"
+            payload["originals"] = "originals"
+        else:
+            payload["table_count"] = len(ENTITY_TABLES)
+        _print_record(payload)
+        return 0
+    finally:
+        store.close()
+
+
+def _project_check_arguments(args: argparse.Namespace) -> dict[str, Any]:
+    return {
+        "home": Path.home(),
+        "env": os.environ,
+        "platform": current_platform(),
+        "export_dir": args.export_dir,
+        "model_cache": args.model_cache,
+    }
+
+
+def _parse_project_id(text: str | None) -> uuid.UUID | None:
+    if text is None:
+        return None
+    try:
+        return uuid.UUID(text)
+    except ValueError as exc:
+        raise ValueError("project_id is a UUID.") from exc
+
+
+def _notices_from(exc: StoreError) -> tuple[SyncNotice, ...]:
+    return tuple(item for item in exc.notices if isinstance(item, SyncNotice))
+
+
+def _emit_sync_notices(notices: tuple[SyncNotice, ...]) -> None:
+    for notice in notices:
+        print(notice.message, file=sys.stderr)
+
+
+def _sync_payload(notices: tuple[SyncNotice, ...]) -> list[dict[str, Any]]:
+    payload: list[dict[str, Any]] = []
+    for notice in notices:
+        item: dict[str, Any] = {
+            "role": notice.role,
+            "path": notice.path,
+            "message": notice.message,
+        }
+        if notice.provider is not None:
+            item["provider"] = notice.provider
+        payload.append(item)
+    return payload
+
+
 def _cmd_sync_check(args: argparse.Namespace) -> int:
     match = detect(
         args.path,
@@ -1827,6 +1961,7 @@ _COMMANDS = {
     "recognize": _cmd_recognize,
     "character-error": _cmd_character_error,
     "language": _cmd_language,
+    "project": _cmd_project,
     "sync-check": _cmd_sync_check,
 }
 

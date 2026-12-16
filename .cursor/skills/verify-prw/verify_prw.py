@@ -49,6 +49,7 @@ EXPECTED_COMMANDS = (
     "join-presence",
     "language",
     "placement-error",
+    "project",
     "provenance",
     "rank",
     "recall",
