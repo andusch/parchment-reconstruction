@@ -14,8 +14,11 @@ scale bar names the rank frame's unit (``mm`` with a measured scale,
 The shell calls only headless use cases through ``prw.workbench``: one load
 runs on a ``QThread`` and never enters ``load_ranked_joins`` on the UI
 thread, mirroring ADR-0005 and ADR-0015. The window never scores a join;
-every row stays a hypothesis and rank 1 is never a mate. Closing the
-window waits for the running load. Cancellation and a worker process stay
+every row stays a hypothesis and rank 1 is never a mate. The status bar
+shows one label, ``local-operator`` and this window's session id. There is
+no role field. Scholar, imaging operator, and benchmark operator are jobs,
+not stored roles. Closing the window waits for the running load.
+Cancellation and a worker process stay
 [Q-ENG-06](../../docs/OPEN_QUESTIONS.md#q-eng-06).
 """
 
@@ -145,6 +148,9 @@ class WorkbenchWindow(QMainWindow):
         self.frame_label = QLabel("frame — · unit —")
         self.status_label = QLabel("Add images, then rank joins.")
         self.hypothesis_label = QLabel(HYPOTHESIS_REMINDER)
+        self.session_id = str(uuid.uuid4())
+        self.operator_label = QLabel(f"{LOCAL_OPERATOR} · {self.session_id}")
+        self.operator_label.setObjectName("operatorSession")
         bar = self.statusBar()
         bar.addWidget(self.frame_label)
         bar.addWidget(self.status_label, stretch=1)
@@ -153,6 +159,7 @@ class WorkbenchWindow(QMainWindow):
         self.project_label.setVisible(False)
         bar.addPermanentWidget(self.project_label)
         bar.addPermanentWidget(self.hypothesis_label)
+        bar.addPermanentWidget(self.operator_label)
 
         self._build_fragments_dock()
         self._build_joins_dock()
