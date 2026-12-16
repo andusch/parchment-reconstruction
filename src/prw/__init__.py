@@ -8,7 +8,9 @@ Headless use cases live in ``prw.ingest``, ``prw.frames``, ``prw.outlines``,
 ``prw.segment``, ``prw.scale``, ``prw.outline_agreement``,
 ``prw.join_recall``, ``prw.placement_error``,
 ``prw.assembly_join_presence``, ``prw.recognize``, ``prw.synthetic_line``,
-``prw.character_error``, ``prw.language``, and ``prw.review``.
+``prw.character_error``, ``prw.language``, ``prw.review``, and ``prw.codec``.
+``prw.codec`` encodes and decodes the in-memory evidence records as canonical
+JSON. It does not write a project directory.
 ``python -m prw.cli`` calls ingest, frames, provenance, the synthetic fixture
 generator, segmentation, caller-supplied scale, outline agreement, chord
 edges, pairwise joins, join recall, assembly search, assembly rank,
