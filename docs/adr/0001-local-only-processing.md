@@ -24,3 +24,9 @@ The default application processes data on the local machine. It includes no tele
 - [Q-ENG-03](../OPEN_QUESTIONS.md#q-eng-03)
 - [Q-PRI-01](../OPEN_QUESTIONS.md#q-pri-01), closed by [ADR 0018](0018-sync-root-warning.md)
 - [ADR 0010](0010-local-greek-htr-runtime.md)
+
+## Amendment
+
+- Date: 2026-12-16
+- Status stays Accepted.
+- [ADR 0019](0019-htr-weight-fetch.md) is the explicit approval for one user-initiated HTTPS GET of the pinned PP-OCRv6 medium file. Every other network or cloud call stays unapproved. The fetch is not implemented here.

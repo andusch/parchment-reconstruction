@@ -26,7 +26,7 @@ The workbench is a local application. It has no telemetry endpoint and no accoun
 - **Agent ingestion.** An assistant session reads `data/`, `scans/`, `real_data/`, a TIFF, or a model-weight file and copies content into a transcript or a commit.
 - **Cloud-sync folders.** A project directory placed under a synced desktop or drive uploads unpublished images. The app warns when the path is under a known sync root ([Q-PRI-01](#q-pri-01), [ADR-0018](adr/0018-sync-root-warning.md)). `prw sync-check` reports a known root and does not refuse. Project creation, export, and the model cache do not call that check yet.
 - **Logs.** A log line includes a full path, pixel values, or a reading presented without its epistemic class.
-- **Model runtime.** A future HTR library checks a license server or downloads weights. That is a network call and is not approved. See [ADR-0001](adr/0001-local-only-processing.md) and [ADR-0010](adr/0010-local-greek-htr-runtime.md).
+- **Implicit or unpinned downloads.** An HTR library checks a license server, or a process fetches weights without a user request, from a host other than `zenodo.org`, or without the pin [ADR-0019](adr/0019-htr-weight-fetch.md) requires. [ADR-0001](adr/0001-local-only-processing.md) still forbids every other network call. The one approved action is a user-initiated HTTPS GET of the pinned file. It is not implemented in this checkout. See [ADR-0010](adr/0010-local-greek-htr-runtime.md).
 - **Export.** A bundle leaves the machine with unpublished images or with hypotheses labeled as the original text.
 
 ## Controls
@@ -34,8 +34,9 @@ The workbench is a local application. It has no telemetry endpoint and no accoun
 - [`.gitignore`](../.gitignore) excludes `data/`, `scans/`, `real_data/`, TIFF sources, `models/`, `exports/`, and the listed weight extensions. Exclusion is not a substitute for care when force-adding files.
 - Agents do not read those paths. Tests, when they exist, use synthetic fixtures. See [AGENTS.md](../AGENTS.md).
 - Logs record identifiers and hashes. They omit pixel buffers and omit source-file paths when an id is enough.
-- The default process has no telemetry, no auto-update network call, and no network client. See [ARCHITECTURE.md](ARCHITECTURE.md).
-- Model files, when a later phase is allowed to use them, stay on the local machine and are recorded by hash in the provenance envelope.
+- The default process has no telemetry and no auto-update network call. It has no network client except the explicit model fetch approved by [ADR-0019](adr/0019-htr-weight-fetch.md). That fetch is not in this checkout. See [ARCHITECTURE.md](ARCHITECTURE.md).
+- The approved fetch is one user-initiated HTTPS GET of `medium.safetensors` from `zenodo.org`. The request carries no project data. CI and tests do not perform it. Weights stay out of Git (`models/`, `*.safetensors`). The cache directory is outside the checkout. A cache under a known sync root is in the warning scope of [ADR-0018](adr/0018-sync-root-warning.md). This checkout does not fetch into that cache.
+- Model files stay on the local machine and are recorded by hash in the provenance envelope. The SHA-256 pin is not committed until Andu confirms it against Zenodo MD5 `e3411a453ce3b9e9efae3f8631d85762`.
 - Exports are labeled as hypotheses and carry epistemic class, text status, and hashes. The scholar chooses what leaves the machine.
 - Source bytes stay immutable. Validation decisions do not overwrite hypotheses. Checksums are verified before use.
 - A project path under a known sync root draws a warning. The app does not refuse to create the project. `prw sync-check PATH` reports a known root ([ADR-0018](adr/0018-sync-root-warning.md)). Nothing else in this checkout calls it.
@@ -43,7 +44,7 @@ The workbench is a local application. It has no telemetry endpoint and no accoun
 
 ## What the local user controls
 
-The project directory is the retention boundary. Removing the directory removes the local copy. The application does not send a copy elsewhere unless a future change to this policy is explicitly approved.
+The project directory is the retention boundary. Removing the directory removes the local copy. The application does not send a project copy elsewhere. [ADR-0019](adr/0019-htr-weight-fetch.md) approves one GET of a weight file and states that the request carries no project data. That GET is not in this checkout.
 
 ## Open questions
 

@@ -554,11 +554,19 @@ When the path is inside a known root, `match.provider` names it and `message` is
 
 The check is best effort. On macOS it looks at `~/Library/Mobile Documents`, each directory in `~/Library/CloudStorage`, `~/Dropbox`, `~/OneDrive*`, `~/Google Drive`, and `~/Box`. On Windows it reads `OneDrive`, `OneDriveConsumer`, and `OneDriveCommercial`, and it looks at `~\Dropbox`, `~\iCloudDrive`, and `~\Google Drive`. On Linux it looks at `~/Dropbox`, `~/Nextcloud`, `~/ownCloud`, `~/OneDrive`, and `~/gdrive`. Dropbox's own `info.json` is read when it is present. `PRW_SYNC_ROOTS` adds more roots: absolute paths, or paths starting with `~`, separated by `:` (`;` on Windows). A Desktop or Documents folder that iCloud or OneDrive "Known Folder Move" syncs is detected on Windows, because that path sits under OneDrive, and is not detected reliably on macOS. A name that only resembles a root, such as `~/Dropboxes`, does not match.
 
+## 17. Model weights
+
+This build has no `prw model` command. `recognize`, `character-error`, and `language` still do not download weights. [ADR-0019](adr/0019-htr-weight-fetch.md) is the approval for one later fetch, and that fetch is not in this checkout.
+
+The approved action is one user-initiated HTTPS GET of `medium.safetensors` (PP-OCRv6 medium, Zenodo record 21788410, Apache-2.0, 63.8 MB). Nothing else on the network is approved. The GET is never implicit, and it does not run in CI or in tests. The SHA-256 is not recorded in this checkout. Andu runs the first fetch and confirms that digest against Zenodo MD5 `e3411a453ce3b9e9efae3f8631d85762` before any pin is committed. The cache, when the fetch exists, sits outside the repository. Weights stay out of Git. The request carries no project data.
+
+Line detection uses the segmenter bundled with locked Kraken 7.1.1. That choice adds no second download.
+
 ## What this build leaves for later
 
 [Roadmap](ROADMAP.md) phases after the current CLI are still ahead:
 
-- A line detector. `recognize` stores a machine reading and does not score it. `language` scores graphemes you already have. It does not detect lines and it does not report language-score quality. `character-error` reports the synthetic-fixture rate under the frozen abbreviation policy. That rate is not a handwriting measurement and it is not the language-score quality metric.
+- A line detector. Line detection, when it arrives, uses the segmenter bundled with locked Kraken 7.1.1. That choice adds no second download. `recognize` stores a machine reading and does not score it. `language` scores graphemes you already have. It does not detect lines and it does not report language-score quality. `character-error` reports the synthetic-fixture rate under the frozen abbreviation policy. That rate is not a handwriting measurement and it is not the language-score quality metric.
 - Readings, assemblies, and HTR in the Qt window. The review window shows ranked joins only. Detection, search, and later HTR stay off the UI thread when they arrive. A worker process is still open.
 - Scholarly export.
 - A stored project. The format is [ADR-0007](adr/0007-project-persistence.md) option 3. The CLI does not write `manifest.json` or `originals/`. `sync-check` is not run when a project is created, and it is not run for an export directory or a model cache.

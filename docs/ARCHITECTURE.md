@@ -7,11 +7,11 @@
 
 ## Context
 
-The workbench is a local desktop application. Scholars import scans, inspect ranked hypotheses, and record validation decisions. The package is `src/prw`. The headless CLI and the Qt shells call the same use cases. The default process has no network client.
+The workbench is a local desktop application. Scholars import scans, inspect ranked hypotheses, and record validation decisions. The package is `src/prw`. The headless CLI and the Qt shells call the same use cases. The default process has no network client except the explicit model fetch approved by [ADR-0019](adr/0019-htr-weight-fetch.md). That fetch is not in this checkout.
 
 ## Non-goals
 
-This document does not choose a geometry library. That choice is [Q-ENG-04](#q-eng-04). The project store is [Q-ENG-01](#q-eng-01), closed by [ADR-0007](adr/0007-project-persistence.md): SQLite records through the standard-library `sqlite3` module, content-addressed original files, and append-only triggers that reject UPDATE and DELETE on hypothesis tables. The store is not implemented here. The HTR runtime is [Q-ENG-03](#q-eng-03), closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md). [P5-02](../tasks/P5-02.md) adds Kraken >= 7.1.0 in the optional `htr` group. That group is not installed by default, and the default process does not download weights. The TIFF reader is [Q-ENG-05](#q-eng-05), closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md). Packaging is [Q-ENG-02](#q-eng-02), closed by [P1-01](../tasks/P1-01.md). The default process has no network client. See [ADR-0001](adr/0001-local-only-processing.md).
+This document does not choose a geometry library. That choice is [Q-ENG-04](#q-eng-04). The project store is [Q-ENG-01](#q-eng-01), closed by [ADR-0007](adr/0007-project-persistence.md): SQLite records through the standard-library `sqlite3` module, content-addressed original files, and append-only triggers that reject UPDATE and DELETE on hypothesis tables. The store is not implemented here. The HTR runtime is [Q-ENG-03](#q-eng-03), closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md). [P5-02](../tasks/P5-02.md) adds Kraken >= 7.1.0 in the optional `htr` group. That group is not installed by default, and the default process does not download weights. The TIFF reader is [Q-ENG-05](#q-eng-05), closed by [ADR-0014](adr/0014-stdlib-lossless-tiff.md). Packaging is [Q-ENG-02](#q-eng-02), closed by [P1-01](../tasks/P1-01.md). The default process has no network client except the explicit model fetch approved by [ADR-0019](adr/0019-htr-weight-fetch.md). That fetch is not in this checkout. See [ADR-0001](adr/0001-local-only-processing.md).
 
 ## Layering
 
@@ -35,7 +35,7 @@ flowchart LR
 - **Local workers.** Run expensive use cases off the UI thread. P7 uses a worker process that calls the same use-case entry points as the CLI ([Q-ENG-06](#q-eng-06)). The review window still runs rank on a Qt thread. This document does not add that process.
 - **Use cases.** Import, verify, detect, rank joins, assemble, recognize text, score language, record decisions, and export.
 - **Domain model.** Entities in [DATA_MODEL.md](DATA_MODEL.md). Hypothesis ranking and epistemic class live here.
-- **Local adapters.** Filesystem project store, image reading, and the HTR runtime named in [ADR-0010](adr/0010-local-greek-htr-runtime.md). [P5-02](../tasks/P5-02.md) wires that runtime for one operator-supplied line image. Adapters do not open network connections unless a later approval says so. A weight download is not approved.
+- **Local adapters.** Filesystem project store, image reading, and the HTR runtime named in [ADR-0010](adr/0010-local-greek-htr-runtime.md). [P5-02](../tasks/P5-02.md) wires that runtime for one operator-supplied line image. Adapters do not open network connections except the explicit model fetch approved by [ADR-0019](adr/0019-htr-weight-fetch.md). That fetch is not in this checkout.
 
 ## Future package boundaries
 
@@ -89,14 +89,14 @@ The Qt UI thread paints, routes input, and displays progress. Detection, join se
 
 ## Dependency and license gate
 
-A runtime dependency is added only with a documented reason and license, and only after implementation approval when the dependency implies a network download or a privacy-policy change. The HTR runtime choice is [Q-ENG-03](#q-eng-03), closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md). [P5-02](../tasks/P5-02.md) adds Kraken >= 7.1.0 in the optional `htr` group and records the Apache-2.0 package license. The group is not a default group, and installing it is not a weight download. Geometry remains [Q-ENG-04](#q-eng-04). TIFF reading uses the Python standard library, as closed by [Q-ENG-05](#q-eng-05). The review window adds PySide6-Essentials in the `ui` group. Its reason and license are [ADR-0015](adr/0015-thin-review-window.md). `project.dependencies` stays empty. The headless console does not import PySide6. It imports Kraken only when `recognize` or `character-error --model` runs and the `htr` group is installed.
+A runtime dependency is added only with a documented reason and license, and only after implementation approval when the dependency implies a network download or a privacy-policy change. The HTR runtime choice is [Q-ENG-03](#q-eng-03), closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md). [P5-02](../tasks/P5-02.md) adds Kraken >= 7.1.0 in the optional `htr` group and records the Apache-2.0 package license. The group is not a default group, and installing it is not a weight download. Geometry remains [Q-ENG-04](#q-eng-04). TIFF reading uses the Python standard library, as closed by [Q-ENG-05](#q-eng-05). The review window adds PySide6-Essentials in the `ui` group. Its reason and license are [ADR-0015](adr/0015-thin-review-window.md). `project.dependencies` stays empty. The headless console does not import PySide6. It imports Kraken only when `recognize` or `character-error --model` runs and the `htr` group is installed. The explicit model fetch adds no runtime dependency. The later GET uses `urllib` from the standard library. Kraken (Apache-2.0) and PyTorch stay in the optional `htr` group. The weight license stays Apache-2.0, as [ADR-0010](adr/0010-local-greek-htr-runtime.md) records.
 
 ## Error policy
 
 - Checksum mismatch, missing bytes, and unsupported modalities fail the affected source visibly. A checksum mismatch is an `IntegrityFailure`. It is not observed evidence, and it produces no hypotheses for that source.
 - Exceptions propagate with their cause. Bare swallowing is forbidden.
 - A use case returns a real result or a structured failure. It does not return a placeholder outline, a fake reading, or an empty success.
-- The default process does not embed a network client.
+- The default process embeds no network client except the explicit model fetch approved by [ADR-0019](adr/0019-htr-weight-fetch.md). That fetch is not in this checkout.
 
 ## Which ADR owns each structural choice
 
@@ -120,6 +120,7 @@ A runtime dependency is added only with a documented reason and license, and onl
 | Pixel-space review list | [0016](adr/0016-pixel-space-review-list.md) | Accepted |
 | Canvas edits as new placement revisions | [0017](adr/0017-canvas-placement-revisions.md) | Accepted |
 | Warn on a known sync root | [0018](adr/0018-sync-root-warning.md) | Accepted |
+| Explicit model-weight fetch | [0019](adr/0019-htr-weight-fetch.md) | Accepted |
 
 ## Open questions
 
@@ -144,7 +145,7 @@ Closed by [P1-01](../tasks/P1-01.md). No ADR: the question does not touch eviden
 
 HTR runtime: ONNX Runtime, PyTorch, or an external local binary?
 
-Closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md) and [P5-01](../tasks/P5-01.md). The product-facing HTR runtime is Kraken >= 7.1.0. This supersedes an earlier lean toward PyTorch with local weights. Kraken uses PyTorch underneath. A first-party `torch.load` trainer is not the runtime. Weights are the local file `medium.safetensors` (PP-OCRv6 medium). The default process does not download them. [P5-02](../tasks/P5-02.md) adds Kraken >= 7.1.0 in the optional `htr` group and the unfrozen `recognize` command. The group is not a default group. The Kraken package license is Apache-2.0, recorded on that ticket. A weight download remains a separate approval. The weight license is Apache-2.0, recorded in the ADR. The model was chosen because it is the licensed multi-corpus Ancient Greek handwriting model. Licensed alternatives that were found are also Kraken models. The only native `.pt` candidate found had no license on its model card.
+Closed by [ADR-0010](adr/0010-local-greek-htr-runtime.md) and [P5-01](../tasks/P5-01.md). The product-facing HTR runtime is Kraken >= 7.1.0. This supersedes an earlier lean toward PyTorch with local weights. Kraken uses PyTorch underneath. A first-party `torch.load` trainer is not the runtime. Weights are the local file `medium.safetensors` (PP-OCRv6 medium). The default process does not download them. [P5-02](../tasks/P5-02.md) adds Kraken >= 7.1.0 in the optional `htr` group and the unfrozen `recognize` command. The group is not a default group. The Kraken package license is Apache-2.0, recorded on that ticket. A weight download remains a separate approval. The weight license is Apache-2.0, recorded in the ADR. The model was chosen because it is the licensed multi-corpus Ancient Greek handwriting model. Licensed alternatives that were found are also Kraken models. The only native `.pt` candidate found had no license on its model card. Approved by [ADR-0019](adr/0019-htr-weight-fetch.md): one user-initiated HTTPS GET of `medium.safetensors` from zenodo.org. The SHA-256 is not recorded in that approval. Andu confirms it against Zenodo MD5 `e3411a453ce3b9e9efae3f8631d85762` before any pin is committed.
 
 - Blocks: nothing further for the runtime choice. [Q-SCI-16](EVALUATION.md#q-sci-16) is closed by [P5-03](../tasks/P5-03.md). The abbreviation policy is frozen. [P5-04](../tasks/P5-04.md) reports character error rate on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number is a synthetic-fixture result. It does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. P5's official exit criteria are met. [Q-SCI-06](DATA_MODEL.md#q-sci-06) and [Q-SCI-13](DATA_MODEL.md#q-sci-13) stay open and do not block that exit.
 
