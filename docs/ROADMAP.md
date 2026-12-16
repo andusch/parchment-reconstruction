@@ -118,7 +118,7 @@ Ticket [P6-01](../tasks/P6-01.md) is Done. It writes the two approved decisions 
 
 **Non-goals.** Cloud collaboration and automatic publication.
 
-**Blocked by.** Nothing further from [Q-ENG-01](ARCHITECTURE.md#q-eng-01), [Q-ENG-06](ARCHITECTURE.md#q-eng-06), [Q-PRD-01](PRD.md#q-prd-01), [Q-PRD-06](PRD.md#q-prd-06), [Q-PRD-09](PRD.md#q-prd-09), or [Q-PRI-01](SECURITY_AND_PRIVACY.md#q-pri-01). Those questions are closed. [ADR-0007](adr/0007-project-persistence.md) accepts the project format. Schema version 1 is `prw.store`. Rank does not write a project yet. P7's exit criteria are not met. Packaging for macOS, Linux, and Windows is not done. A worker process and canvas editing are not implemented. The sync-folder warning runs on `prw sync-check` and on `prw project`. The labeling risks [R-01](RISK_REGISTER.md#r-01), [R-11](RISK_REGISTER.md#r-11), and [R-15](RISK_REGISTER.md#r-15) apply.
+**Blocked by.** Nothing further from [Q-ENG-01](ARCHITECTURE.md#q-eng-01), [Q-ENG-06](ARCHITECTURE.md#q-eng-06), [Q-PRD-01](PRD.md#q-prd-01), [Q-PRD-06](PRD.md#q-prd-06), [Q-PRD-09](PRD.md#q-prd-09), or [Q-PRI-01](SECURITY_AND_PRIVACY.md#q-pri-01). Those questions are closed. [ADR-0007](adr/0007-project-persistence.md) accepts the project format. Schema version 1 is `prw.store`. Rank does not write a project yet. P7's exit criteria are not met. Packaging for macOS, Linux, and Windows is not done. Canvas editing is not implemented. The workbench can rank in a worker process; the default executor stays the Qt thread. The sync-folder warning runs on `prw sync-check` and on `prw project`. The labeling risks [R-01](RISK_REGISTER.md#r-01), [R-11](RISK_REGISTER.md#r-11), and [R-15](RISK_REGISTER.md#r-15) apply.
 
 ## P8
 

@@ -17,13 +17,15 @@ scale is invented.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import uuid
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Literal, overload
 
 from prw.edge_chord import EdgeChordLog, FailedEdgeChord
 from prw.frames import CoordinateFrame
@@ -38,7 +40,13 @@ from prw.pairwise_join import (
     FragmentChords,
     PairwiseJoinLog,
 )
-from prw.provenance import AlgorithmRun, HypothesisStatus, StatusEvent, StatusStream
+from prw.provenance import (
+    AlgorithmRun,
+    HypothesisStatus,
+    ProvenanceEnvelope,
+    StatusEvent,
+    StatusStream,
+)
 from prw.scale import (
     CalibrationObservation,
     CalibrationTransform,
@@ -294,6 +302,10 @@ class ReviewSession:
     def fragments(self) -> tuple[ReviewFragment, ...]:
         """Loaded outlines, in pool order."""
         return tuple(self._fragments.values())
+
+    def edges(self) -> tuple[ReviewEdge, ...]:
+        """Chords in pool order. The class is ``interpretation``."""
+        return tuple(self._edges.values())
 
     def outline_line(self) -> str:
         """One line naming the loaded outlines and their epistemic class."""
@@ -568,7 +580,130 @@ def failure_line(failure: ReviewFailure) -> str:
     return f"{failure.record}: {failure.detail}"
 
 
-def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
+# Bookkeeping for a rank that did not finish. It is not a score and it does
+# not replace ``pairwise_rigid_join``. A completed rank does not write it.
+WORKER_RANK_ALGORITHM = "worker_rank"
+WORKER_RANK_VERSION = "1"
+
+
+@dataclass(frozen=True, slots=True)
+class RankCancelled:
+    """A rank that stopped between stages.
+
+    ``run.status`` is ``cancelled``. ``records`` are the evidence rows
+    already produced, including that run. They stay. The run is not a
+    completed rank, and it is not a mate.
+    """
+
+    stage: str
+    run: AlgorithmRun
+    records: tuple[object, ...]
+
+
+def stopped_rank_run(
+    request: RankRequest,
+    *,
+    status: Literal["cancelled", "failed"],
+    stage: str,
+    source_hashes: Sequence[str],
+    decoder_name: str,
+    decoder_version: str,
+    reason: str | None = None,
+) -> AlgorithmRun:
+    """One non-completed rank attempt. Status is written once.
+
+    ``reason`` is stored in the parameter blob. ``worker_terminated`` is the
+    hard-kill reason. A cancelled run omits it. The blob is not a new column.
+    """
+    if status not in {"cancelled", "failed"}:
+        raise ValueError("A stopped rank is cancelled or failed.")
+    parameters: dict[str, object] = {
+        "code_version": request.code_version,
+        "foreground_threshold": request.foreground_threshold,
+        "image_labels": [image.label for image in request.images],
+        "job": "rank",
+        "minimum_edge_length_mm": request.minimum_edge_length_mm,
+        "pixels_per_mm": request.pixels_per_mm,
+        "stage": stage,
+        "uncertainty": request.uncertainty,
+    }
+    if request.border_mount_treatment is not None:
+        parameters["border_mount_treatment"] = request.border_mount_treatment
+    if reason is not None:
+        if reason == "":
+            raise ValueError("A stopped rank reason is omitted or non-empty.")
+        parameters["reason"] = reason
+    envelope = ProvenanceEnvelope.create(
+        source_hashes=tuple(sorted(source_hashes)),
+        parameters=parameters,
+        algorithm_name=WORKER_RANK_ALGORITHM,
+        algorithm_version=WORKER_RANK_VERSION,
+        code_version=request.code_version,
+        decoder_name=decoder_name,
+        decoder_version=decoder_version,
+    )
+    return AlgorithmRun.create(
+        envelope,
+        status=status,
+        started_at=request.recorded_at,
+    )
+
+
+def _presented_hash(payload: bytes) -> str:
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def _stop_rank(
+    request: RankRequest,
+    stage: str,
+    *,
+    should_cancel: Callable[[], bool] | None,
+    on_stage: Callable[[str], None] | None,
+    records: list[object],
+    source_hashes: list[str],
+    decoder_name: str,
+    decoder_version: str,
+) -> RankCancelled | None:
+    """Announce ``stage``, then stop when a cancel is waiting.
+
+    The announcement happens first so a parent can answer the progress line
+    before the next stage reads a source. A caller that passes neither
+    callback leaves the success path unchanged.
+    """
+    if on_stage is not None:
+        on_stage(stage)
+    if should_cancel is None or not should_cancel():
+        return None
+    run = stopped_rank_run(
+        request,
+        status="cancelled",
+        stage=stage,
+        source_hashes=source_hashes,
+        decoder_name=decoder_name,
+        decoder_version=decoder_version,
+    )
+    return RankCancelled(stage=stage, run=run, records=(*records, run))
+
+
+@overload
+def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure: ...
+
+
+@overload
+def load_ranked_joins(
+    request: RankRequest,
+    *,
+    should_cancel: Callable[[], bool] | None = None,
+    on_stage: Callable[[str], None] | None = None,
+) -> ReviewSession | ReviewFailure | RankCancelled: ...
+
+
+def load_ranked_joins(
+    request: RankRequest,
+    *,
+    should_cancel: Callable[[], bool] | None = None,
+    on_stage: Callable[[str], None] | None = None,
+) -> ReviewSession | ReviewFailure | RankCancelled:
     """Segment, scale, trace, and rank one pool.
 
     Detected fragments are confirmed before pairing, which is the same
@@ -585,13 +720,30 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
     edges: list[ReviewEdge] = []
     chords: list[FragmentChords] = []
     frames: list[CoordinateFrame] = []
+    kept: list[object] = []
+    source_hashes: list[str] = []
+    decoder_name = "unreached"
+    decoder_version = "0"
     for image in request.images:
+        stopped = _stop_rank(
+            request,
+            "segment",
+            should_cancel=should_cancel,
+            on_stage=on_stage,
+            records=kept,
+            source_hashes=source_hashes,
+            decoder_name=decoder_name,
+            decoder_version=decoder_version,
+        )
+        if stopped is not None:
+            return stopped
         with image.path.open("rb") as handle:
             presented = handle.read(MAX_INPUT_BYTES + 1)
         if len(presented) > MAX_INPUT_BYTES:
             raise ValueError(
                 f"The image path exceeds the {MAX_INPUT_BYTES}-byte input cap."
             )
+        source_hashes.append(_presented_hash(presented))
         segmented = SegmentationLog().segment(
             presented,
             project_id=pool_project_id(image.label),
@@ -606,6 +758,29 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
             return failure
         if not isinstance(segmented, SegmentedOutline):
             raise TypeError("Segmentation returned an unknown record.")
+        decoder_name = segmented.run.provenance.decoder_name
+        decoder_version = segmented.run.provenance.decoder_version
+        kept.extend(
+            (
+                segmented.fragment,
+                segmented.frame,
+                segmented.outline,
+                segmented.run,
+                segmented.proposed,
+            )
+        )
+        stopped = _stop_rank(
+            request,
+            "scale",
+            should_cancel=should_cancel,
+            on_stage=on_stage,
+            records=kept,
+            source_hashes=source_hashes,
+            decoder_name=decoder_name,
+            decoder_version=decoder_version,
+        )
+        if stopped is not None:
+            return stopped
         placed = ScaleLog().apply(
             segmented.outline,
             segmented.frame,
@@ -625,32 +800,52 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
             envelope = segmented.run.provenance
             observation = None
             transform = None
-            traced = EdgeChordLog().build_tractable(
-                outline,
-                frame,
-                envelope,
-                minimum_edge_length_px=0.0,
-                code_version=request.code_version,
-                recorded_at=request.recorded_at,
-            )
+            minimum_edge_px: float | None = 0.0
+            minimum_edge_mm: float | None = None
         elif isinstance(placed, ScaledOutline):
             outline = placed.outline
             frame = placed.frame
             envelope = placed.run.provenance
             observation = placed.observation
             transform = placed.transform
-            traced = EdgeChordLog().build_tractable(
-                outline,
-                frame,
-                envelope,
-                minimum_edge_length_mm=request.minimum_edge_length_mm,
-                code_version=request.code_version,
-                recorded_at=request.recorded_at,
+            minimum_edge_px = None
+            minimum_edge_mm = request.minimum_edge_length_mm
+            kept.extend(
+                (
+                    placed.outline,
+                    placed.frame,
+                    placed.observation,
+                    placed.transform,
+                    placed.run,
+                    placed.proposed,
+                )
             )
         else:
             raise TypeError("Scale returned an unknown record.")
+        stopped = _stop_rank(
+            request,
+            "edge_chord",
+            should_cancel=should_cancel,
+            on_stage=on_stage,
+            records=kept,
+            source_hashes=source_hashes,
+            decoder_name=decoder_name,
+            decoder_version=decoder_version,
+        )
+        if stopped is not None:
+            return stopped
+        traced = EdgeChordLog().build_tractable(
+            outline,
+            frame,
+            envelope,
+            code_version=request.code_version,
+            recorded_at=request.recorded_at,
+            minimum_edge_length_px=minimum_edge_px,
+            minimum_edge_length_mm=minimum_edge_mm,
+        )
         if isinstance(traced, FailedEdgeChord):
             return ReviewFailure("FailedEdgeChord", "no edge")
+        kept.extend((traced.run, traced.frame, *traced.edges, *traced.proposed))
         if isinstance(placed, UnscaledOutline):
             records = ChordRecords(
                 edge_run=traced.run,
@@ -700,6 +895,18 @@ def load_ranked_joins(request: RankRequest) -> ReviewSession | ReviewFailure:
                 records=records,
             )
         )
+    stopped = _stop_rank(
+        request,
+        "pairwise_join",
+        should_cancel=should_cancel,
+        on_stage=on_stage,
+        records=kept,
+        source_hashes=source_hashes,
+        decoder_name=decoder_name,
+        decoder_version=decoder_version,
+    )
+    if stopped is not None:
+        return stopped
     proposed = PairwiseJoinLog().propose(
         chords,
         code_version=request.code_version,

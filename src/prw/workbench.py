@@ -174,6 +174,19 @@ def load_workbench_pool(request: RankRequest) -> WorkbenchLoad:
     cap) propagate from ``load_ranked_joins`` as ``ValueError``.
     """
     outcome = load_ranked_joins(request)
+    return assemble_workbench_load(request, outcome)
+
+
+def assemble_workbench_load(
+    request: RankRequest,
+    outcome: ReviewSession | ReviewFailure,
+) -> WorkbenchLoad:
+    """Decode pixels for a rank that already finished. Runs off the UI thread.
+
+    The rank itself is ``load_ranked_joins``. A worker process returns that
+    outcome and the parent calls this function so pixel bytes stay in the
+    GUI process. ``outcome`` is not re-ranked.
+    """
     rasters: list[PoolRaster] = []
     presented: dict[str, bytes] = {}
     for image in request.images:

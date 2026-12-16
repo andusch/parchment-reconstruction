@@ -10,7 +10,9 @@ Headless use cases live in ``prw.ingest``, ``prw.frames``, ``prw.outlines``,
 ``prw.join_recall``, ``prw.placement_error``,
 ``prw.assembly_join_presence``, ``prw.recognize``, ``prw.synthetic_line``,
 ``prw.character_error``, ``prw.language``, ``prw.review``, ``prw.codec``,
-``prw.store``, and ``prw.rank_project``.
+``prw.store``, ``prw.rank_project``, and ``prw.worker``.
+``python -m prw.worker`` runs one rank job off the UI thread. The default
+workbench executor stays the Qt thread.
 ``prw.codec`` encodes and decodes the in-memory evidence records as canonical
 JSON. It does not write a project directory. ``prw.store`` writes one when
 a caller asks: ``manifest.json``, content-addressed ``originals/``, and

@@ -318,4 +318,4 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Owning document.** [ARCHITECTURE.md](ARCHITECTURE.md#q-eng-06)
 - **Question.** Worker thread or worker process for expensive jobs?
 - **Decision.** A worker process that calls the same use-case entry points as the CLI. The current review window still runs rank on a Qt thread. This close-out does not change that runtime and does not add a worker process.
-- **Blocks.** Nothing further for the isolation mechanism. P7 implementation of the process remains. P1 CLI work can still run in the foreground process.
+- **Blocks.** Nothing further for the isolation mechanism. The process is `python -m prw.worker`. The default workbench executor stays `thread`. P1 CLI work can still run in the foreground process.
