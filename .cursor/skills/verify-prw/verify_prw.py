@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive the parchment-workbench CLI and review window in an isolated directory.
+"""Drive the parchment-workbench CLI and windows in an isolated directory.
 
 The instance lives under the OS temp directory. Proof transcripts are written
 under ``.cursor/skills/verify-prw/artifacts`` and are not removed by cleanup.
@@ -31,6 +31,13 @@ from typing import NamedTuple, TypedDict
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ARTIFACTS = REPO_ROOT / ".cursor" / "skills" / "verify-prw" / "artifacts"
 EXPECTED_VERSION = "0.0.0"
+_DRIVE_COMMANDS = (
+    "prw.cli",
+    "prw.review_window",
+    "drive_review.py",
+    "prw.workbench_window",
+    "drive_workbench.py",
+)
 EXPECTED_COMMANDS = (
     "agree",
     "assemble",
@@ -174,7 +181,13 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--step", required=True)
     run.add_argument(
         "--program",
-        choices=("prw", "prw-review", "prw-review-offscreen"),
+        choices=(
+            "prw",
+            "prw-review",
+            "prw-review-offscreen",
+            "prw-workbench",
+            "prw-workbench-offscreen",
+        ),
         default="prw",
     )
     cleanup = commands.add_parser("cleanup")
@@ -470,6 +483,13 @@ def _execute(
         script = REPO_ROOT / ".cursor" / "skills" / "verify-prw" / "drive_review.py"
         argv = ("uv", "run", "python", str(script), *prw_args)
         env["QT_QPA_PLATFORM"] = "offscreen"
+    elif program == "prw-workbench":
+        argv = ("uv", "run", "python", "-m", "prw.workbench_window", *prw_args)
+        env["QT_QPA_PLATFORM"] = "offscreen"
+    elif program == "prw-workbench-offscreen":
+        script = REPO_ROOT / ".cursor" / "skills" / "verify-prw" / "drive_workbench.py"
+        argv = ("uv", "run", "python", str(script), *prw_args)
+        env["QT_QPA_PLATFORM"] = "offscreen"
     else:
         raise HarnessError(f"Unknown program {program}.", status=2)
     if shutil.which("uv") is None:
@@ -599,7 +619,7 @@ def _signal_pid(
                 "cleanup left it untouched.",
                 status=2,
             )
-    if "prw.cli" not in command:
+    if not any(name in command for name in _DRIVE_COMMANDS):
         raise HarnessError(
             "active.pid is not a verify-prw drive; cleanup left it untouched.",
             status=2,
