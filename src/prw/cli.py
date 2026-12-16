@@ -11,7 +11,9 @@ The use cases are ``prw.ingest``, ``prw.frames``, ``prw.provenance``,
 Command names and flags are unfrozen. They are not a stable interface.
 The project format is ADR-0007 option 3. ``project init`` writes
 ``manifest.json``, content-addressed ``originals/``, and ``records.sqlite``.
-The other commands do not. This module does not import Qt, does not open a
+``rank --project`` writes that rank and its validation decisions into an
+existing project. Without ``--project``, rank and the other commands stay
+in memory. This module does not import Qt, does not open a
 network connection, and does not start a worker.
 A pool image is one repeated flag with a label and an existing path. A
 missing path is an error that lists the fragment names in the sibling
@@ -72,6 +74,7 @@ from prw.lossless_tiff import TiffDecodeFailure
 from prw.outline_agreement import write_outline_agreement
 from prw.outlines import FragmentOutlineRevision
 from prw.pairwise_join import (
+    ChordRecords,
     FailedPairwiseJoin,
     FragmentChords,
     PairwiseJoinLog,
@@ -84,6 +87,13 @@ from prw.provenance import (
     ProvenanceEnvelope,
     StatusEvent,
     StatusStream,
+)
+from prw.rank_project import (
+    apply_rank_decisions,
+    read_decisions,
+    read_join_ids,
+    session_from_rank,
+    write_review_session,
 )
 from prw.recognize import (
     ALGORITHM_NAME as HTR_ALGORITHM_NAME,
@@ -106,6 +116,7 @@ from prw.recognize import (
     require_weight_path,
     storage_text,
 )
+from prw.review import ValidationDecision
 from prw.scale import (
     CallerScale,
     ClaimedResolution,
@@ -167,7 +178,9 @@ def _parser() -> argparse.ArgumentParser:
             "verify. Command names are unfrozen and are not a stable "
             "interface. The project format is ADR-0007 option 3. "
             "project writes manifest.json, originals/, and records.sqlite. "
-            "The other commands do not."
+            "rank --project writes that rank and its validation decisions "
+            "into an existing project. Without --project, rank and the "
+            "other commands stay in memory."
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -252,6 +265,26 @@ def _parser() -> argparse.ArgumentParser:
         help=(
             "How many hypotheses to print from the start of the physical "
             "order. Default 10. This does not change the score."
+        ),
+    )
+    rank.add_argument(
+        "--project",
+        type=Path,
+        default=None,
+        help=(
+            "Write this rank and its validation decisions into an existing "
+            "schema version 1 project. Omit it and the rank stays in memory."
+        ),
+    )
+    rank.add_argument(
+        "--decision",
+        action="append",
+        default=None,
+        metavar="RANK=accept|reject|defer",
+        help=(
+            "Record a validation decision on that 1-based rank in the full "
+            "physical order. Requires --project. Repeat for each decision. "
+            "Stdout stays the physical join order."
         ),
     )
 
@@ -386,6 +419,11 @@ def _parser() -> argparse.ArgumentParser:
         subcommand.add_argument("--export-dir", type=Path, default=None)
         subcommand.add_argument("--model-cache", type=Path, default=None)
     project_init.add_argument("--project-id", default=None)
+    project_info.add_argument(
+        "--decisions",
+        action="store_true",
+        help="Also print stored join ids and validation decisions.",
+    )
     return parser
 
 
@@ -939,6 +977,9 @@ def _cmd_edge(args: argparse.Namespace) -> int:
 
 def _cmd_rank(args: argparse.Namespace) -> int:
     review_count = require_review_count(args.n)
+    decisions = () if args.decision is None else tuple(args.decision)
+    if decisions and args.project is None:
+        raise ValueError("A validation decision is stored with --project.")
     prepared = _pool(
         args,
         "A BenchmarkLabel join file is not a rank path.",
@@ -958,13 +999,37 @@ def _cmd_rank(args: argparse.Namespace) -> int:
             _claim_for_chords(args, prepared),
         )
         return 1
-    _print_ranked(
-        result,
-        physical_join_order(result.joins, (result.run,), result.proposed),
-        _claim_for_chords(args, prepared),
-        review_count=review_count,
-    )
-    return 0
+    ordered = physical_join_order(result.joins, (result.run,), result.proposed)
+    claim = _claim_for_chords(args, prepared)
+    if args.project is None:
+        _print_ranked(result, ordered, claim, review_count=review_count)
+        return 0
+    try:
+        store = open_project(args.project, **_rank_project_arguments())
+    except StoreError as exc:
+        _emit_sync_notices(_notices_from(exc))
+        print(str(exc), file=sys.stderr)
+        return 2
+    try:
+        session = session_from_rank(
+            prepared,
+            joins=result.joins,
+            transforms=result.transforms,
+            run=result.run,
+            proposed=result.proposed,
+        )
+        if decisions:
+            apply_rank_decisions(session, decisions, decided_at=_utc_now())
+        write_review_session(store, session)
+        _emit_sync_notices(store.notices)
+        _print_ranked(result, ordered, claim, review_count=review_count)
+        return 0
+    except StoreError as exc:
+        _emit_sync_notices(store.notices)
+        print(str(exc), file=sys.stderr)
+        return 2
+    finally:
+        store.close()
 
 
 def _cmd_recall(args: argparse.Namespace) -> int:
@@ -1432,6 +1497,16 @@ def _chords_for(
             edges=traced.edges,
             envelope=traced.run.provenance,
             outline=segmented.outline.polygon,
+            records=ChordRecords(
+                edge_run=traced.run,
+                edge_status=traced.proposed,
+                ranked_outline=traced.outline,
+                ranked_outline_status=segmented.proposed,
+                source_frame=segmented.frame,
+                source_outline=segmented.outline,
+                source_outline_status=segmented.proposed,
+                source_run=segmented.run,
+            ),
         )
     scaled = _apply_scale(segmented, args)
     traced = _trace(
@@ -1451,6 +1526,17 @@ def _chords_for(
         observation=scaled.observation,
         transform=scaled.transform,
         outline=scaled.outline.polygon,
+        records=ChordRecords(
+            edge_run=traced.run,
+            edge_status=traced.proposed,
+            ranked_outline=traced.outline,
+            ranked_outline_status=scaled.proposed,
+            scale_run=scaled.run,
+            source_frame=segmented.frame,
+            source_outline=segmented.outline,
+            source_outline_status=segmented.proposed,
+            source_run=segmented.run,
+        ),
     )
 
 
@@ -1872,10 +1958,36 @@ def _cmd_project(args: argparse.Namespace) -> int:
             payload["originals"] = "originals"
         else:
             payload["table_count"] = len(ENTITY_TABLES)
+            if args.project_command == "info" and args.decisions:
+                payload["join_ids"] = [str(item) for item in read_join_ids(store)]
+                payload["decisions"] = [
+                    _decision_payload(item) for item in read_decisions(store)
+                ]
         _print_record(payload)
         return 0
     finally:
         store.close()
+
+
+def _rank_project_arguments() -> dict[str, Any]:
+    return {
+        "home": Path.home(),
+        "env": os.environ,
+        "platform": current_platform(),
+    }
+
+
+def _decision_payload(decision: ValidationDecision) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "id": decision.id,
+        "target_hypothesis_id": decision.target_hypothesis_id,
+        "actor": decision.actor,
+        "decided_at": decision.decided_at,
+        "decision": decision.decision,
+    }
+    if decision.comment is not None:
+        payload["comment"] = decision.comment
+    return payload
 
 
 def _project_check_arguments(args: argparse.Namespace) -> dict[str, Any]:

@@ -69,6 +69,13 @@ def test_help_names_eighteen_commands() -> None:
     assert completed.returncode == 0
     for name in expected:
         assert name in completed.stdout
+    rank_help = _run("rank", "--help")
+    assert rank_help.returncode == 0
+    assert "--project" in rank_help.stdout
+    assert "--decision" in rank_help.stdout
+    info_help = _run("project", "info", "--help")
+    assert info_help.returncode == 0
+    assert "--decisions" in info_help.stdout
 
 
 def test_cli_imports_no_qt() -> None:
