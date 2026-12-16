@@ -34,6 +34,41 @@ def _run(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def test_help_names_seventeen_commands() -> None:
+    import prw.cli as cli
+
+    subparsers = next(
+        action
+        for action in cli._parser()._actions
+        if isinstance(action, argparse._SubParsersAction)
+    )
+    expected = [
+        "agree",
+        "assemble",
+        "assembly-rank",
+        "character-error",
+        "edge",
+        "frame",
+        "generate",
+        "join-presence",
+        "language",
+        "placement-error",
+        "provenance",
+        "rank",
+        "recall",
+        "recognize",
+        "segment",
+        "sync-check",
+        "verify",
+    ]
+    assert sorted(subparsers.choices) == expected
+    assert sorted(cli._COMMANDS) == expected
+    completed = _run("--help")
+    assert completed.returncode == 0
+    for name in expected:
+        assert name in completed.stdout
+
+
 def test_cli_imports_no_qt() -> None:
     import prw.cli as cli
 

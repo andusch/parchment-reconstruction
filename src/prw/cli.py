@@ -1892,28 +1892,20 @@ def _cmd_sync_check(args: argparse.Namespace) -> int:
         env=os.environ,
         platform=current_platform(),
     )
+    payload: dict[str, Any] = {
+        "record": "SyncCheck",
+        "path": str(args.path.resolve()),
+    }
     if match is None:
-        _print_record(
-            {
-                "record": "SyncCheck",
-                "path": str(args.path.resolve()),
-                "match": None,
-                "message": NO_MATCH_MESSAGE,
-            }
-        )
-        return 0
-    _print_record(
-        {
-            "record": "SyncCheck",
-            "path": str(args.path.resolve()),
-            "match": {
-                "root": str(match.root),
-                "provider": match.provider,
-                "reason": match.reason,
-            },
-            "message": warning_message(match),
+        payload["message"] = NO_MATCH_MESSAGE
+    else:
+        payload["match"] = {
+            "root": str(match.root),
+            "provider": match.provider,
+            "reason": match.reason,
         }
-    )
+        payload["message"] = warning_message(match)
+    _print_record(payload)
     return 0
 
 
