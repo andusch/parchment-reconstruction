@@ -3,7 +3,8 @@
 ``segment``, ``edge_chord``, ``pairwise_join``, ``join_rank``,
 ``assembly_rank``, ``assembly_search``, ``assembly_run``, ``scale``, and
 ``language``
-must not reach the benchmark generator or the recall writers. The walk
+must not reach the benchmark generator, the recall writers, or
+``prw.model_fetch``. ``recognize`` is under the same ban. The walk
 follows import opcodes, including an import nested in a function and an
 import that exists only in a helper those modules load. Renaming a string
 in a solver file does not drop that edge. A fresh interpreter then imports
@@ -34,6 +35,7 @@ _BANNED = (
     "prw.placement_error",
     "prw.assembly_join_presence",
     "prw.character_error",
+    "prw.model_fetch",
 )
 _RECOGNIZE_BANNED = _BANNED
 _RUNTIME_IMPORTS = """

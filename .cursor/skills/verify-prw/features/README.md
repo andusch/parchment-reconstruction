@@ -64,6 +64,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Record provenance](./provenance-envelope.md) covers a deterministic envelope, a seeded envelope, and a rejected parameter.
 - [Recognize a line](./recognize-line.md) covers a missing weight path and a missing htr group. It does not download weights.
 - [Report character error](./character-error.md) covers the frozen synthetic line fixture, the first character-error report, and a missing weight path. It does not download weights.
+- [Fetch model weights](./model-fetch.md) records the one approved GET. This checkout does not run it, and the feature performs no download.
 - [Score language](./language-score.md) covers an admitted count, a repeated run, a physical exclusion, a hypothesis with no grapheme, and supplied letters that lack a treatment.
 - [Check a sync folder](./sync-check.md) covers a synthetic Dropbox path and a path under no known root. It warns and does not refuse.
 - [Review ranked joins](./review-window.md) covers help, an offscreen list of hypotheses, the pixel-space (unscaled) list when no scale is supplied, Load synthetic pair, a BenchmarkLabel path, and a missing image.

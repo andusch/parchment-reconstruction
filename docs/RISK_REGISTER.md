@@ -67,8 +67,8 @@ Each entry stays open while its residual status says open. Some controls are alr
 - **Class.** Privacy and engineering
 - **What can go wrong.** HTR weights are licensed incompatibly, or the runtime calls the network.
 - **Consequence.** Redistribution violates a license, or unpublished context leaves the machine.
-- **Current mitigation.** [ADR-0010](adr/0010-local-greek-htr-runtime.md) is accepted. The runtime is Kraken >= 7.1.0. The weights are PP-OCRv6 medium, file `medium.safetensors`, Apache-2.0, read from a local path. The default process does not download them. [Q-SCI-14](ALGORITHM.md#q-sci-14) and [Q-ENG-03](ARCHITECTURE.md#q-eng-03) are closed. The default install does not depend on Kraken, and the weight file is not in Git.
-- **Residual status.** Open. A later change could add a downloader or drop the Apache-2.0 notices. Private training datasets named on the model card are not redistributable.
+- **Current mitigation.** [ADR-0010](adr/0010-local-greek-htr-runtime.md) is accepted. The runtime is Kraken >= 7.1.0. The weights are PP-OCRv6 medium, file `medium.safetensors`, Apache-2.0, read from a local path. `recognize` does not download them. [ADR-0019](adr/0019-htr-weight-fetch.md) approves one user-initiated HTTPS GET of that file from `zenodo.org`. The fetch is not in this checkout. The SHA-256 is not pinned. CI and tests do not fetch. [Q-SCI-14](ALGORITHM.md#q-sci-14) and [Q-ENG-03](ARCHITECTURE.md#q-eng-03) are closed. The default install does not depend on Kraken, and the weight file is not in Git.
+- **Residual status.** Open. An implicit fetch, a fetch from another host, or a pin committed before Andu confirms the SHA-256 against Zenodo MD5 `e3411a453ce3b9e9efae3f8631d85762` would break the approval. Dropping the Apache-2.0 notices would too. Private training datasets named on the model card are not redistributable.
 
 ## R-09
 

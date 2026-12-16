@@ -128,6 +128,44 @@ def test_risk_residuals_do_not_wait_on_finished_phases() -> None:
     assert "benchmark harness exists" not in text
 
 
+def _has_long_hex(text: str, width: int) -> bool:
+    run = 0
+    for char in text.lower():
+        if char in "0123456789abcdef":
+            run += 1
+            if run >= width:
+                return True
+        else:
+            run = 0
+    return False
+
+
+def test_htr_weight_fetch_records_the_approval_without_a_pin() -> None:
+    rel = "docs/adr/0019-htr-weight-fetch.md"
+    text = _text(rel)
+    assert _status_line(rel) == "- Status: Accepted"
+    assert (
+        _status_line("docs/adr/0001-local-only-processing.md") == "- Status: Accepted"
+    )
+    assert (
+        _status_line("docs/adr/0010-local-greek-htr-runtime.md") == "- Status: Accepted"
+    )
+    assert "| HTR weight fetch | Accepted |" in _text("docs/adr/README.md")
+    assert "ADR 0019" in _text("docs/adr/0001-local-only-processing.md")
+    assert "ADR 0019" in _text("docs/adr/0010-local-greek-htr-runtime.md")
+    assert "user-initiated HTTPS GET" in text
+    assert "never runs in CI, and never runs in tests" in text
+    assert "21788410" in text
+    assert "e3411a453ce3b9e9efae3f8631d85762" in text
+    assert "Kraken 7.1.1" in text
+    assert "before any pin is committed" in text
+    assert "This record does not contain that SHA-256." in text
+    assert not _has_long_hex(text, 64)
+    agents = _text("AGENTS.md")
+    rule = "5. No network or cloud call without explicit implementation approval."
+    assert rule in agents
+
+
 def test_ragged_readme_names_the_script_pin() -> None:
     pin = "5b668f1ffdb78d4fbe5781c09a006038db29ecae"
     assert f"pinned={pin}" in _text("samples/ragged-leaf/run.sh")

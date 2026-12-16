@@ -66,3 +66,9 @@ Option 3, with the weight file named below. Kraken >= 7.1.0 is the HTR runtime. 
 - [P5-02](../../tasks/P5-02.md)
 - [P5-03](../../tasks/P5-03.md)
 - [P5-04](../../tasks/P5-04.md)
+
+## Amendment
+
+- Date: 2026-12-16
+- Status stays Accepted.
+- [ADR 0019](0019-htr-weight-fetch.md) approves one user-initiated HTTPS GET of `medium.safetensors` from Zenodo record 21788410. The SHA-256 is not part of this amendment. Andu confirms it against Zenodo MD5 `e3411a453ce3b9e9efae3f8631d85762` before any pin is committed. `recognize` still does not download weights. Line detection uses the segmenter bundled with locked Kraken 7.1.1 and adds no second download. The fetch is not implemented here.
