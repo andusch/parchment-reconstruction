@@ -15,7 +15,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 - Run `doctor --run "$RUN_ID"` and require `prw-verify doctor ok`, version `0.0.0`, and a `commands` line of `agree,assemble,assembly-rank,character-error,edge,frame,generate,join-presence,language,placement-error,provenance,rank,recall,recognize,segment,verify`.
 - Drive only the instance this launch created. A second run id is a second instance. The same run id refuses a concurrent drive.
 - There is no port, account, or project database. Do not open `data/`, `scans/`, `real_data/`, or a TIFF inside the checkout.
-- `prw-review` is a separate console script. It is not one of the names on the `commands` line. The review-window feature drives it. `--program` defaults to `prw`.
+- `prw-review` and `prw-workbench` are separate console scripts. They are not names on the `commands` line. The review-window and workbench-window features drive them. `--program` defaults to `prw`.
 - Every name on the `commands` line has a feature file. `--claimed-ppi` and `--enclosed-background-treatment fill_without_4_interior` are covered on the USAGE paths in the segment, rank, recall, and assembly features. `--border-mount-treatment not_above_frame_split` is covered on the segment and rank features. Drive the feature file. Do not report a command as verified through a different command.
 
 ## Driving conventions
@@ -66,3 +66,4 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Report character error](./character-error.md) covers the frozen synthetic line fixture, the first character-error report, and a missing weight path. It does not download weights.
 - [Score language](./language-score.md) covers an admitted count, a repeated run, a physical exclusion, a hypothesis with no grapheme, and supplied letters that lack a treatment.
 - [Review ranked joins](./review-window.md) covers help, an offscreen list of hypotheses, the pixel-space (unscaled) list when no scale is supplied, Load synthetic pair, a BenchmarkLabel path, and a missing image.
+- [Open the workbench window](./workbench-window.md) covers help and the nine launch flags, an offscreen list of hypotheses with Reject hypothesis, Keep as hypothesis, and Defer, the pixel-space (unscaled) list, the Rank joins button, Load synthetic pair, a BenchmarkLabel path, a missing image, and a single scale flag.

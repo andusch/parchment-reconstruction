@@ -1,6 +1,6 @@
 ---
 name: verify-prw
-description: Drive the parchment-workbench headless CLI (prw) and the review window (prw-review) from a disposable synthetic-fixture directory and capture command transcripts. Use when verifying any prw command (agree, assemble, assembly-rank, character-error, edge, frame, generate, join-presence, language, placement-error, provenance, rank, recall, recognize, segment, verify), the flags --claimed-ppi, --enclosed-background-treatment, and --border-mount-treatment, provenance output, the offscreen review window (with a measured scale or in source pixels when the scale pair is omitted), or when a change to those commands needs a user-level proof.
+description: Drive the parchment-workbench headless CLI (prw), the review window (prw-review), and the workbench window (prw-workbench) from a disposable synthetic-fixture directory and capture command transcripts. Use when verifying any prw command (agree, assemble, assembly-rank, character-error, edge, frame, generate, join-presence, language, placement-error, provenance, rank, recall, recognize, segment, verify), the flags --claimed-ppi, --enclosed-background-treatment, and --border-mount-treatment, provenance output, the offscreen review window and workbench window (with a measured scale or in source pixels when the scale pair is omitted), or when a change to those commands needs a user-level proof.
 ---
 
 # Verify parchment-workbench
@@ -8,9 +8,9 @@ description: Drive the parchment-workbench headless CLI (prw) and the review win
 - Status: Active
 - Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 
-The surfaces this skill drives are the headless CLI and the review window. `prw` and `python -m prw.cli` both call `prw.cli:main`. `prw-review` and `python -m prw.review_window` both call `prw.review_window:main`. That window blocks in the Qt event loop and prints nothing. The review-window feature launches the same entry on `QT_QPA_PLATFORM=offscreen` through `drive_review.py`, which calls `main`, reads the widgets, and exits. There is no URL and no port. Do not report a library call or a pytest as this proof.
+The surfaces this skill drives are the headless CLI, the review window, and the workbench window. `prw` and `python -m prw.cli` both call `prw.cli:main`. `prw-review` and `python -m prw.review_window` both call `prw.review_window:main`. That window blocks in the Qt event loop and prints nothing. The review-window feature launches the same entry on `QT_QPA_PLATFORM=offscreen` through `drive_review.py`, which calls `main`, reads the widgets, and exits. `prw-workbench` and `python -m prw.workbench_window` both call `prw.workbench_window:main`. The workbench-window feature launches that entry the same way through `drive_workbench.py`. There is no URL and no port. Do not report a library call or a pytest as this proof.
 
-Command names are unfrozen. Drive the commands below as they are. Every name on the doctor `commands` line has a feature file. `prw-review` is the review-window feature. `--claimed-ppi` and `--enclosed-background-treatment` are on the USAGE paths in the segment, rank, recall, and assembly feature files. `--border-mount-treatment` is on the segment and rank feature files. A run that skips a feature file has not verified that command.
+Command names are unfrozen. Drive the commands below as they are. Every name on the doctor `commands` line has a feature file. `prw-review` is the review-window feature and `prw-workbench` is the workbench-window feature. `--claimed-ppi` and `--enclosed-background-treatment` are on the USAGE paths in the segment, rank, recall, and assembly feature files. `--border-mount-treatment` is on the segment and rank feature files. A run that skips a feature file has not verified that command.
 
 Run every helper command below from the checkout root, so `uv run` selects this project.
 
@@ -70,11 +70,11 @@ That sets `RUN_ID`, `ROOT`, `IMAGES`, `BENCHMARKS`, `SCRATCH`, `PAGE`, `PAGE_HAS
 
 ## Drive
 
-Each drive is a new session. Its standard input is that session's controlling terminal. Standard output and standard error are separate pipes. From the checkout root the harness runs `uv run python -m prw.cli`, `uv run python -m prw.review_window`, or `uv run python .cursor/skills/verify-prw/drive_review.py`, according to `--program`.
+Each drive is a new session. Its standard input is that session's controlling terminal. Standard output and standard error are separate pipes. From the checkout root the harness runs `uv run python -m prw.cli`, `uv run python -m prw.review_window`, `uv run python .cursor/skills/verify-prw/drive_review.py`, `uv run python -m prw.workbench_window`, or `uv run python .cursor/skills/verify-prw/drive_workbench.py`, according to `--program`.
 
 `run` refuses when doctor would fail, when this run id already has a drive in progress, and when an argument points at `data/`, `scans/`, `real_data/`, or a TIFF inside the checkout. One run id is one instance. A second concurrent `run` on that id exits 1 with `This run already has a drive in progress.` Start another `launch` when you need a second instance.
 
-`--program` chooses the process. `prw` is the default and runs `python -m prw.cli`. `prw-review` runs `python -m prw.review_window` with `QT_QPA_PLATFORM=offscreen`. `prw-review-offscreen` runs `.cursor/skills/verify-prw/drive_review.py` on that same platform. The review-window feature is the only one that passes `--program`.
+`--program` chooses the process. `prw` is the default and runs `python -m prw.cli`. `prw-review` runs `python -m prw.review_window` with `QT_QPA_PLATFORM=offscreen`. `prw-review-offscreen` runs `.cursor/skills/verify-prw/drive_review.py` on that same platform. `prw-workbench` runs `python -m prw.workbench_window` with `QT_QPA_PLATFORM=offscreen`. `prw-workbench-offscreen` runs `.cursor/skills/verify-prw/drive_workbench.py` on that same platform. The review-window and workbench-window features are the only ones that pass `--program`.
 
 ```text
 uv run python .cursor/skills/verify-prw/verify_prw.py run \
@@ -114,7 +114,7 @@ A proof captures the command and the resulting state. For a file the command mus
 uv run python .cursor/skills/verify-prw/verify_prw.py cleanup --run RUN_ID
 ```
 
-Cleanup signals only the process recorded for that run, and only when `ps` shows `prw.cli`, `prw.review_window`, or `drive_review.py` and the process group is that session. It then deletes `$TMPDIR/prw-verify/<run-id>/`. It does not delete `.cursor/skills/verify-prw/artifacts/`. A second cleanup prints `prw-verify cleanup absent <run-id>` and exits 0. Run cleanup after a failed drive so the temp directory does not stay behind. Keep the evidence.
+Cleanup signals only the process recorded for that run, and only when `ps` shows `prw.cli`, `prw.review_window`, `drive_review.py`, `prw.workbench_window`, or `drive_workbench.py` and the process group is that session. It then deletes `$TMPDIR/prw-verify/<run-id>/`. It does not delete `.cursor/skills/verify-prw/artifacts/`. A second cleanup prints `prw-verify cleanup absent <run-id>` and exits 0. Run cleanup after a failed drive so the temp directory does not stay behind. Keep the evidence.
 
 ## Helpers
 
@@ -127,6 +127,8 @@ uv run python .cursor/skills/verify-prw/verify_prw.py exports --run RUN_ID
 uv run python .cursor/skills/verify-prw/verify_prw.py run --run RUN_ID --feature FEATURE --entry "ENTRY" --step STEP -- <prw arguments>
 uv run python .cursor/skills/verify-prw/verify_prw.py run --run RUN_ID --feature FEATURE --entry "ENTRY" --step STEP --program prw-review -- --help
 uv run python .cursor/skills/verify-prw/verify_prw.py run --run RUN_ID --feature FEATURE --entry "ENTRY" --step STEP --program prw-review-offscreen -- <prw-review arguments>
+uv run python .cursor/skills/verify-prw/verify_prw.py run --run RUN_ID --feature FEATURE --entry "ENTRY" --step STEP --program prw-workbench -- --help
+uv run python .cursor/skills/verify-prw/verify_prw.py run --run RUN_ID --feature FEATURE --entry "ENTRY" --step STEP --program prw-workbench-offscreen -- <prw-workbench arguments>
 uv run python .cursor/skills/verify-prw/verify_prw.py cleanup --run RUN_ID
 ```
 
