@@ -17,7 +17,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Status.** Closed on 9 December 2026 (Asia/Hong_Kong). Andu decided. No ADR: the decision does not touch evidence semantics, project format, a public API, or privacy policy. There is no role field to add or remove. The actor string already stored is not a role.
 - **Owning document.** [PRD.md](PRD.md#q-prd-01)
 - **Question.** Are scholar, imaging operator, and benchmark operator separate roles in v1, or one operator?
-- **Decision.** No role field at all. Scholar, imaging operator, and benchmark operator are jobs one person may do. They are not stored roles. The actor string `local-operator` is not a role and stays. This close-out does not remove it from code and does not add a role field.
+- **Decision.** No role field at all. Scholar, imaging operator, and benchmark operator are jobs one person may do. They are not stored roles. The actor string `local-operator` is not a role and stays. This close-out does not remove it from code and does not add a role field. The workbench status bar shows `local-operator` and that window's session id.
 - **Blocks.** Nothing further for roles. Role-specific UI is not a P7 requirement. Export rules for operator names remain [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02).
 
 ### Q-PRD-02

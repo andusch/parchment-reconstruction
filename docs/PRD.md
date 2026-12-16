@@ -13,7 +13,7 @@ Fragmented parchment preserves disconnected pieces of an approximately rectangul
 
 ## Users
 
-Three jobs appear in the workflow. v1 has no role field ([Q-PRD-01](#q-prd-01)). The actor string `local-operator` is not a role and stays.
+Three jobs appear in the workflow. Scholar, imaging operator, and benchmark operator are jobs, not stored roles. v1 has no role field ([Q-PRD-01](#q-prd-01)). Q-PRD-01 stays closed. The actor string `local-operator` is not a role and stays.
 
 - **Scholar.** Compares joins, assemblies, and readings, and records validation decisions. May also author scholarly restoration.
 - **Imaging operator.** Captures fragments under the [scan protocol](SCAN_PROTOCOL.md) and imports the files.
@@ -93,7 +93,7 @@ The index restates these entries and does not close them.
 
 Are scholar, imaging operator, and benchmark operator separate roles in v1, or one operator?
 
-Closed on 9 December 2026 (Asia/Hong_Kong). Andu decided. No ADR: the decision does not touch evidence semantics, project format, a public API, or privacy policy. There is no role field to add or remove. The actor string already stored is not a role. No role field at all. Scholar, imaging operator, and benchmark operator are jobs one person may do. They are not stored roles. The actor string `local-operator` is not a role and stays. This close-out does not remove it from code and does not add a role field.
+Closed on 9 December 2026 (Asia/Hong_Kong). Andu decided. No ADR: the decision does not touch evidence semantics, project format, a public API, or privacy policy. There is no role field to add or remove. The actor string already stored is not a role. No role field at all. Scholar, imaging operator, and benchmark operator are jobs one person may do. They are not stored roles. The actor string `local-operator` is not a role and stays. This close-out does not remove it from code and does not add a role field. The workbench status bar shows `local-operator` and that window's session id.
 
 - Blocks: nothing further for roles. Role-specific UI is not a P7 requirement. Export rules for operator names remain [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02).
 
