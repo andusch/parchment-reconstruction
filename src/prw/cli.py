@@ -3,8 +3,8 @@
 The use cases are ``prw.ingest``, ``prw.frames``, ``prw.provenance``,
 ``prw.synthetic_tear``, ``prw.segment``, ``prw.scale``,
 ``prw.outline_agreement``, ``prw.edge_chord``, ``prw.pairwise_join``,
-``prw.join_rank``, ``prw.join_recall``, ``prw.assembly_search``,
-``prw.assembly_rank``, ``prw.placement_error``,
+``prw.join_rank``, ``prw.join_recall``, ``prw.assembly_run``,
+``prw.assembly_search``, ``prw.assembly_rank``, ``prw.placement_error``,
 ``prw.assembly_join_presence``, ``prw.recognize``,
 ``prw.synthetic_line``, ``prw.character_error``, ``prw.language``, and
 ``prw.syncroot``.
@@ -33,22 +33,22 @@ import os
 import sys
 import uuid
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from prw.assembly_join_presence import AssemblyFixture, write_assembly_join_presence
-from prw.assembly_rank import physical_assembly_order
-from prw.assembly_search import (
-    AssemblySearch,
-    AssemblySearchLog,
-    FailedAssemblySearch,
-    FragmentOutline,
+from prw.assembly_run import (
+    AssemblyInputs,
+    AssemblyOutcome,
+    AssemblyRequest,
+    ordered_assemblies,
+    run_assembly,
 )
+from prw.assembly_search import AssemblySearch, FailedAssemblySearch
 from prw.character_error import write_character_error
 from prw.edge_chord import ChordEdges, EdgeChordLog, FailedEdgeChord
-from prw.frames import CoordinateFrame, PageFrame
+from prw.frames import CoordinateFrame
 from prw.identity import ABSENT, canonical_json, content_id, hash_value
 from prw.ingest import (
     MAX_INPUT_BYTES,
@@ -69,7 +69,7 @@ from prw.language import (
 )
 from prw.lossless_tiff import TiffDecodeFailure
 from prw.outline_agreement import write_outline_agreement
-from prw.outlines import Fragment, FragmentOutlineRevision
+from prw.outlines import FragmentOutlineRevision
 from prw.pairwise_join import (
     FailedPairwiseJoin,
     FragmentChords,
@@ -958,50 +958,28 @@ def _cmd_recall(args: argparse.Namespace) -> int:
     return 0
 
 
-@dataclass(frozen=True, slots=True)
-class _MillimetrePool:
-    """Scaled outlines and the chords used to propose joins."""
-
-    chords: tuple[FragmentChords, ...]
-    outlines: tuple[FragmentOutline, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class _AssemblyInputs:
-    """Joins and millimetre outlines for one assembly command.
-
-    ``joins`` are the pairwise rows. They are not BenchmarkLabel rows.
-    """
-
-    joins: PairwiseJoins
-    outlines: tuple[FragmentOutline, ...]
-    chords: tuple[FragmentChords, ...]
-
-
 def _cmd_assemble(args: argparse.Namespace) -> int:
-    prepared = _assembly_search(
-        args, "A BenchmarkLabel join file is not an assembly-search path."
+    outcome = run_assembly(
+        _assembly_request(
+            args, "A BenchmarkLabel join file is not an assembly-search path."
+        )
     )
-    if isinstance(prepared, int):
-        return prepared
-    result = prepared[0]
-    if isinstance(result, FailedAssemblySearch):
-        _print_run_failure("FailedAssemblySearch", result.run.id)
-        return 1
+    result = _finished_search(outcome, args)
+    if isinstance(result, int):
+        return result
     _print_assembly_search(result)
     return 0
 
 
 def _cmd_assembly_rank(args: argparse.Namespace) -> int:
-    prepared = _assembly_search(
-        args, "A BenchmarkLabel join file is not an assembly-rank path."
+    outcome = run_assembly(
+        _assembly_request(
+            args, "A BenchmarkLabel join file is not an assembly-rank path."
+        )
     )
-    if isinstance(prepared, int):
-        return prepared
-    result = prepared[0]
-    if isinstance(result, FailedAssemblySearch):
-        _print_run_failure("FailedAssemblySearch", result.run.id)
-        return 1
+    result = _finished_search(outcome, args)
+    if isinstance(result, int):
+        return result
     ordered = _ordered_assemblies(result.assemblies, (result.run,), result.proposed)
     _print_record(
         {
@@ -1022,16 +1000,16 @@ def _ordered_assemblies(
 
     A join in ``hypotheses`` is refused. Rank is not stored on the assembly.
     """
-    return physical_assembly_order(hypotheses, runs, events)
+    return ordered_assemblies(hypotheses, runs, events)
 
 
 def _cmd_placement_error(args: argparse.Namespace) -> int:
-    prepared = _assembly_search(
-        args, "A BenchmarkLabel join file is not a placement-error path."
+    outcome = run_assembly(
+        _assembly_request(
+            args, "A BenchmarkLabel join file is not a placement-error path."
+        )
     )
-    if isinstance(prepared, int):
-        return prepared
-    completed = _completed_search(prepared)
+    completed = _completed_search(outcome, args)
     if isinstance(completed, int):
         return completed
     result, inputs = completed
@@ -1051,12 +1029,12 @@ def _cmd_placement_error(args: argparse.Namespace) -> int:
 
 
 def _cmd_join_presence(args: argparse.Namespace) -> int:
-    prepared = _assembly_search(
-        args, "A BenchmarkLabel join file is not a join-presence path."
+    outcome = run_assembly(
+        _assembly_request(
+            args, "A BenchmarkLabel join file is not a join-presence path."
+        )
     )
-    if isinstance(prepared, int):
-        return prepared
-    completed = _completed_search(prepared)
+    completed = _completed_search(outcome, args)
     if isinstance(completed, int):
         return completed
     result, inputs = completed
@@ -1079,143 +1057,66 @@ def _cmd_join_presence(args: argparse.Namespace) -> int:
     return 0
 
 
-def _assembly_search(
-    args: argparse.Namespace,
-    refuse_message: str,
-) -> tuple[AssemblySearch | FailedAssemblySearch, _AssemblyInputs | None] | int:
-    """Search assemblies from the image pool.
-
-    A BenchmarkLabel path is refused before the search. Label rows are not
-    passed into ``prw.assembly_search``. A missing page frame, a missing N,
-    or a non-millimetre outline fails the search and emits no placement.
-    """
-    for path, _label in _image_pairs(args.images):
-        _refuse_join_label_path(path, refuse_message)
-    _require_scale_choice(args)
-    _refuse_claimed_calibration(args)
-    page = _page_frame(args)
-    if args.pixels_per_mm is None or page is None:
-        return (_failed_assembly_search(args), None)
-    built = _millimetre_pool(args)
-    if isinstance(built, int):
-        return built
-    proposed = PairwiseJoinLog().propose(
-        built.chords,
+def _assembly_request(args: argparse.Namespace, refuse_message: str) -> AssemblyRequest:
+    """Build the headless request for one assembly command."""
+    return AssemblyRequest(
+        images=_image_pairs(args.images),
+        refuse_message=refuse_message,
+        foreground_threshold=args.foreground_threshold,
         code_version=args.code_version,
-        recorded_at=_utc_now(),
-    )
-    if isinstance(proposed, FailedPairwiseJoin):
-        _print_run_failure("FailedPairwiseJoin", proposed.run.id)
-        return 1
-    searched = AssemblySearchLog().search(
-        proposed.joins,
-        proposed.transforms,
-        (proposed.run,),
-        proposed.proposed,
-        built.outlines,
-        page[0],
-        page[1],
+        pixels_per_mm=args.pixels_per_mm,
+        uncertainty=args.uncertainty,
+        claimed_ppi=getattr(args, "claimed_ppi", None),
+        minimum_edge_length_mm=args.minimum_edge_length_mm,
+        enclosed_background_treatment=getattr(
+            args, "enclosed_background_treatment", None
+        ),
+        border_mount_treatment=getattr(args, "border_mount_treatment", None),
         n=args.n,
         translation_tolerance_mm=args.translation_tolerance_mm,
         rotation_tolerance_radians=args.rotation_tolerance_radians,
-        code_version=args.code_version,
-        recorded_at=_utc_now(),
+        min_width_mm=args.min_width_mm,
+        max_width_mm=args.max_width_mm,
+        min_height_mm=args.min_height_mm,
+        max_height_mm=args.max_height_mm,
     )
-    return (searched, _AssemblyInputs(proposed, built.outlines, built.chords))
 
 
-def _completed_search(
-    prepared: tuple[AssemblySearch | FailedAssemblySearch, _AssemblyInputs | None],
-) -> tuple[AssemblySearch, _AssemblyInputs] | int:
-    result, inputs = prepared
+def _finished_search(
+    outcome: AssemblyOutcome, args: argparse.Namespace
+) -> AssemblySearch | int:
+    if outcome.stop is not None:
+        _print_assembly_stop(outcome.stop, args)
+        return 1
+    result = outcome.search
     if isinstance(result, FailedAssemblySearch):
         _print_run_failure("FailedAssemblySearch", result.run.id)
         return 1
+    if not isinstance(result, AssemblySearch):
+        raise ValueError("A missing page frame emits no placement.")
+    return result
+
+
+def _completed_search(
+    outcome: AssemblyOutcome, args: argparse.Namespace
+) -> tuple[AssemblySearch, AssemblyInputs] | int:
+    result = _finished_search(outcome, args)
+    if isinstance(result, int):
+        return result
+    inputs = outcome.inputs
     if inputs is None:
         raise ValueError("A completed assembly search cites its outlines.")
     return (result, inputs)
 
 
-def _failed_assembly_search(args: argparse.Namespace) -> FailedAssemblySearch:
-    result = AssemblySearchLog().search(
-        (),
-        (),
-        (),
-        (),
-        (),
-        None,
-        None,
-        n=args.n,
-        translation_tolerance_mm=args.translation_tolerance_mm,
-        rotation_tolerance_radians=args.rotation_tolerance_radians,
-        code_version=args.code_version,
-        recorded_at=_utc_now(),
-    )
-    if not isinstance(result, FailedAssemblySearch):
-        raise ValueError("A missing page frame emits no placement.")
-    return result
-
-
-def _millimetre_pool(args: argparse.Namespace) -> _MillimetrePool | int:
-    chords: list[FragmentChords] = []
-    outlines: list[FragmentOutline] = []
-    for path, label in _image_pairs(args.images):
-        presented = _presented_bytes(path)
-        segmented = _segment_presented(args, presented, label)
-        if not isinstance(segmented, SegmentedOutline):
-            _print_failure(segmented, args)
-            return 1
-        scaled = _apply_scale(segmented, args)
-        traced = _trace(scaled.outline, scaled.frame, scaled.run.provenance, args)
-        if isinstance(traced, FailedEdgeChord):
-            _print_run_failure("FailedEdgeChord", traced.run.id)
-            return 1
-        fragment = segmented.fragment.confirm()
-        chords.append(
-            FragmentChords(
-                fragment=fragment,
-                frame=traced.frame,
-                edges=traced.edges,
-                envelope=traced.run.provenance,
-                observation=scaled.observation,
-                transform=scaled.transform,
-                outline=scaled.outline.polygon,
-            )
-        )
-        outlines.append(_fragment_outline(fragment, scaled))
-    return _MillimetrePool(chords=tuple(chords), outlines=tuple(outlines))
-
-
-def _fragment_outline(fragment: Fragment, scaled: ScaledOutline) -> FragmentOutline:
-    return FragmentOutline(
-        fragment=fragment,
-        frame=scaled.frame,
-        outline=scaled.outline,
-    )
-
-
-def _page_frame(args: argparse.Namespace) -> tuple[PageFrame, CoordinateFrame] | None:
-    bounds = (
-        args.min_width_mm,
-        args.max_width_mm,
-        args.min_height_mm,
-        args.max_height_mm,
-    )
-    if any(item is None for item in bounds):
-        return None
-    frame = CoordinateFrame.page_global_mm(
-        owner_id=content_id({"kind": "cli-page", "bounds": bounds})
-    )
-    return (
-        PageFrame.create(
-            frame,
-            min_width_mm=bounds[0],
-            max_width_mm=bounds[1],
-            min_height_mm=bounds[2],
-            max_height_mm=bounds[3],
-        ),
-        frame,
-    )
+def _print_assembly_stop(stop: object, args: argparse.Namespace) -> None:
+    if isinstance(stop, FailedEdgeChord):
+        _print_run_failure("FailedEdgeChord", stop.run.id)
+        return
+    if isinstance(stop, FailedPairwiseJoin):
+        _print_run_failure("FailedPairwiseJoin", stop.run.id)
+        return
+    _print_failure(stop, args)
 
 
 def _print_assembly_search(result: AssemblySearch) -> None:

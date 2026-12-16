@@ -1,7 +1,8 @@
 """Import graph of the solvers, not a source-text ban.
 
 ``segment``, ``edge_chord``, ``pairwise_join``, ``join_rank``,
-``assembly_rank``, ``assembly_search``, ``scale``, and ``language``
+``assembly_rank``, ``assembly_search``, ``assembly_run``, ``scale``, and
+``language``
 must not reach the benchmark generator or the recall writers. The walk
 follows import opcodes, including an import nested in a function and an
 import that exists only in a helper those modules load. Renaming a string
@@ -21,6 +22,7 @@ _SOLVERS = (
     "prw.join_rank",
     "prw.assembly_rank",
     "prw.assembly_search",
+    "prw.assembly_run",
     "prw.scale",
     "prw.language",
 )
