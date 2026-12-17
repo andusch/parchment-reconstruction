@@ -7,7 +7,8 @@ append their own entry here, for example:
 
 - ``prw.assembly_view``, shown by the assemblies dock:
   "Assembly hypothesis. Rank 1 is not the page."
-- a readings dock: "Machine reading, interpretation, not validated. "
+- ``prw.readings_view``, shown by the readings dock:
+  "Machine reading, interpretation, not validated. "
   "No accuracy claim on real manuscripts."
 - a named reconstruction label, which must start
   "Working reconstruction (hypothesis):" and must not say
@@ -45,6 +46,7 @@ SCANNED_MODULES: tuple[str, ...] = (
     "prw.join_recall",
     "prw.outline_agreement",
     "prw.placement_error",
+    "prw.reading_log",
     "prw.readings_view",
     "prw.recognize",
     "prw.review",
@@ -55,6 +57,7 @@ SCANNED_MODULES: tuple[str, ...] = (
     "prw.validation",
     "prw.ui.components",
     "prw.ui.docks.assemblies",
+    "prw.ui.docks.readings",
     "prw.ui.docks.reconstructions",
     "prw.worker.jobs",
     "prw.ui.showcase",

@@ -287,7 +287,7 @@ def test_workbench_status_names_the_local_operator() -> None:
         assert item["reminder"] == REMINDER
         assert item["buttons"] == {name: 1 for name in RANK_BUTTONS}
         assert item["dock_names"] == sorted(
-            (*DOCKS, "assembliesDock", "reconstructionsDock")
+            (*DOCKS, "assembliesDock", "readingsDock", "reconstructionsDock")
         )
         docks = item["docks"]
         assert isinstance(docks, dict)
@@ -299,6 +299,10 @@ def test_workbench_status_names_the_local_operator() -> None:
         assert isinstance(reconstructions, dict)
         assert reconstructions["area"] == "RightDockWidgetArea"
         assert reconstructions["visible"] is False
+        readings = docks["readingsDock"]
+        assert isinstance(readings, dict)
+        assert readings["area"] == "RightDockWidgetArea"
+        assert readings["visible"] is False
         for name, area in DOCKS.items():
             dock = docks[name]
             assert isinstance(dock, dict)
