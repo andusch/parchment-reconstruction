@@ -1,6 +1,8 @@
 """Assemblies dock: hidden by default, ranked hypotheses, page frame.
 
-Synthetic fixtures only. Accept, reject, and defer stay on the joins dock.
+Synthetic fixtures only. Assembly accept, reject, and defer use the
+validation log. Rank joins, Reject hypothesis, Keep as hypothesis, and
+Defer stay on the joins dock.
 """
 
 from __future__ import annotations
@@ -20,16 +22,28 @@ from prw.assembly_run import (
 )
 from prw.assembly_search import AssemblySearch
 from prw.assembly_view import (
+    ASSEMBLY_ACCEPTED,
+    ASSEMBLY_DEFERRED,
+    ASSEMBLY_REJECTED,
     ASSEMBLY_REMINDER,
+    CONTAINED_JOIN_REJECTED,
     PAGE_PRIOR,
     AssemblyRow,
     PageBounds,
     PagePlacement,
+    assembly_detail_text,
+    assembly_row_text,
     detail_text,
     rows_from_view,
     view_from_rows,
 )
+from prw.review import LOCAL_OPERATOR
 from prw.synthetic_tear import generate_synthetic_leaf
+from prw.validation import (
+    ACCEPT_BLOCKED,
+    AssemblyAcceptanceBlocked,
+    validation_log_from_records,
+)
 from prw.worker.jobs import (
     assembly_request_from_params,
     execute_assemble,
@@ -173,6 +187,19 @@ def test_worker_assemble_matches_the_in_process_ids(tmp_path: Path) -> None:
     assert tuple(row.line() for row in remote.rows) == tuple(
         row.line() for row in local.rows
     )
+    remote_log = validation_log_from_records(remote.records)
+    local_log = validation_log_from_records(local.records)
+    assert remote_log.current_status(remote.rows[0].assembly_id) == (
+        local_log.current_status(local.rows[0].assembly_id)
+    )
+    accepted = remote_log.decide(
+        remote.rows[0].assembly_id,
+        "accept",
+        actor=LOCAL_OPERATOR,
+        decided_at="2020-01-02T00:00:00Z",
+    )
+    assert accepted.decision.actor == LOCAL_OPERATOR
+    assert accepted.epistemic_class == "hypothesis"
 
 
 _OFFSCREEN = r"""
@@ -311,8 +338,14 @@ def test_assemblies_dock_is_hidden_and_draws_page_global_mm(tmp_path: Path) -> N
         "Keep as hypothesis",
         "Defer",
         "Search assemblies",
+        "Accept assembly hypothesis",
+        "Reject assembly hypothesis",
+        "Defer assembly hypothesis",
+        "Reject contained join hypothesis",
     ):
         assert label in report["buttons"]
+    detail = report["detail"]
+    assert "Status proposed." in detail or "Status contested." in detail
     assert report["reminder"] == "Assembly hypothesis. Rank 1 is not the page."
     assert report["prior"] == "prior, not a historical page size"
     assert report["status"] == "Ranked assembly hypotheses."
@@ -329,3 +362,283 @@ def test_assemblies_dock_is_hidden_and_draws_page_global_mm(tmp_path: Path) -> N
     assert report["heading"].startswith("Showing ")
     assert report["thread_id"] not in (0, report["ui_thread_id"])
     assert report["changed"] > 0
+
+
+def test_an_undecided_proposed_row_keeps_the_search_line() -> None:
+    row = _row()
+    assert assembly_row_text(row, status="proposed", decision=None) == row.line()
+    assert "the page" not in assembly_row_text(row, status="proposed", decision=None)
+    contested = assembly_row_text(row, status="contested", decision="accept")
+    assert contested.startswith("Rank 1 assembly hypothesis")
+    assert "status contested" in contested
+    assert "validation accept" in contested
+    assert "the page" not in contested
+    page = PageBounds(
+        min_width_mm=0,
+        max_width_mm=10,
+        min_height_mm=0,
+        max_height_mm=10,
+    )
+    detail = assembly_detail_text(row, page, status="contested", decision=None)
+    assert "Status contested." in detail
+    assert "page_global_mm" in detail
+    try:
+        assembly_row_text(row, status="proposed", decision="mate")
+    except ValueError as exc:
+        assert "accept, reject, or defer" in str(exc)
+    else:
+        raise AssertionError("a decision word outside the vocabulary was accepted")
+
+
+def test_accept_is_blocked_after_the_search_join_is_rejected(tmp_path: Path) -> None:
+    job = execute_assemble(params_from_assembly(_request(_pair(tmp_path))))
+    assert job.event == "result" and job.rows
+    row = job.rows[0]
+    assert row.join_ids
+    log = validation_log_from_records(job.records)
+    targets = (row.assembly_id, *row.join_ids)
+    before = {item: log.content_bytes(item) for item in targets}
+    accepted = log.decide(
+        row.assembly_id,
+        "accept",
+        actor=LOCAL_OPERATOR,
+        decided_at="2020-01-02T00:00:00Z",
+    )
+    assert accepted.decision.decision == "accept"
+    assert accepted.decision.actor == LOCAL_OPERATOR
+    assert accepted.status_events == ()
+    assert log.current_status(row.assembly_id) == "proposed"
+    assert log.epistemic_class(row.assembly_id) == "hypothesis"
+    join_id = row.join_ids[0]
+    rejected = log.decide(
+        join_id,
+        "reject",
+        actor=LOCAL_OPERATOR,
+        decided_at="2020-01-02T00:00:01Z",
+    )
+    assert rejected.epistemic_class == "hypothesis"
+    assert any(
+        event.status == "contested" and event.target_id == row.assembly_id
+        for event in rejected.status_events
+    )
+    for other in job.rows:
+        if join_id in other.join_ids:
+            assert log.current_status(other.assembly_id) == "contested"
+            assert log.epistemic_class(other.assembly_id) == "hypothesis"
+    assert log.epistemic_class(join_id) == "hypothesis"
+    try:
+        log.decide(
+            row.assembly_id,
+            "accept",
+            actor=LOCAL_OPERATOR,
+            decided_at="2020-01-02T00:00:02Z",
+        )
+    except AssemblyAcceptanceBlocked as exc:
+        assert str(exc) == ACCEPT_BLOCKED
+    else:
+        raise AssertionError("accept should be blocked")
+    assert [item.decision for item in log.decisions()] == ["accept", "reject"]
+    assert len({item.id for item in log.decisions()}) == 2
+    for item, payload in before.items():
+        assert log.content_bytes(item) == payload
+
+
+_DECISIONS = r"""
+import json
+import os
+import sys
+from pathlib import Path
+
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+
+from PySide6.QtCore import QEventLoop, QTimer
+from PySide6.QtWidgets import QApplication, QPushButton
+
+from prw.synthetic_tear import generate_synthetic_leaf
+from prw.workbench_qt import WorkbenchWindow
+
+
+def lines(dock):
+    return [dock.hypotheses.item(i).text() for i in range(dock.hypotheses.count())]
+
+
+def click(window, text):
+    matches = [
+        button
+        for button in window.findChildren(QPushButton)
+        if button.text() == text
+    ]
+    if len(matches) != 1:
+        raise SystemExit(f"expected one button {text!r}, found {len(matches)}")
+    matches[0].click()
+
+
+def hypothesis_ids(log):
+    found = []
+    for event in log.status_events():
+        if event.target_id not in found:
+            found.append(event.target_id)
+    return found
+
+
+def payloads(log):
+    return {str(item): log.content_bytes(item).hex() for item in hypothesis_ids(log)}
+
+
+root = Path(sys.argv[1])
+generate_synthetic_leaf(
+    root / "benchmarks",
+    images_dir=root / "images",
+    missing_fragment_percentage=0,
+    edge_erosion=0,
+    rotation=0,
+    lighting_variation=0,
+    random_seed=3,
+    code_version="test-code",
+)
+found = sorted((root / "images").glob("fragment-*.tif"))
+app = QApplication(["prw-assembly-decisions"])
+window = WorkbenchWindow()
+window.add_pool_image("piece-a", found[0])
+window.add_pool_image("piece-b", found[2])
+window.set_parameters(
+    foreground_threshold=1,
+    pixels_per_mm=10,
+    uncertainty=0.1,
+    minimum_edge_length_mm=6,
+    code_version="test-code",
+)
+window.show()
+app.processEvents()
+visible_before = window.assemblies_dock.isVisible()
+window.assemblies_dock.set_search(
+    pixels_per_mm=10,
+    uncertainty=0.1,
+    min_width_mm=0,
+    max_width_mm=1000,
+    min_height_mm=0,
+    max_height_mm=1000,
+    n=2,
+)
+window.assemblies_dock.toggleViewAction().trigger()
+loop = QEventLoop()
+window.assemblies_dock.settled.connect(loop.quit)
+QTimer.singleShot(120000, loop.quit)
+window.assemblies_dock.search()
+loop.exec()
+dock = window.assemblies_dock
+log = dock.validation_log()
+if log is None:
+    raise SystemExit("the search did not build a validation log")
+before = payloads(log)
+click(window, "Accept assembly hypothesis")
+after_accept = lines(dock)
+accept_status = dock.status.text()
+accept_count = len(log.decisions())
+accept_actor = log.decisions()[-1].actor
+accept_class = log.epistemic_class(log.decisions()[-1].target_hypothesis_id)
+click(window, "Reject contained join hypothesis")
+after_reject_join = lines(dock)
+join_status = dock.status.text()
+join_detail = dock.detail.text()
+join_count = len(log.decisions())
+contested_ids = [
+    str(item)
+    for item in hypothesis_ids(log)
+    if log.current_status(item) == "contested"
+]
+if dock.hypotheses.count() < 2:
+    raise SystemExit("expected two assembly hypotheses")
+click(window, "Accept assembly hypothesis")
+blocked_status = dock.status.text()
+blocked_count = len(log.decisions())
+blocked_bytes = payloads(log)
+dock.hypotheses.setCurrentRow(1)
+click(window, "Defer assembly hypothesis")
+defer_status = dock.status.text()
+defer_line = lines(dock)[1]
+click(window, "Reject assembly hypothesis")
+reject_status = dock.status.text()
+reject_line = lines(dock)[1]
+rank1_after = lines(dock)[0]
+report = {
+    "accept_actor": accept_actor,
+    "accept_class": accept_class,
+    "accept_count": accept_count,
+    "accept_line": after_accept[0],
+    "accept_status": accept_status,
+    "blocked_bytes": blocked_bytes,
+    "blocked_count": blocked_count,
+    "blocked_status": blocked_status,
+    "before": before,
+    "buttons": sorted(button.text() for button in window.findChildren(QPushButton)),
+    "contested_ids": contested_ids,
+    "decision_count": len(log.decisions()),
+    "defer_line": defer_line,
+    "defer_status": defer_status,
+    "join_count": join_count,
+    "join_detail": join_detail,
+    "join_line": after_reject_join[0],
+    "join_status": join_status,
+    "rank1_after": rank1_after,
+    "reject_line": reject_line,
+    "reject_status": reject_status,
+    "visible_before": visible_before,
+    "window_reminder": window.hypothesis_label.text(),
+    "window_status": window.status_label.text(),
+}
+print(json.dumps(report), flush=True)
+sys.stdout.flush()
+os._exit(0)
+"""
+
+
+def test_assembly_decisions_show_contested_and_block_accept(tmp_path: Path) -> None:
+    env = os.environ.copy()
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    completed = subprocess.run(
+        [sys.executable, "-c", _DECISIONS, str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+    assert completed.returncode == 0, completed.stderr
+    report = json.loads(completed.stdout)
+    assert report["visible_before"] is False
+    assert report["window_status"] == "Add images, then rank joins."
+    assert report["window_reminder"] == (
+        "Every join is a hypothesis. Rank 1 is not a mate."
+    )
+    for label in (
+        "Rank joins",
+        "Reject hypothesis",
+        "Keep as hypothesis",
+        "Defer",
+    ):
+        assert label in report["buttons"]
+    assert report["accept_status"] == ASSEMBLY_ACCEPTED
+    assert report["accept_actor"] == LOCAL_OPERATOR
+    assert report["accept_class"] == "hypothesis"
+    assert report["accept_count"] == 1
+    assert report["accept_line"].startswith("Rank 1 assembly hypothesis")
+    assert "validation accept" in report["accept_line"]
+    assert "status proposed" in report["accept_line"]
+    assert "the page" not in report["accept_line"]
+    assert report["join_status"] == CONTAINED_JOIN_REJECTED
+    assert "contested" in report["join_status"]
+    assert "status contested" in report["join_line"]
+    assert "Status contested." in report["join_detail"]
+    assert report["contested_ids"]
+    assert report["join_count"] == 2
+    assert report["blocked_status"] == ACCEPT_BLOCKED
+    assert report["blocked_count"] == 2
+    assert report["blocked_bytes"] == report["before"]
+    assert report["defer_status"] == ASSEMBLY_DEFERRED
+    assert "validation defer" in report["defer_line"]
+    assert report["reject_status"] == ASSEMBLY_REJECTED
+    assert "rejected-via-ValidationDecision" in report["reject_line"]
+    assert "status contested" in report["rank1_after"]
+    assert report["decision_count"] == 4
+    assert "the page" not in report["rank1_after"]
+    assert "the page" not in report["reject_line"]

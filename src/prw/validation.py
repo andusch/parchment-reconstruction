@@ -330,6 +330,33 @@ def load_validation_log(store: ProjectStore) -> ValidationLog:
     return ValidationLog(targets, status, list(read_decisions(store)))
 
 
+def validation_log_from_records(records: Sequence[object]) -> ValidationLog:
+    """Build a log from assembly-search records.
+
+    Joins, assemblies, and status events are read. Other records are
+    ignored. Hypothesis rows are not copied into a new type.
+    """
+    if isinstance(records, str | bytes) or not isinstance(records, Sequence):
+        raise TypeError("Assembly records are a sequence.")
+    joins: list[JoinHypothesis] = []
+    assemblies: list[AssemblyContent] = []
+    events: list[StatusEvent] = []
+    for item in records:
+        if isinstance(item, JoinHypothesis):
+            joins.append(item)
+        elif isinstance(item, AssemblyContent):
+            assemblies.append(item)
+        elif isinstance(item, StatusEvent):
+            events.append(item)
+    if not assemblies:
+        raise ValueError("An assembly decision log needs the assembly hypotheses.")
+    return ValidationLog.create(
+        joins=tuple(joins),
+        assemblies=tuple(assemblies),
+        status_events=tuple(events),
+    )
+
+
 def commit_validation(store: ProjectStore, result: ValidationResult) -> None:
     """Insert the new status events and the decision. Hypothesis rows stay put."""
     if not isinstance(store, ProjectStore):

@@ -493,6 +493,7 @@ def _assemble_job(request: AssemblyRequest, outcome: object) -> AssembleJob:
         max_height_mm=page.max_height_mm,
     )
     by_id = {item.id: item for item in result.assemblies}
+    pairwise = outcome.inputs.joins
     records: tuple[object, ...] = (
         *tuple(by_id[row.assembly_id] for row in rows),
         *result.poses,
@@ -500,6 +501,9 @@ def _assemble_job(request: AssemblyRequest, outcome: object) -> AssembleJob:
         frame,
         result.run,
         *result.proposed,
+        *result.contested,
+        *pairwise.joins,
+        *pairwise.proposed,
     )
     return AssembleJob(
         event="result",

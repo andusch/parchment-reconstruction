@@ -135,6 +135,74 @@ class PageFrameSketch:
         _range(self.min_height_mm, self.max_height_mm, "height")
 
 
+ACCEPT_ASSEMBLY = "Accept assembly hypothesis"
+REJECT_ASSEMBLY = "Reject assembly hypothesis"
+DEFER_ASSEMBLY = "Defer assembly hypothesis"
+REJECT_CONTAINED_JOIN = "Reject contained join hypothesis"
+SELECT_ASSEMBLY = "Select an assembly hypothesis."
+NO_CONTAINED_JOIN = "This assembly hypothesis contains no join hypothesis."
+ASSEMBLY_ACCEPTED = (
+    "Recorded accept on this assembly hypothesis. "
+    "Rank 1 is not the page. The other hypotheses stay."
+)
+ASSEMBLY_REJECTED = (
+    "Recorded reject on this assembly hypothesis. "
+    "Status rejected-via-ValidationDecision. "
+    "The assembly hypothesis stays in the list."
+)
+ASSEMBLY_DEFERRED = (
+    "Recorded defer on this assembly hypothesis. "
+    "Rank 1 is not the page. The other hypotheses stay."
+)
+CONTAINED_JOIN_REJECTED = (
+    "Recorded reject on a contained join hypothesis. "
+    "Containing assemblies are contested. "
+    "Every join is a hypothesis. Rank 1 is not a mate."
+)
+
+
+def assembly_row_text(
+    row: AssemblyRow,
+    *,
+    status: str | None,
+    decision: str | None,
+) -> str:
+    """List line. An undecided proposed row keeps the search line.
+
+    A later status or a validation word is appended. Rank 1 stays a
+    hypothesis. The line does not call it the page.
+    """
+    base = row.line()
+    if decision is not None and decision not in {"accept", "reject", "defer"}:
+        raise ValueError("A validation decision is accept, reject, or defer.")
+    if (status is None or status == "proposed") and decision is None:
+        return base
+    parts = [base]
+    if status is not None:
+        parts.append(f"status {status}")
+    if decision is not None:
+        parts.append(f"validation {decision}")
+    return "  ".join(parts)
+
+
+def assembly_detail_text(
+    row: AssemblyRow,
+    page: PageBounds,
+    *,
+    status: str | None,
+    decision: str | None,
+) -> str:
+    """Selection text plus the current status and the latest decision."""
+    text = detail_text(row, page)
+    if decision is not None and decision not in {"accept", "reject", "defer"}:
+        raise ValueError("A validation decision is accept, reject, or defer.")
+    if status is not None:
+        text = f"{text} Status {status}."
+    if decision is not None:
+        text = f"{text} Validation {decision}."
+    return text
+
+
 def assembly_list_heading(count: int) -> str:
     """Name how many assembly hypotheses the list is showing."""
     if isinstance(count, bool) or not isinstance(count, int) or count < 0:
