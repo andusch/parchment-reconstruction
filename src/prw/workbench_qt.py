@@ -35,7 +35,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QAction, QCloseEvent
+from PySide6.QtGui import QAction, QCloseEvent, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
     QDockWidget,
@@ -48,6 +48,12 @@ from PySide6.QtWidgets import (
 )
 
 from prw import __version__
+from prw.assembly_view import (
+    ASSEMBLY_REMINDER,
+    PAGE_PRIOR,
+    AssemblyPool,
+    PageFrameSketch,
+)
 from prw.join_rank import HUMAN_REVIEW_COUNT, require_review_count
 from prw.rank_project import write_review_session
 from prw.review import (
@@ -85,6 +91,7 @@ from prw.ui.components import (
     PoolList,
     PrimaryButton,
 )
+from prw.ui.docks.assemblies import AssembliesDock
 from prw.ui.theme import apply_theme, current_mode, modes
 from prw.ui.tokens import DEFAULT_MODE, SPACE
 from prw.ui.worker_bridge import WorkerBridge
@@ -197,6 +204,8 @@ class WorkbenchWindow(QMainWindow):
         self._build_fragments_dock()
         self._build_joins_dock()
         self._build_inspector_dock()
+        self._register_assemblies_dock()
+        self._hide_assemblies_on_first_show = True
         self._build_file_menu()
         self._build_view_menu()
         self.resize(1440, 900)
@@ -341,6 +350,47 @@ class WorkbenchWindow(QMainWindow):
         self.inspector_dock = dock
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
 
+    def _register_assemblies_dock(self) -> None:
+        """Register the assemblies dock. It stays hidden until the View menu."""
+        dock = AssembliesDock(self, executor=self._executor, pool=self._assembly_pool)
+        self.assemblies_dock = dock
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
+        dock.setVisible(False)
+        dock.page_selected.connect(self._show_assembly_page)
+
+    def _assembly_pool(self) -> AssemblyPool:
+        if not self._images:
+            raise ValueError("A pool image is one label and one existing path.")
+        return AssemblyPool(
+            images=tuple((image.path, image.label) for image in self._images),
+            foreground_threshold=_int_field(
+                self.threshold.text(), "foreground_threshold"
+            ),
+            code_version=self.code_version.text(),
+            minimum_edge_length_mm=_float_field(
+                self.minimum_edge.text(), "minimum_edge_length_mm"
+            ),
+            border_mount_treatment=_optional_mount_field(self.border_mount.text()),
+        )
+
+    def _show_assembly_page(self, sketch: object) -> None:
+        if isinstance(sketch, PageFrameSketch):
+            self.canvas.show_page_frame(sketch)
+            self.assemblies_note.setText(
+                f"{ASSEMBLY_REMINDER} frame page_global_mm. {PAGE_PRIOR}."
+            )
+            return
+        self.canvas.show_page_frame(None)
+        self.assemblies_note.setText(
+            "No assemblies in this session. Assembly docks plug in here."
+        )
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if self._hide_assemblies_on_first_show:
+            self._hide_assemblies_on_first_show = False
+            self.assemblies_dock.setVisible(False)
+
     def _build_file_menu(self) -> None:
         """Open or create a project. The default launch has none.
 
@@ -412,7 +462,12 @@ class WorkbenchWindow(QMainWindow):
 
     def _build_view_menu(self) -> None:
         menu = self.menuBar().addMenu("&View")
-        for dock in (self.fragments_dock, self.joins_dock, self.inspector_dock):
+        for dock in (
+            self.fragments_dock,
+            self.joins_dock,
+            self.inspector_dock,
+            self.assemblies_dock,
+        ):
             menu.addAction(dock.toggleViewAction())
         menu.addSeparator()
         home = QAction("Home view", self)
@@ -529,6 +584,7 @@ class WorkbenchWindow(QMainWindow):
         self.rank()
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        self.assemblies_dock.shutdown()
         bridge = self._bridge
         if bridge is not None:
             bridge.shutdown()

@@ -173,6 +173,16 @@ def run_assembly(request: AssemblyRequest) -> AssemblyOutcome:
     )
 
 
+def page_frame_for_request(
+    request: AssemblyRequest,
+) -> tuple[PageFrame, CoordinateFrame] | None:
+    """The caller page-size prior, or None when a bound is missing.
+
+    The ranges are a prior. They are not a historical page size.
+    """
+    return _page_frame(request)
+
+
 def ordered_assemblies(
     hypotheses: Sequence[object],
     runs: Sequence[AlgorithmRun],

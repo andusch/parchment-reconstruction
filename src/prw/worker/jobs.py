@@ -14,9 +14,24 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from prw.assembly_run import (
+    AssemblyOutcome,
+    AssemblyRequest,
+    page_frame_for_request,
+    run_assembly,
+)
+from prw.assembly_search import AssemblySearch, FailedAssemblySearch
+from prw.assembly_view import (
+    AssemblyRow,
+    PageBounds,
+    page_from_view,
+    rows_for_search,
+    rows_from_view,
+    view_from_rows,
+)
 from prw.frames import CoordinateFrame
 from prw.joins import JoinHypothesis, RigidTransform
-from prw.provenance import AlgorithmRun, StatusEvent
+from prw.provenance import AlgorithmRun, AssemblyContent, StatusEvent
 from prw.review import (
     PoolImage,
     RankCancelled,
@@ -267,6 +282,264 @@ def _uuid(value: str) -> uuid.UUID:
         return uuid.UUID(value)
     except ValueError as exc:
         raise ValueError("A rank view id is a UUID.") from exc
+
+
+@dataclass(frozen=True, slots=True)
+class AssembleJob:
+    """What one assemble job finished with.
+
+    ``rows`` is the physical order. Empty rows are a completed search that
+    kept nothing. A failure has no placement. Rank 1 is not the page.
+    """
+
+    event: RankEvent
+    rows: tuple[AssemblyRow, ...] = ()
+    page: PageBounds | None = None
+    records: tuple[object, ...] = ()
+    view: dict[str, Any] | None = None
+    run: AlgorithmRun | None = None
+    reason: str | None = None
+    stage: str | None = None
+
+    def assembly_ids(self) -> tuple[uuid.UUID, ...]:
+        """Assembly ids in rank order. Empty when the search did not finish."""
+        return tuple(row.assembly_id for row in self.rows)
+
+
+def params_from_assembly(request: AssemblyRequest) -> dict[str, Any]:
+    """Job params. Paths are absolute. Image bytes are not included."""
+    params: dict[str, Any] = {
+        "code_version": request.code_version,
+        "foreground_threshold": request.foreground_threshold,
+        "images": [
+            {"label": label, "path": str(path.resolve())}
+            for path, label in request.images
+        ],
+        "max_height_mm": request.max_height_mm,
+        "max_width_mm": request.max_width_mm,
+        "min_height_mm": request.min_height_mm,
+        "min_width_mm": request.min_width_mm,
+        "minimum_edge_length_mm": request.minimum_edge_length_mm,
+        "n": request.n,
+        "pixels_per_mm": request.pixels_per_mm,
+        "refuse_message": request.refuse_message,
+        "rotation_tolerance_radians": request.rotation_tolerance_radians,
+        "translation_tolerance_mm": request.translation_tolerance_mm,
+        "uncertainty": request.uncertainty,
+    }
+    if request.border_mount_treatment is not None:
+        params["border_mount_treatment"] = request.border_mount_treatment
+    if request.claimed_ppi is not None:
+        params["claimed_ppi"] = request.claimed_ppi
+    if request.enclosed_background_treatment is not None:
+        params["enclosed_background_treatment"] = request.enclosed_background_treatment
+    return params
+
+
+def assembly_request_from_params(params: Mapping[str, Any]) -> AssemblyRequest:
+    """Build the assembly request a worker job received."""
+    if not isinstance(params, Mapping):
+        raise TypeError("Assemble params are an object.")
+    images = params.get("images")
+    if not isinstance(images, list) or not images:
+        raise ValueError("A pool image is one label and one existing path.")
+    pool: list[tuple[Path, str]] = []
+    for item in images:
+        if not isinstance(item, dict):
+            raise TypeError("A pool image is a label and a path.")
+        label = item.get("label")
+        raw_path = item.get("path")
+        if not isinstance(label, str) or not isinstance(raw_path, str):
+            raise TypeError("A pool image is a label and a path.")
+        pool.append((Path(raw_path), label))
+    threshold = params.get("foreground_threshold")
+    if isinstance(threshold, bool) or not isinstance(threshold, int):
+        raise TypeError("foreground_threshold is an integer from 0 through 255.")
+    code_version = params.get("code_version")
+    refuse = params.get("refuse_message")
+    if not isinstance(code_version, str) or not isinstance(refuse, str):
+        raise ValueError("code_version and refuse_message are required.")
+    return AssemblyRequest(
+        images=tuple(pool),
+        refuse_message=refuse,
+        foreground_threshold=threshold,
+        code_version=code_version,
+        pixels_per_mm=_optional_number(params.get("pixels_per_mm"), "pixels_per_mm"),
+        uncertainty=_optional_number(params.get("uncertainty"), "uncertainty"),
+        claimed_ppi=_optional_number(params.get("claimed_ppi"), "claimed_ppi"),
+        minimum_edge_length_mm=_required_number(
+            params.get("minimum_edge_length_mm", 0.0),
+            "minimum_edge_length_mm",
+        ),
+        enclosed_background_treatment=_optional_text(
+            params.get("enclosed_background_treatment")
+        ),
+        border_mount_treatment=_optional_text(params.get("border_mount_treatment")),
+        n=_optional_int(params.get("n")),
+        translation_tolerance_mm=_optional_number(
+            params.get("translation_tolerance_mm"),
+            "translation_tolerance_mm",
+        ),
+        rotation_tolerance_radians=_optional_number(
+            params.get("rotation_tolerance_radians"),
+            "rotation_tolerance_radians",
+        ),
+        min_width_mm=_optional_number(params.get("min_width_mm"), "min_width_mm"),
+        max_width_mm=_optional_number(params.get("max_width_mm"), "max_width_mm"),
+        min_height_mm=_optional_number(params.get("min_height_mm"), "min_height_mm"),
+        max_height_mm=_optional_number(params.get("max_height_mm"), "max_height_mm"),
+    )
+
+
+def validate_assembly_request(request: AssemblyRequest) -> None:
+    """Refuse a search that cannot name a measured scale, a prior, and N."""
+    if (request.pixels_per_mm is None) != (request.uncertainty is None):
+        raise ValueError("pixels_per_mm and uncertainty are supplied together.")
+    if request.pixels_per_mm is None or request.uncertainty is None:
+        raise ValueError(
+            "Assembly search needs a measured scale: "
+            "pixels_per_mm and uncertainty together."
+        )
+    if request.claimed_ppi is not None:
+        raise ValueError("A claimed resolution does not populate calibration.")
+    if isinstance(request.n, bool) or not isinstance(request.n, int) or request.n < 1:
+        raise ValueError("N is an integer greater than or equal to 1.")
+    translation = request.translation_tolerance_mm
+    rotation = request.rotation_tolerance_radians
+    if translation is None or translation < 0:
+        raise ValueError("translation_tolerance_mm is zero or positive.")
+    if rotation is None or rotation < 0:
+        raise ValueError("rotation_tolerance_radians is zero or positive.")
+    if page_frame_for_request(request) is None:
+        raise ValueError(
+            "A page-size prior needs minimum and maximum width and height."
+        )
+
+
+def execute_assemble(
+    params: Mapping[str, Any],
+    *,
+    should_cancel: Callable[[], bool] | None = None,
+    on_stage: Callable[[str], None] | None = None,
+) -> AssembleJob:
+    """Run one assembly search. Cancel before or after the search keeps nothing."""
+    if on_stage is not None:
+        on_stage("assemble")
+    if should_cancel is not None and should_cancel():
+        return AssembleJob(event="cancelled", stage="assemble", reason="cancelled")
+    request = assembly_request_from_params(params)
+    validate_assembly_request(request)
+    outcome = run_assembly(request)
+    if should_cancel is not None and should_cancel():
+        return AssembleJob(event="cancelled", stage="assemble", reason="cancelled")
+    return _assemble_job(request, outcome)
+
+
+def assemble_job_from_view(
+    records: tuple[object, ...], view: Mapping[str, Any]
+) -> AssembleJob:
+    """Rebuild an assemble result from codec records and the display view."""
+    rows = rows_from_view(view)
+    page = page_from_view(view)
+    ids = tuple(item.id for item in records if isinstance(item, AssemblyContent))
+    if ids != tuple(row.assembly_id for row in rows):
+        raise ValueError("Assembly records follow the physical order.")
+    runs = [item for item in records if isinstance(item, AlgorithmRun)]
+    return AssembleJob(
+        event="result",
+        rows=rows,
+        page=page,
+        records=records,
+        view=dict(view),
+        run=runs[0] if len(runs) == 1 else None,
+    )
+
+
+def _assemble_job(request: AssemblyRequest, outcome: object) -> AssembleJob:
+    if not isinstance(outcome, AssemblyOutcome):
+        raise TypeError("Assembly search returned an unknown record.")
+    if outcome.stop is not None:
+        return AssembleJob(
+            event="failure",
+            reason=(
+                f"{type(outcome.stop).__name__}: "
+                "the assembly search stopped before a placement."
+            ),
+        )
+    result = outcome.search
+    if isinstance(result, FailedAssemblySearch):
+        return AssembleJob(
+            event="failure",
+            reason=f"FailedAssemblySearch: {result.run.id}",
+            run=result.run,
+        )
+    if not isinstance(result, AssemblySearch) or outcome.inputs is None:
+        return AssembleJob(
+            event="failure",
+            reason="A missing page frame emits no placement.",
+        )
+    framed = page_frame_for_request(request)
+    if framed is None:
+        return AssembleJob(
+            event="failure",
+            reason="A missing page frame emits no placement.",
+        )
+    page, frame = framed
+    rows = rows_for_search(result, outcome.inputs.outlines, page)
+    bounds = PageBounds(
+        min_width_mm=page.min_width_mm,
+        max_width_mm=page.max_width_mm,
+        min_height_mm=page.min_height_mm,
+        max_height_mm=page.max_height_mm,
+    )
+    by_id = {item.id: item for item in result.assemblies}
+    records: tuple[object, ...] = (
+        *tuple(by_id[row.assembly_id] for row in rows),
+        *result.poses,
+        page,
+        frame,
+        result.run,
+        *result.proposed,
+    )
+    return AssembleJob(
+        event="result",
+        rows=rows,
+        page=bounds,
+        records=records,
+        view=view_from_rows(rows, bounds),
+        run=result.run,
+    )
+
+
+def _optional_number(value: object, label: str) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise TypeError(f"{label} is a number.")
+    return float(value)
+
+
+def _required_number(value: object, label: str) -> float:
+    number = _optional_number(value, label)
+    if number is None:
+        raise TypeError(f"{label} is a number.")
+    return number
+
+
+def _optional_int(value: object) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError("N is an integer greater than or equal to 1.")
+    return value
+
+
+def _optional_text(value: object) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise TypeError("An optional assembly field is a string.")
+    return value
 
 
 def _points(value: list[object]) -> tuple[tuple[float, float], ...]:

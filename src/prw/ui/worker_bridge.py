@@ -9,12 +9,13 @@ Pixel bytes are not read here.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from typing import Any
 
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal
 
 from prw.review import RankRequest
-from prw.worker.jobs import params_from_request
+from prw.worker.jobs import AssembleJob, params_from_request
 from prw.worker.protocol import (
     PROTOCOL_VERSION,
     WORKER_TERMINATED,
@@ -25,6 +26,7 @@ from prw.worker.protocol import (
 from prw.worker_client import (
     GRACE_PERIOD_S,
     WorkerResult,
+    assemble_result_from_message,
     result_from_message,
     terminated_run,
     worker_command,
@@ -52,6 +54,7 @@ class WorkerBridge(QObject):
         self._process.errorOccurred.connect(self._on_error)
         self._buffer = ""
         self._request: RankRequest | None = None
+        self._job = "rank"
         self._job_id = ""
         self._done = False
         self._stderr: list[str] = []
@@ -66,9 +69,19 @@ class WorkerBridge(QObject):
 
     def start(self, request: RankRequest) -> None:
         """Spawn the worker and send one rank job."""
+        self._request = request
+        self._job = "rank"
+        self._begin("rank", params_from_request(request))
+
+    def start_assemble(self, params: Mapping[str, Any]) -> None:
+        """Spawn the worker and send one assemble job. Pixels are not included."""
+        self._request = None
+        self._job = "assemble"
+        self._begin("assemble", dict(params))
+
+    def _begin(self, job: str, params: Mapping[str, Any]) -> None:
         if self.is_running():
             raise RuntimeError("A worker bridge runs one job at a time.")
-        self._request = request
         self._job_id = str(uuid.uuid4())
         self._done = False
         self._buffer = ""
@@ -77,8 +90,8 @@ class WorkerBridge(QObject):
         payload = dumps(
             {
                 "id": self._job_id,
-                "job": "rank",
-                "params": params_from_request(request),
+                "job": job,
+                "params": dict(params),
                 "v": PROTOCOL_VERSION,
             }
         )
@@ -171,13 +184,15 @@ class WorkerBridge(QObject):
             return
         self._process.kill()
 
-    def _result(self, message: dict[str, Any]) -> WorkerResult:
+    def _result(self, message: dict[str, Any]) -> WorkerResult | AssembleJob:
         try:
+            if self._job == "assemble":
+                return assemble_result_from_message(message, "".join(self._stderr))
             return result_from_message(message, "".join(self._stderr))
         except ProtocolError as exc:
             return WorkerResult(event="failure", reason=str(exc))
 
-    def _complete(self, result: WorkerResult) -> None:
+    def _complete(self, result: WorkerResult | AssembleJob) -> None:
         if self._done:
             return
         self._done = True

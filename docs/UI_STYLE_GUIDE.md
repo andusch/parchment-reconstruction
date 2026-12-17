@@ -30,9 +30,11 @@ src/prw/ui/
   `FragmentCanvas` (real decoded TIFF pixels of the pool in a cell grid, with
   `outlines`, `joins`, and `assemblies` overlay layers, pan, zoom, home, and a
   painted scale bar in the rank frame's unit) plus `Fragments`, `Ranked joins`,
-  and `Inspector` docks that hide and show from the View menu. The inspector's
-  `LayerControls` rows drive one layer's visibility, opacity, and contrast. The
-  window calls only headless use cases through `prw.workbench`; the load runs on
+  and `Inspector` docks that hide and show from the View menu. An `Assemblies`
+  dock is registered beside them and stays hidden until that menu shows it.
+  The inspector's `LayerControls` rows drive one layer's visibility, opacity,
+  and contrast. The window calls only headless use cases through `prw.workbench`;
+  the load runs on
   one Qt thread. Docks are plain `QDockWidget`s styled by object name, so later
   assembly and export docks plug in without new chrome.
 

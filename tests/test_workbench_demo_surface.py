@@ -136,6 +136,7 @@ BUTTONS = (
     "Rank joins",
     "Reject hypothesis",
     "Remove image",
+    "Search assemblies",
 )
 
 REVIEW_BUTTONS = (

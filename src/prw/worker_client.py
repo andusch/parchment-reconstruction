@@ -28,7 +28,12 @@ from prw.review import (
     ReviewSession,
     stopped_rank_run,
 )
-from prw.worker.jobs import params_from_request, rebuild_session
+from prw.worker.jobs import (
+    AssembleJob,
+    assemble_job_from_view,
+    params_from_request,
+    rebuild_session,
+)
 from prw.worker.protocol import (
     PROTOCOL_VERSION,
     WORKER_TERMINATED,
@@ -247,6 +252,105 @@ class WorkerClient:
             )
         return result_from_message(terminal, stderr)
 
+    def run_assemble(
+        self,
+        params: Mapping[str, Any],
+        *,
+        timeout: float | None = None,
+    ) -> AssembleJob:
+        """Spawn a worker, run ``assemble``, and return when the job finishes."""
+        if timeout is not None and (
+            isinstance(timeout, bool) or not isinstance(timeout, int | float)
+        ):
+            raise TypeError("The worker timeout is a number of seconds.")
+        if timeout is not None and timeout < 0:
+            raise ValueError("The worker timeout is zero or positive.")
+        job_id = str(uuid.uuid4())
+        process = subprocess.Popen(
+            worker_command(),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            bufsize=1,
+        )
+        assert process.stdin is not None
+        assert process.stdout is not None
+        assert process.stderr is not None
+        stderr_text: list[str] = []
+
+        def _read_stderr() -> None:
+            stderr_text.append(process.stderr.read() if process.stderr else "")
+
+        stderr_thread = threading.Thread(target=_read_stderr, daemon=True)
+        stderr_thread.start()
+        lines: Queue[str | None] = Queue()
+
+        def _read_stdout() -> None:
+            assert process.stdout is not None
+            for line in process.stdout:
+                lines.put(line)
+            lines.put(None)
+
+        threading.Thread(target=_read_stdout, daemon=True).start()
+        process.stdin.write(
+            dumps(
+                {
+                    "id": job_id,
+                    "job": "assemble",
+                    "params": dict(params),
+                    "v": PROTOCOL_VERSION,
+                }
+            )
+            + "\n"
+        )
+        process.stdin.flush()
+        terminal: dict[str, Any] | None = None
+        saw_exit = False
+        killed = False
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while terminal is None and not killed:
+            if deadline is not None and time.monotonic() >= deadline:
+                if process.poll() is None:
+                    process.kill()
+                killed = True
+                break
+            try:
+                line = lines.get(timeout=0.05)
+            except Empty:
+                if process.poll() is not None:
+                    if saw_exit:
+                        break
+                    saw_exit = True
+                continue
+            if line is None:
+                break
+            try:
+                message = loads(line)
+            except ProtocolError as exc:
+                process.kill()
+                _finish(process)
+                raise ProtocolError(str(exc)) from exc
+            if message.get("event") in {"result", "failure", "cancelled"}:
+                terminal = message
+        if process.poll() is None:
+            process.stdin.close()
+            try:
+                process.wait(timeout=max(self.grace_period, 2.0))
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=2.0)
+        stderr_thread.join(timeout=2.0)
+        stderr = "".join(stderr_text)
+        if not stderr_is_ids_and_hashes(stderr):
+            raise ProtocolError(
+                "stderr carries a job id and an optional sha256 digest."
+            )
+        if terminal is None or killed:
+            return AssembleJob(event="failure", reason=WORKER_TERMINATED)
+        return assemble_result_from_message(terminal, stderr)
+
 
 def _write_cancel(process: subprocess.Popen[str], job_id: str) -> None:
     if process.stdin is None or process.poll() is not None:
@@ -306,6 +410,37 @@ def result_from_message(message: Mapping[str, Any], stderr: str = "") -> WorkerR
             reason=reason,
             stderr=stderr,
         )
+    raise ProtocolError(
+        "A worker event is started, progress, result, failure, or cancelled."
+    )
+
+
+def assemble_result_from_message(
+    message: Mapping[str, Any], stderr: str = ""
+) -> AssembleJob:
+    """Read one assemble protocol message. ``stderr`` is checked by the caller."""
+    del stderr
+    if message.get("job") != "assemble":
+        raise ProtocolError("An assemble result names its job.")
+    event = message.get("event")
+    if event == "result":
+        view = message.get("view")
+        if not isinstance(view, dict):
+            raise ProtocolError("An assemble result has a view.")
+        try:
+            return assemble_job_from_view(decode_records(message.get("records")), view)
+        except (OSError, ValueError, RecursionError) as exc:
+            raise ProtocolError(str(exc)) from exc
+    if event == "cancelled":
+        stage = message.get("stage")
+        if not isinstance(stage, str):
+            raise ProtocolError("A cancelled assemble names its stage.")
+        return AssembleJob(event="cancelled", stage=stage, reason="cancelled")
+    if event == "failure":
+        reason = message.get("reason")
+        if not isinstance(reason, str):
+            raise ProtocolError("A failure names its reason.")
+        return AssembleJob(event="failure", reason=reason)
     raise ProtocolError(
         "A worker event is started, progress, result, failure, or cancelled."
     )
