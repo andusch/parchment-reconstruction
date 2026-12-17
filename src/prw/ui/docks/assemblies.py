@@ -637,6 +637,41 @@ class AssembliesDock(QDockWidget):
         ):
             button.setEnabled(enabled)
 
+    def selected_head_id(self) -> uuid.UUID | None:
+        """The head of the selected assembly revision, or None."""
+        row = self._selected()
+        if row is None:
+            return None
+        head = self._heads.get(row.assembly_id)
+        if head is None:
+            return row.assembly_id
+        return head.id
+
+    def show_cited_assembly(self, assembly_id: uuid.UUID) -> bool:
+        """Select the ranked row that cites ``assembly_id``.
+
+        The assembly list is not cleared. ``False`` means that id is not in
+        the current list.
+        """
+        if not isinstance(assembly_id, uuid.UUID):
+            raise TypeError("assembly_id is a UUID.")
+        for index, row in enumerate(self._rows):
+            head = self._heads.get(row.assembly_id)
+            cited = row.assembly_id if head is None else head.id
+            if assembly_id in {row.assembly_id, cited}:
+                self.hypotheses.setCurrentRow(index)
+                return True
+        return False
+
+    def status_of(self, assembly_id: uuid.UUID) -> str | None:
+        """Current status of ``assembly_id``, when this dock has one."""
+        if not isinstance(assembly_id, uuid.UUID):
+            raise TypeError("assembly_id is a UUID.")
+        revised = self._revision_stream.current_status(assembly_id)
+        if revised is not None:
+            return revised
+        return self._status(assembly_id)
+
     def _selected(self) -> AssemblyRow | None:
         item = self.hypotheses.currentItem()
         if item is None:

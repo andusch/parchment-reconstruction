@@ -92,6 +92,7 @@ from prw.ui.components import (
     PrimaryButton,
 )
 from prw.ui.docks.assemblies import AssembliesDock
+from prw.ui.docks.reconstructions import ReconstructionsDock
 from prw.ui.theme import apply_theme, current_mode, modes
 from prw.ui.tokens import DEFAULT_MODE, SPACE
 from prw.ui.worker_bridge import WorkerBridge
@@ -205,7 +206,9 @@ class WorkbenchWindow(QMainWindow):
         self._build_joins_dock()
         self._build_inspector_dock()
         self._register_assemblies_dock()
+        self._register_reconstructions_dock()
         self._hide_assemblies_on_first_show = True
+        self._hide_reconstructions_on_first_show = True
         self._build_file_menu()
         self._build_view_menu()
         self.resize(1440, 900)
@@ -365,6 +368,19 @@ class WorkbenchWindow(QMainWindow):
         dock.edit_mode_changed.connect(self.canvas.set_edit_placements)
         self.canvas.placement_moved.connect(dock.move_placement)
 
+    def _register_reconstructions_dock(self) -> None:
+        """Register the working-reconstructions dock. It stays hidden."""
+        dock = ReconstructionsDock(
+            self,
+            session_id=self.session_id,
+            assembly_head=self.assemblies_dock.selected_head_id,
+            show_assembly=self.assemblies_dock.show_cited_assembly,
+            assembly_status=self.assemblies_dock.status_of,
+        )
+        self.reconstructions_dock = dock
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
+        dock.setVisible(False)
+
     def _assembly_pool(self) -> AssemblyPool:
         if not self._images:
             raise ValueError("A pool image is one label and one existing path.")
@@ -397,6 +413,9 @@ class WorkbenchWindow(QMainWindow):
         if self._hide_assemblies_on_first_show:
             self._hide_assemblies_on_first_show = False
             self.assemblies_dock.setVisible(False)
+        if self._hide_reconstructions_on_first_show:
+            self._hide_reconstructions_on_first_show = False
+            self.reconstructions_dock.setVisible(False)
 
     def _build_file_menu(self) -> None:
         """Open or create a project. The default launch has none.
@@ -445,6 +464,7 @@ class WorkbenchWindow(QMainWindow):
             self._project.close()
         self._project = store
         self.assemblies_dock.set_project(store)
+        self.reconstructions_dock.set_project(store)
         self._show_project_notice(store.notices)
 
     def _show_project_notice(self, notices: tuple[object, ...]) -> None:
@@ -475,6 +495,7 @@ class WorkbenchWindow(QMainWindow):
             self.joins_dock,
             self.inspector_dock,
             self.assemblies_dock,
+            self.reconstructions_dock,
         ):
             menu.addAction(dock.toggleViewAction())
         menu.addSeparator()

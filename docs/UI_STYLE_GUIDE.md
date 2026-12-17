@@ -31,7 +31,9 @@ src/prw/ui/
   `outlines`, `joins`, and `assemblies` overlay layers, pan, zoom, home, and a
   painted scale bar in the rank frame's unit) plus `Fragments`, `Ranked joins`,
   and `Inspector` docks that hide and show from the View menu. An `Assemblies`
-  dock is registered beside them and stays hidden until that menu shows it.
+  dock and a `Working reconstructions` dock are registered beside them and
+  stay hidden until that menu shows them. A saved row is labeled
+  `Working reconstruction (hypothesis): NAME`.
   The inspector's `LayerControls` rows drive one layer's visibility, opacity,
   and contrast. The window calls only headless use cases through `prw.workbench`;
   the load runs on
