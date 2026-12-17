@@ -92,6 +92,9 @@ def _hypothesis_content(
     producer: Producer,
     scores: tuple[Score, ...],
     provenance_id: uuid.UUID | None,
+    supersedes_id: uuid.UUID | None = None,
+    operator_id: str | None = None,
+    session_id: str | None = None,
 ) -> dict[str, Any]:
     fields: dict[str, Any] = {
         "page_frame_id": page_frame_id,
@@ -119,6 +122,10 @@ def _hypothesis_content(
     }
     if provenance_id is not None:
         fields["provenance_id"] = provenance_id
+    if supersedes_id is not None:
+        fields["supersedes_id"] = supersedes_id
+        fields["operator_id"] = operator_id
+        fields["session_id"] = session_id
     return fields
 
 
@@ -129,6 +136,45 @@ def _uuid_tuple(values: Sequence[uuid.UUID], label: str) -> tuple[uuid.UUID, ...
             raise TypeError(f"{label} entries are UUIDs.")
         items.append(value)
     return tuple(items)
+
+
+def _require_uuid(value: object, label: str) -> uuid.UUID:
+    if not isinstance(value, uuid.UUID):
+        raise TypeError(f"{label} is a UUID.")
+    return value
+
+
+def _require_revision_text(value: object, label: str) -> str:
+    if not isinstance(value, str) or value == "" or value != value.strip():
+        raise ValueError(f"{label} is one line of text.")
+    if "\n" in value or "\r" in value:
+        raise ValueError(f"{label} is one line of text.")
+    return value
+
+
+def _require_assembly_revision(
+    *,
+    supersedes_id: uuid.UUID | None,
+    operator_id: str | None,
+    session_id: str | None,
+    producer: Producer,
+    run_id: uuid.UUID | None,
+    provenance_id: uuid.UUID | None,
+    assembly_id: uuid.UUID,
+) -> None:
+    if supersedes_id is None and operator_id is None and session_id is None:
+        return
+    if supersedes_id is None or operator_id is None or session_id is None:
+        raise ValueError(
+            "An assembly revision sets supersedes_id, operator_id, "
+            "and session_id together."
+        )
+    if producer != "human" or run_id is not None or provenance_id is not None:
+        raise ValueError("An assembly revision has producer human and no run.")
+    if supersedes_id == assembly_id:
+        raise ValueError("supersedes_id cites an earlier assembly.")
+    _require_revision_text(operator_id, "operator_id")
+    _require_revision_text(session_id, "session_id")
 
 
 @dataclass(frozen=True, slots=True)
@@ -362,7 +408,10 @@ class AssemblyContent:
 
     The epistemic class is ``hypothesis``. The id is a UUIDv5 over the run id
     and the hypothesis content when ``run_id`` is set, and over the row
-    content otherwise. See ``AssemblyHypothesis`` in ``docs/DATA_MODEL.md``.
+    content otherwise. A human revision sets ``supersedes_id``,
+    ``operator_id``, and ``session_id`` together, has producer ``human``,
+    and has no run. Those fields are omitted from the content id when
+    absent. See ``AssemblyHypothesis`` in ``docs/DATA_MODEL.md``.
     """
 
     page_frame_id: uuid.UUID
@@ -375,6 +424,9 @@ class AssemblyContent:
     run_id: uuid.UUID | None
     epistemic_class: Literal["hypothesis"]
     id: uuid.UUID
+    supersedes_id: uuid.UUID | None = None
+    operator_id: str | None = None
+    session_id: str | None = None
 
     @classmethod
     def create(
@@ -388,6 +440,9 @@ class AssemblyContent:
         scores: Sequence[Score] = (),
         provenance_id: uuid.UUID | None = None,
         run_id: uuid.UUID | None = None,
+        supersedes_id: uuid.UUID | None = None,
+        operator_id: str | None = None,
+        session_id: str | None = None,
     ) -> AssemblyContent:
         """Build immutable assembly content and its content-derived id."""
         if producer not in {"human", "machine", "imported"}:
@@ -402,6 +457,11 @@ class AssemblyContent:
                 raise TypeError("scores entries are Score records.")
         stored_joins = _uuid_tuple(join_ids, "join_ids")
         stored_unplaced = _uuid_tuple(unplaced_fragment_ids, "unplaced_fragment_ids")
+        stored_supersedes = (
+            None
+            if supersedes_id is None
+            else _require_uuid(supersedes_id, "supersedes_id")
+        )
         content = _hypothesis_content(
             page_frame_id=page_frame_id,
             join_ids=stored_joins,
@@ -410,6 +470,9 @@ class AssemblyContent:
             producer=producer,
             scores=content_scores,
             provenance_id=provenance_id,
+            supersedes_id=stored_supersedes,
+            operator_id=operator_id,
+            session_id=session_id,
         )
         name: dict[str, Any] | list[Any] = (
             content if run_id is None else [run_id, content]
@@ -425,6 +488,9 @@ class AssemblyContent:
             run_id=run_id,
             epistemic_class="hypothesis",
             id=content_id(name),
+            supersedes_id=stored_supersedes,
+            operator_id=operator_id,
+            session_id=session_id,
         )
 
     def content_mapping(self) -> dict[str, Any]:
@@ -437,6 +503,9 @@ class AssemblyContent:
             producer=self.producer,
             scores=self.scores,
             provenance_id=self.provenance_id,
+            supersedes_id=self.supersedes_id,
+            operator_id=self.operator_id,
+            session_id=self.session_id,
         )
 
     def id_inputs(self) -> dict[str, Any] | list[Any]:
@@ -453,6 +522,15 @@ class AssemblyContent:
     def __post_init__(self) -> None:
         if self.epistemic_class != "hypothesis":
             raise ValueError("An assembly's epistemic class is hypothesis.")
+        _require_assembly_revision(
+            supersedes_id=self.supersedes_id,
+            operator_id=self.operator_id,
+            session_id=self.session_id,
+            producer=self.producer,
+            run_id=self.run_id,
+            provenance_id=self.provenance_id,
+            assembly_id=self.id,
+        )
         if self.id != content_id(self.id_inputs()):
             raise ValueError("AssemblyContent.id does not match its content.")
 

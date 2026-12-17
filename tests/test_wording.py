@@ -37,6 +37,7 @@ _SRC = Path(__file__).resolve().parents[1] / "src"
 # banners, CLI help, and text the CLI prints. Append a module when a later
 # change adds user-visible copy outside this list.
 SCANNED_MODULES: tuple[str, ...] = (
+    "prw.assemblies",
     "prw.assembly_view",
     "prw.assembly_join_presence",
     "prw.character_error",

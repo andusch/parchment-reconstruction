@@ -59,7 +59,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from prw.assembly_view import PageFrameSketch
+from prw.assembly_view import PageFrameSketch, PagePlacement, placement_at
 from prw.review import PlacementSketch, ReviewSession
 from prw.ui import theme
 from prw.ui.tokens import SPACE, TARGET_MIN_HEIGHT, Palette
@@ -578,10 +578,13 @@ class FragmentCanvas(QWidget):
     exists, ``px`` when calibration is absent); the fragment's own frame is
     translated by its cell origin. Pan is left-drag, zoom is the wheel
     anchored at the cursor, and home (double-click, ``0``, or ``H``) fits
-    the content.
+    the content. Edit placements is off until a caller turns it on. While
+    it is on, a left-drag that starts on a placed fragment reports that
+    move and does not pan. The stored assembly is not changed here.
     """
 
     view_changed = Signal()
+    placement_moved = Signal(object, float, float)
 
     def __init__(self) -> None:
         super().__init__()
@@ -601,6 +604,10 @@ class FragmentCanvas(QWidget):
         self._images: dict[str, QImage] = {}
         self._contrast_cache: dict[tuple[str, int], QImage] = {}
         self._drag_origin: QPointF | None = None
+        self._edit_placements = False
+        self._placement_drag: uuid.UUID | None = None
+        self._placement_press: Point = (0.0, 0.0)
+        self._placement_delta: Point = (0.0, 0.0)
 
     # ---- model ----
 
@@ -661,6 +668,22 @@ class FragmentCanvas(QWidget):
     def page_frame(self) -> PageFrameSketch | None:
         """The assembly layer, when a row is selected."""
         return self._page
+
+    def edit_placements(self) -> bool:
+        """Whether a drag on a placed fragment reports a move."""
+        return self._edit_placements
+
+    def set_edit_placements(self, enabled: bool) -> None:
+        """Turn placement editing on or off. Off keeps left-drag as pan."""
+        if not isinstance(enabled, bool):
+            raise TypeError("Edit placements is on or off.")
+        self._edit_placements = enabled
+        if not enabled:
+            self._placement_drag = None
+            self._placement_press = (0.0, 0.0)
+            self._placement_delta = (0.0, 0.0)
+            self.unsetCursor()
+            self.update()
 
     def layers(self) -> tuple[str, ...]:
         """Layer names in inspector order."""
@@ -822,6 +845,9 @@ class FragmentCanvas(QWidget):
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
+            if self._begin_placement_drag(event.position()):
+                event.accept()
+                return
             self._drag_origin = event.position()
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             event.accept()
@@ -829,6 +855,14 @@ class FragmentCanvas(QWidget):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._placement_drag is not None:
+            position = event.position()
+            world = self.screen_to_world(position.x(), position.y())
+            press = self._placement_press
+            self._placement_delta = (world[0] - press[0], world[1] - press[1])
+            self.update()
+            event.accept()
+            return
         origin = self._drag_origin
         if origin is not None:
             position = event.position()
@@ -839,6 +873,20 @@ class FragmentCanvas(QWidget):
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and self._placement_drag is not None
+        ):
+            fragment_id = self._placement_drag
+            delta = self._placement_delta
+            self._placement_drag = None
+            self._placement_delta = (0.0, 0.0)
+            self.unsetCursor()
+            self.update()
+            if delta[0] != 0.0 or delta[1] != 0.0:
+                self.placement_moved.emit(fragment_id, delta[0], delta[1])
+            event.accept()
+            return
         if (
             event.button() == Qt.MouseButton.LeftButton
             and self._drag_origin is not None
@@ -1011,17 +1059,46 @@ class FragmentCanvas(QWidget):
         painter.setBrush(QColor(colors.accent + "33"))
         for placement in page.placements:
             polygon = QPolygonF(
-                [QPointF(x_coord, y_coord) for x_coord, y_coord in placement.polygon]
+                [
+                    QPointF(x_coord, y_coord)
+                    for x_coord, y_coord in self._painted_polygon(placement)
+                ]
             )
             painter.drawPolygon(polygon)
-            count = len(placement.polygon)
-            centroid_x = sum(point[0] for point in placement.polygon) / count
-            centroid_y = sum(point[1] for point in placement.polygon) / count
+            painted = self._painted_polygon(placement)
+            count = len(painted)
+            centroid_x = sum(point[0] for point in painted) / count
+            centroid_y = sum(point[1] for point in painted) / count
             painter.drawText(QPointF(centroid_x, centroid_y), placement.label)
         painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
         painter.setPen(QPen(QColor(colors.foreground), 1))
         painter.drawText(QPointF(0.0, -2.0), "page_global_mm · hypothesis")
         painter.setOpacity(1.0)
+
+    def _begin_placement_drag(self, position: QPointF) -> bool:
+        if not self._edit_placements or not self._layers["assemblies"].visible:
+            return False
+        page = self._page
+        if page is None:
+            return False
+        world = self.screen_to_world(position.x(), position.y())
+        hit = placement_at(page.placements, world)
+        if hit is None:
+            return False
+        self._drag_origin = None
+        self._placement_drag = hit.fragment_id
+        self._placement_press = world
+        self._placement_delta = (0.0, 0.0)
+        self.setCursor(Qt.CursorShape.SizeAllCursor)
+        return True
+
+    def _painted_polygon(self, placement: PagePlacement) -> tuple[Point, ...]:
+        if self._placement_drag != placement.fragment_id:
+            return placement.polygon
+        delta_x, delta_y = self._placement_delta
+        return tuple(
+            (point[0] + delta_x, point[1] + delta_y) for point in placement.polygon
+        )
 
     def _apply_pixel_calibration(
         self, painter: QPainter, load: WorkbenchLoad, label: str

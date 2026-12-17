@@ -181,9 +181,9 @@ class RigidTransform:
     rotation_radians: float
     translation_x: float
     translation_y: float
-    producer: Literal["machine"]
+    producer: Literal["human", "machine"]
     epistemic_class: Literal["hypothesis"]
-    provenance_id: uuid.UUID
+    provenance_id: uuid.UUID | None
     id: uuid.UUID
 
     @classmethod
@@ -234,8 +234,11 @@ class RigidTransform:
         )
 
     def content_mapping(self) -> dict[str, Any]:
-        """Canonical content. ``id`` is not an input."""
-        return {
+        """Canonical content. ``id`` is not an input.
+
+        A human pose omits ``provenance_id``. A machine pose includes it.
+        """
+        fields: dict[str, Any] = {
             "from_frame_id": self.from_frame_id,
             "to_frame_id": self.to_frame_id,
             "rotation_radians": self.rotation_radians,
@@ -243,20 +246,28 @@ class RigidTransform:
             "translation_y": self.translation_y,
             "producer": self.producer,
             "epistemic_class": self.epistemic_class,
-            "provenance_id": self.provenance_id,
         }
+        if self.provenance_id is not None:
+            fields["provenance_id"] = self.provenance_id
+        return fields
 
     def __post_init__(self) -> None:
         _require_uuid(self.from_frame_id, "from_frame_id")
         _require_uuid(self.to_frame_id, "to_frame_id")
-        _require_uuid(self.provenance_id, "provenance_id")
         _finite(self.rotation_radians, "rotation_radians")
         _finite(self.translation_x, "translation_x")
         _finite(self.translation_y, "translation_y")
         if self.epistemic_class != "hypothesis":
             raise ValueError("A rigid pose's epistemic class is hypothesis.")
-        if self.producer != "machine":
-            raise ValueError("A machine pose has producer machine.")
+        if self.producer == "machine":
+            if self.provenance_id is None:
+                raise ValueError("A machine pose has a provenance envelope.")
+            _require_uuid(self.provenance_id, "provenance_id")
+        elif self.producer == "human":
+            if self.provenance_id is not None:
+                raise ValueError("A human pose has no provenance envelope.")
+        else:
+            raise ValueError("A pose producer is human or machine.")
         if self.id != content_id(self.content_mapping()):
             raise ValueError("RigidTransform.id does not match its content.")
 
