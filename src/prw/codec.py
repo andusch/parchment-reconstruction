@@ -105,16 +105,11 @@ def _id_inputs(record: Any) -> object:
 
 
 def _reading_name(record: ReadingHypothesis) -> object:
-    return [record.run_id, record.content_mapping()]
+    return record.id_inputs()
 
 
 def _grapheme_name(record: GraphemeHypothesis) -> object:
-    return [
-        record.run_id,
-        record.reading_id,
-        record.position,
-        record.content_mapping(),
-    ]
+    return record.id_inputs()
 
 
 def _run_name(record: AlgorithmRun) -> object:

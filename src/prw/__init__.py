@@ -22,7 +22,10 @@ does not open a project keeps every current path in memory. ``prw rank
 project. ``prw decide`` appends one decision on a hypothesis that project
 already stores. Accepting an assembly is blocked when a contained join is
 rejected. Rejecting a join appends ``contested`` on each assembly that
-contains it. A decision does not re-type the hypothesis.
+contains it. A decision does not re-type the hypothesis. ``prw readings
+add`` appends a human reading in that project. Accepting it does not
+change the reading's class or a grapheme's text status. ``prw readings
+list`` prints those readings. It does not rank them.
 ``python -m prw.cli`` calls ingest, frames, provenance, the synthetic fixture
 generator, segmentation, caller-supplied scale, outline agreement, chord
 edges, pairwise joins, join recall, assembly search, assembly rank,

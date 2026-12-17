@@ -45,6 +45,7 @@ SCANNED_MODULES: tuple[str, ...] = (
     "prw.join_recall",
     "prw.outline_agreement",
     "prw.placement_error",
+    "prw.readings_view",
     "prw.recognize",
     "prw.review",
     "prw.review_qt",
@@ -67,6 +68,11 @@ STANDING_HYPOTHESIS = "Every join is a hypothesis. Rank 1 is not a mate."
 # module name -> phrases that module's user-visible strings must contain.
 REQUIRED_PHRASES: dict[str, tuple[str, ...]] = {
     "prw.assembly_view": ("Assembly hypothesis. Rank 1 is not the page.",),
+    "prw.readings_view": (
+        "Machine reading, interpretation, not validated. "
+        "No accuracy claim on real manuscripts.",
+        "unranked: no `htr` score",
+    ),
     "prw.reconstructions": ("Working reconstruction (hypothesis):",),
     "prw.ui.docks.reconstructions": (
         "A working reconstruction is a hypothesis. It does not replace the "

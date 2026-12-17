@@ -53,6 +53,7 @@ EXPECTED_COMMANDS = (
     "project",
     "provenance",
     "rank",
+    "readings",
     "recall",
     "recognize",
     "segment",

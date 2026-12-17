@@ -13,7 +13,9 @@ The project format is ADR-0007 option 3. ``project init`` writes
 ``manifest.json``, content-addressed ``originals/``, and ``records.sqlite``.
 ``rank --project`` writes that rank and its validation decisions into an
 existing project. ``decide`` records accept, reject, or defer on a
-hypothesis already stored in that project. Without ``--project``, rank and
+hypothesis already stored in that project. ``readings add`` appends a
+human reading in that project, and ``readings list`` prints the readings
+it stores. Without ``--project``, rank and
 the other commands stay in memory. This module does not import Qt, does not open a
 network connection, and does not start a worker.
 A pool image is one repeated flag with a label and an existing path. A
@@ -33,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 import uuid
@@ -96,6 +99,13 @@ from prw.rank_project import (
     session_from_rank,
     write_review_session,
 )
+from prw.readings import (
+    GraphemeHypothesis,
+    ReadingHypothesis,
+    ReadingLog,
+    human_reading,
+)
+from prw.readings_view import READING_NOTE, UNRANKED, reading_row
 from prw.recognize import (
     ALGORITHM_NAME as HTR_ALGORITHM_NAME,
 )
@@ -136,6 +146,7 @@ from prw.segment import (
     pool_project_id,
 )
 from prw.store import (
+    ProjectStore,
     SyncNotice,
     init_project,
     open_project,
@@ -420,6 +431,76 @@ def _parser() -> argparse.ArgumentParser:
         help="accept, reject, or defer. Accept does not re-type the target.",
     )
     decide.add_argument("--comment", default=None)
+
+    readings = commands.add_parser(
+        "readings",
+        help=(
+            "Record or list readings. A reading is an interpretation. "
+            "Unfrozen; not a stable interface."
+        ),
+    )
+    readings_commands = readings.add_subparsers(dest="readings_command", required=True)
+    readings_add = readings_commands.add_parser(
+        "add",
+        help=(
+            "Append a human reading. Producer is human. There is no run. "
+            "Text status is human_read or unclear. "
+            "Unfrozen; not a stable interface."
+        ),
+    )
+    readings_list = readings_commands.add_parser(
+        "list",
+        help=(f"{READING_NOTE} {UNRANKED} Unfrozen; not a stable interface."),
+    )
+    for readings_command in (readings_add, readings_list):
+        readings_command.add_argument(
+            "--project",
+            type=Path,
+            required=True,
+            help=(
+                "Existing project. A schema version 1 project is migrated "
+                "to schema version 2 when opened."
+            ),
+        )
+    readings_add.add_argument(
+        "--anchor", required=True, help="Fragment or assembly id."
+    )
+    readings_add.add_argument("--script", required=True)
+    readings_add.add_argument("--language", dest="language_tag", required=True)
+    readings_add.add_argument(
+        "--session-id",
+        required=True,
+        help="Session id. The operator is local-operator.",
+    )
+    readings_add.add_argument("--frame-id", required=True, help="Ink-region frame id.")
+    readings_add.add_argument(
+        "--grapheme",
+        action="append",
+        default=[],
+        help="text=human_read or text=unclear. Repeat for each grapheme.",
+    )
+    readings_add.add_argument(
+        "--ink-region",
+        action="append",
+        default=[],
+        help="Vertices x,y;x,y;x,y. One region applies to every grapheme.",
+    )
+    readings_add.add_argument(
+        "--supersedes",
+        default=None,
+        help="Earlier reading this row corrects. That row is not rewritten.",
+    )
+    readings_add.add_argument(
+        "--text-line",
+        default=None,
+        help="Optional line id. Omitted from the content id when absent.",
+    )
+    readings_add.add_argument("--recorded-at", default=None)
+    readings_list.add_argument(
+        "--anchor",
+        default=None,
+        help="List readings for this fragment or assembly id.",
+    )
 
     sync_check = commands.add_parser(
         "sync-check",
@@ -2003,6 +2084,321 @@ def _validation_payload(result: ValidationResult) -> dict[str, Any]:
     return payload
 
 
+def _cmd_readings(args: argparse.Namespace) -> int:
+    """Append one human reading, or list the readings a project already stores."""
+    if args.readings_command == "add":
+        return _cmd_readings_add(args)
+    return _cmd_readings_list(args)
+
+
+def _cmd_readings_add(args: argparse.Namespace) -> int:
+    anchor = _parse_uuid_arg(str(args.anchor), "anchor")
+    frame_id = _parse_uuid_arg(str(args.frame_id), "frame-id")
+    supersedes = (
+        None
+        if args.supersedes in (None, "")
+        else _parse_uuid_arg(str(args.supersedes), "supersedes")
+    )
+    text_line = (
+        None
+        if args.text_line in (None, "")
+        else _parse_uuid_arg(str(args.text_line), "text-line")
+    )
+    graphemes = tuple(_parse_grapheme_flag(item) for item in args.grapheme)
+    if not graphemes:
+        raise ValueError("A reading cites its graphemes.")
+    regions = tuple(_parse_ink_region(item) for item in args.ink_region)
+    if len(regions) == 1:
+        regions = tuple(regions[0] for _ in graphemes)
+    if len(regions) != len(graphemes):
+        raise ValueError("An ink region is given once, or once per grapheme.")
+    recorded_at = (
+        _utc_now() if args.recorded_at in (None, "") else str(args.recorded_at)
+    )
+    try:
+        store = open_project(args.project, **_rank_project_arguments())
+    except StoreError as exc:
+        _emit_sync_notices(_notices_from(exc))
+        print(str(exc), file=sys.stderr)
+        return 2
+    try:
+        _emit_sync_notices(store.notices)
+        if (
+            supersedes is not None
+            and store.fetch("reading_hypothesis", str(supersedes)) is None
+        ):
+            raise ValueError("supersedes_id cites a previous reading.")
+        reading, stored = human_reading(
+            anchor_id=anchor,
+            script=str(args.script),
+            language=str(args.language_tag),
+            operator_id=LOCAL_OPERATOR,
+            session_id=str(args.session_id),
+            frame_id=frame_id,
+            graphemes=tuple(
+                (text, status, region)
+                for (text, status), region in zip(graphemes, regions, strict=True)
+            ),
+            supersedes_id=supersedes,
+            text_line_id=text_line,
+        )
+        if store.fetch("reading_hypothesis", str(reading.id)) is not None:
+            raise ValueError("A reading is inserted once, with its first status event.")
+        stream = StatusStream()
+        events = ReadingLog().insert(
+            stream,
+            reading,
+            stored,
+            recorded_at=recorded_at,
+            actor=LOCAL_OPERATOR,
+        )
+        _insert_reading_record(store, reading)
+        for grapheme in stored:
+            _insert_grapheme_record(store, grapheme)
+        for event in events:
+            _insert_status_record(store, event)
+        _print_record(_reading_add_payload(reading, stored, events))
+        return 0
+    except StoreError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    finally:
+        store.close()
+
+
+def _cmd_readings_list(args: argparse.Namespace) -> int:
+    anchor = (
+        None
+        if args.anchor in (None, "")
+        else _parse_uuid_arg(str(args.anchor), "anchor")
+    )
+    try:
+        store = open_project(args.project, **_rank_project_arguments())
+    except StoreError as exc:
+        _emit_sync_notices(_notices_from(exc))
+        print(str(exc), file=sys.stderr)
+        return 2
+    try:
+        _emit_sync_notices(store.notices)
+        decisions = read_decisions(store)
+        rows = store.connection.execute(
+            'SELECT "id" FROM "reading_hypothesis" ORDER BY rowid'
+        ).fetchall()
+        listed: list[dict[str, Any]] = []
+        for (row_id,) in rows:
+            record = store.fetch("reading_hypothesis", str(row_id))
+            if record is None:
+                raise ValueError("A listed reading row is missing.")
+            stored_anchor = uuid.UUID(str(record["anchor_id"]))
+            if anchor is not None and stored_anchor != anchor:
+                continue
+            grapheme_ids = record["grapheme_ids"]
+            if isinstance(grapheme_ids, str) or not isinstance(grapheme_ids, list):
+                raise ValueError("grapheme_ids is a JSON array of UUIDs.")
+            texts: list[str] = []
+            statuses: list[str] = []
+            for grapheme_id in grapheme_ids:
+                grapheme = store.fetch("grapheme_hypothesis", str(grapheme_id))
+                if grapheme is None:
+                    raise ValueError("A reading cites a stored grapheme.")
+                texts.append(str(grapheme["text"]))
+                statuses.append(str(grapheme["text_status"]))
+            validation = _latest_decision(decisions, uuid.UUID(str(record["id"])))
+            supersedes = record.get("supersedes_id")
+            text_line = record.get("text_line_id")
+            row = reading_row(
+                reading_id=uuid.UUID(str(record["id"])),
+                anchor_id=stored_anchor,
+                text_line_id=None if text_line is None else uuid.UUID(str(text_line)),
+                texts=texts,
+                producer=str(record["producer"]),
+                text_statuses=statuses,
+                validation=validation,
+                supersedes_id=None
+                if supersedes is None
+                else uuid.UUID(str(supersedes)),
+            )
+            listed.append(_reading_list_item(row))
+        _print_record(
+            {
+                "record": "ReadingList",
+                "banner": READING_NOTE,
+                "ranking": UNRANKED,
+                "readings": listed,
+            }
+        )
+        return 0
+    finally:
+        store.close()
+
+
+def _latest_decision(
+    decisions: tuple[ValidationDecision, ...],
+    target_id: uuid.UUID,
+) -> str | None:
+    found: str | None = None
+    for decision in decisions:
+        if decision.target_hypothesis_id == target_id:
+            found = decision.decision
+    return found
+
+
+def _reading_add_payload(
+    reading: ReadingHypothesis,
+    graphemes: tuple[GraphemeHypothesis, ...],
+    events: tuple[StatusEvent, ...],
+) -> dict[str, Any]:
+    row = reading_row(
+        reading_id=reading.id,
+        anchor_id=reading.anchor_id,
+        text_line_id=reading.text_line_id,
+        texts=reading.texts,
+        producer=reading.producer,
+        text_statuses=tuple(item.text_status for item in graphemes),
+        validation=None,
+        supersedes_id=reading.supersedes_id,
+    )
+    payload: dict[str, Any] = {
+        "record": "ReadingHypothesis",
+        "banner": READING_NOTE,
+        "ranking": UNRANKED,
+        "id": reading.id,
+        "anchor_id": reading.anchor_id,
+        "epistemic_class": reading.epistemic_class,
+        "producer": reading.producer,
+        "script": reading.script,
+        "language": reading.language,
+        "operator_id": reading.operator_id,
+        "session_id": reading.session_id,
+        "text": reading.text,
+        "line": row.line(),
+        "graphemes": [
+            {
+                "id": item.id,
+                "position": item.position,
+                "text": item.text,
+                "text_status": item.text_status,
+                "epistemic_class": item.epistemic_class,
+                "producer": item.producer,
+            }
+            for item in graphemes
+        ],
+        "status_events": [
+            {
+                "id": event.id,
+                "target_id": event.target_id,
+                "status": event.status,
+                "recorded_at": event.recorded_at,
+                "actor": event.actor,
+            }
+            for event in events
+        ],
+    }
+    if reading.supersedes_id is not None:
+        payload["supersedes_id"] = reading.supersedes_id
+    if reading.text_line_id is not None:
+        payload["text_line_id"] = reading.text_line_id
+    return payload
+
+
+def _reading_list_item(row: Any) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "id": row.reading_id,
+        "anchor_id": row.anchor_id,
+        "text": row.text,
+        "epistemic_class": row.epistemic_class,
+        "producer": row.producer,
+        "text_status": list(row.text_statuses),
+        "line": row.line(),
+    }
+    if row.text_line_id is not None:
+        payload["text_line_id"] = row.text_line_id
+    if row.validation is not None:
+        payload["validation"] = row.validation
+    if row.supersedes_id is not None:
+        payload["supersedes_id"] = row.supersedes_id
+    return payload
+
+
+def _insert_reading_record(store: ProjectStore, reading: ReadingHypothesis) -> None:
+    row: dict[str, Any] = {
+        "id": reading.id,
+        "anchor_id": reading.anchor_id,
+        "grapheme_ids": list(reading.grapheme_ids),
+        "script": reading.script,
+        "language": reading.language,
+        "producer": reading.producer,
+        "epistemic_class": reading.epistemic_class,
+        "operator_id": reading.operator_id,
+        "session_id": reading.session_id,
+    }
+    if reading.supersedes_id is not None:
+        row["supersedes_id"] = reading.supersedes_id
+    if reading.text_line_id is not None:
+        row["text_line_id"] = reading.text_line_id
+    store.insert("reading_hypothesis", row)
+
+
+def _insert_grapheme_record(store: ProjectStore, grapheme: GraphemeHypothesis) -> None:
+    store.insert(
+        "grapheme_hypothesis",
+        {
+            "id": grapheme.id,
+            "reading_id": grapheme.reading_id,
+            "text": grapheme.text,
+            "text_status": grapheme.text_status,
+            "epistemic_class": grapheme.epistemic_class,
+            "ink_region_frame_id": grapheme.ink_region_frame_id,
+            "ink_region": [list(point) for point in grapheme.ink_region],
+            "producer": grapheme.producer,
+            "operator_id": grapheme.operator_id,
+            "session_id": grapheme.session_id,
+            "position": grapheme.position,
+        },
+    )
+
+
+def _insert_status_record(store: ProjectStore, event: StatusEvent) -> None:
+    store.insert(
+        "status_event",
+        {
+            "id": event.id,
+            "target_id": event.target_id,
+            "status": event.status,
+            "recorded_at": event.recorded_at,
+            "actor": event.actor,
+        },
+    )
+
+
+def _parse_ink_region(token: str) -> tuple[tuple[float, float], ...]:
+    if not isinstance(token, str) or token == "":
+        raise ValueError("An ink region has at least three vertices.")
+    points: list[tuple[float, float]] = []
+    for part in token.split(";"):
+        x_text, separator, y_text = part.partition(",")
+        if separator != "," or x_text == "" or y_text == "":
+            raise ValueError("An ink-region vertex is x,y.")
+        try:
+            x_coord = float(x_text)
+            y_coord = float(y_text)
+        except ValueError as exc:
+            raise ValueError("An ink-region vertex is x,y.") from exc
+        if not math.isfinite(x_coord) or not math.isfinite(y_coord):
+            raise ValueError("An ink-region coordinate is a finite number.")
+        points.append((x_coord, y_coord))
+    if len(points) < 3:
+        raise ValueError("An ink region has at least three vertices.")
+    return tuple(points)
+
+
+def _parse_uuid_arg(value: str, label: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(value)
+    except ValueError as exc:
+        raise ValueError(f"{label} is a UUID.") from exc
+
+
 def _cmd_project(args: argparse.Namespace) -> int:
     """Run ``project init``, ``info``, or ``verify``. A sync warning does not refuse."""
     try:
@@ -2172,6 +2568,7 @@ _COMMANDS = {
     "project": _cmd_project,
     "sync-check": _cmd_sync_check,
     "decide": _cmd_decide,
+    "readings": _cmd_readings,
 }
 
 
