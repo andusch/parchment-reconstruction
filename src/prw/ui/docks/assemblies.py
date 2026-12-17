@@ -1,15 +1,21 @@
-"""Read-only assemblies dock.
+"""Assemblies dock.
 
 The dock asks for a measured scale, a page-size prior, and N, then runs
 the same ``assemble`` job as the worker. The list is the physical order.
-Every row is a hypothesis. Rank 1 is not the page. Accept, reject, and
-defer are not in this dock.
+Every row is a hypothesis. Rank 1 is not the page.
+
+Accept, reject, and defer append a validation decision on the selected
+assembly. Accept is refused when a contained join is rejected. Rejecting
+a contained join appends ``contested`` on every assembly that lists it.
+The hypothesis row is not rewritten.
 """
 
 from __future__ import annotations
 
 import threading
+import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 from PySide6.QtCore import Qt, QThread, Signal
@@ -17,17 +23,31 @@ from PySide6.QtWidgets import QDockWidget, QListWidgetItem, QVBoxLayout, QWidget
 
 from prw.assembly_run import AssemblyRequest
 from prw.assembly_view import (
+    ACCEPT_ASSEMBLY,
+    ASSEMBLY_ACCEPTED,
+    ASSEMBLY_DEFERRED,
+    ASSEMBLY_REJECTED,
     ASSEMBLY_REMINDER,
+    CONTAINED_JOIN_REJECTED,
+    DEFER_ASSEMBLY,
     EMPTY_ASSEMBLIES,
+    NO_CONTAINED_JOIN,
     PAGE_PRIOR,
+    REJECT_ASSEMBLY,
+    REJECT_CONTAINED_JOIN,
+    SELECT_ASSEMBLY,
     AssemblyPool,
     AssemblyRow,
     PageBounds,
+    assembly_detail_text,
     assembly_list_heading,
-    detail_text,
+    assembly_row_text,
     sketch_for,
 )
+from prw.review import DECISION_NOTE, LOCAL_OPERATOR
 from prw.ui.components import (
+    DangerButton,
+    GhostButton,
     HypothesisList,
     LabeledField,
     ListHeading,
@@ -38,6 +58,11 @@ from prw.ui.components import (
 )
 from prw.ui.tokens import SPACE
 from prw.ui.worker_bridge import WorkerBridge
+from prw.validation import (
+    AssemblyAcceptanceBlocked,
+    ValidationLog,
+    validation_log_from_records,
+)
 from prw.worker.jobs import (
     AssembleJob,
     execute_assemble,
@@ -90,6 +115,7 @@ class AssembliesDock(QDockWidget):
         self._busy = False
         self._rows: tuple[AssemblyRow, ...] = ()
         self._page: PageBounds | None = None
+        self._log: ValidationLog | None = None
         self._thread: _AssembleThread | None = None
         self._bridge: WorkerBridge | None = None
         self.last_thread_id = 0
@@ -110,6 +136,15 @@ class AssembliesDock(QDockWidget):
         self.rotation.field.setText("1")
         self.search_button = PrimaryButton("Search assemblies")
         self.search_button.clicked.connect(self.search)
+        self.decision_note = NoteCard(DECISION_NOTE)
+        self.accept_button = GhostButton(ACCEPT_ASSEMBLY)
+        self.accept_button.clicked.connect(lambda: self.decide_selected("accept"))
+        self.reject_button = DangerButton(REJECT_ASSEMBLY)
+        self.reject_button.clicked.connect(lambda: self.decide_selected("reject"))
+        self.defer_button = GhostButton(DEFER_ASSEMBLY)
+        self.defer_button.clicked.connect(lambda: self.decide_selected("defer"))
+        self.reject_join_button = DangerButton(REJECT_CONTAINED_JOIN)
+        self.reject_join_button.clicked.connect(self.reject_contained_join)
         self.list_heading = ListHeading("Assembly hypotheses")
         self.hypotheses = HypothesisList()
         self.hypotheses.currentItemChanged.connect(self._on_selected)
@@ -136,6 +171,9 @@ class AssembliesDock(QDockWidget):
         listed.add(self.list_heading)
         listed.add(self.hypotheses, stretch=1)
         listed.add(self.detail)
+        listed.add(self.decision_note)
+        listed.add_row(self.accept_button, self.reject_button, self.defer_button)
+        listed.add(self.reject_join_button)
         listed.add(self.status)
 
         body = QWidget()
@@ -185,6 +223,7 @@ class AssembliesDock(QDockWidget):
         self.last_params = params
         self._busy = True
         self.search_button.setEnabled(False)
+        self._set_decisions_enabled(False)
         self.status.setText("Searching assembly hypotheses off the UI thread.")
         if self._executor == "process":
             self._start_process(params)
@@ -256,9 +295,39 @@ class AssembliesDock(QDockWidget):
     def _on_process(self, result: object) -> None:
         self._finish(result)
 
+    def validation_log(self) -> ValidationLog | None:
+        """The in-memory log for the current search. None before a result."""
+        return self._log
+
+    def decide_selected(self, decision: str) -> None:
+        """Append accept, reject, or defer on the selected assembly."""
+        row = self._selected()
+        log = self._log
+        if row is None or log is None:
+            self.status.setText(SELECT_ASSEMBLY)
+            return
+        self._decide(log, row.assembly_id, decision)
+
+    def reject_contained_join(self) -> None:
+        """Reject the selected assembly's first contained join hypothesis.
+
+        That rejection appends ``contested`` on every assembly in this log
+        that lists the join. The join row is not rewritten.
+        """
+        row = self._selected()
+        log = self._log
+        if row is None or log is None:
+            self.status.setText(SELECT_ASSEMBLY)
+            return
+        if not row.join_ids:
+            self.status.setText(NO_CONTAINED_JOIN)
+            return
+        self._decide(log, row.join_ids[0], "reject")
+
     def _finish(self, result: object) -> None:
         self._busy = False
         self.search_button.setEnabled(True)
+        self._set_decisions_enabled(True)
         if isinstance(result, AssembleJob) and result.event == "result":
             self._show_rows(result)
         else:
@@ -268,17 +337,15 @@ class AssembliesDock(QDockWidget):
     def _show_rows(self, job: AssembleJob) -> None:
         self._rows = job.rows
         self._page = job.page
-        self.hypotheses.clear()
-        if not job.rows:
-            self.hypotheses.addItem(EMPTY_ASSEMBLIES)
-            self.detail.setText(ASSEMBLY_REMINDER)
-            self.page_selected.emit(None)
-        else:
-            for row in job.rows:
-                item = QListWidgetItem(row.line())
-                item.setData(Qt.ItemDataRole.UserRole, row.rank)
-                self.hypotheses.addItem(item)
-            self.hypotheses.setCurrentRow(0)
+        try:
+            self._log = _log_for(job)
+        except ValueError as exc:
+            self._log = None
+            self._fill_rows()
+            self.list_heading.setText(assembly_list_heading(len(job.rows)))
+            self.status.setText(str(exc))
+            return
+        self._fill_rows()
         count = len(job.rows)
         self.list_heading.setText(assembly_list_heading(count))
         self.status.setText("Ranked assembly hypotheses.")
@@ -286,6 +353,7 @@ class AssembliesDock(QDockWidget):
     def _clear(self, message: str) -> None:
         self._rows = ()
         self._page = None
+        self._log = None
         self.hypotheses.clear()
         self.list_heading.setText("Assembly hypotheses")
         self.detail.setText(ASSEMBLY_REMINDER)
@@ -300,8 +368,106 @@ class AssembliesDock(QDockWidget):
                 self.detail.setText(ASSEMBLY_REMINDER)
             self.page_selected.emit(None)
             return
-        self.detail.setText(detail_text(row, page))
+        self.detail.setText(self._detail(row, page))
         self.page_selected.emit(sketch_for(row, page))
+
+    def _decide(self, log: ValidationLog, target_id: uuid.UUID, decision: str) -> None:
+        try:
+            result = log.decide(
+                target_id,
+                decision,
+                actor=LOCAL_OPERATOR,
+                decided_at=_utc_now(),
+            )
+        except AssemblyAcceptanceBlocked as exc:
+            self.status.setText(str(exc))
+            return
+        except ValueError as exc:
+            self.status.setText(str(exc))
+            return
+        self._refresh_lines()
+        contested = any(event.status == "contested" for event in result.status_events)
+        if contested:
+            self.status.setText(CONTAINED_JOIN_REJECTED)
+        elif result.decision.decision == "accept":
+            self.status.setText(ASSEMBLY_ACCEPTED)
+        elif result.decision.decision == "reject":
+            self.status.setText(ASSEMBLY_REJECTED)
+        else:
+            self.status.setText(ASSEMBLY_DEFERRED)
+
+    def _fill_rows(self) -> None:
+        self.hypotheses.clear()
+        if not self._rows:
+            self.hypotheses.addItem(EMPTY_ASSEMBLIES)
+            self.detail.setText(ASSEMBLY_REMINDER)
+            self.page_selected.emit(None)
+            return
+        for row in self._rows:
+            item = QListWidgetItem(self._line(row))
+            item.setData(Qt.ItemDataRole.UserRole, row.rank)
+            self.hypotheses.addItem(item)
+        self.hypotheses.setCurrentRow(0)
+
+    def _refresh_lines(self) -> None:
+        selected = self._selected()
+        rank = None if selected is None else selected.rank
+        self.hypotheses.blockSignals(True)
+        self.hypotheses.clear()
+        for row in self._rows:
+            item = QListWidgetItem(self._line(row))
+            item.setData(Qt.ItemDataRole.UserRole, row.rank)
+            self.hypotheses.addItem(item)
+        self.hypotheses.blockSignals(False)
+        if rank is None:
+            self._on_selected()
+            return
+        for index in range(self.hypotheses.count()):
+            item = self.hypotheses.item(index)
+            if item is not None and item.data(Qt.ItemDataRole.UserRole) == rank:
+                self.hypotheses.setCurrentRow(index)
+                return
+        self._on_selected()
+
+    def _line(self, row: AssemblyRow) -> str:
+        return assembly_row_text(
+            row,
+            status=self._status(row.assembly_id),
+            decision=self._decision_word(row.assembly_id),
+        )
+
+    def _detail(self, row: AssemblyRow, page: PageBounds) -> str:
+        return assembly_detail_text(
+            row,
+            page,
+            status=self._status(row.assembly_id),
+            decision=self._decision_word(row.assembly_id),
+        )
+
+    def _status(self, target_id: uuid.UUID) -> str | None:
+        log = self._log
+        if log is None:
+            return None
+        return log.current_status(target_id)
+
+    def _decision_word(self, target_id: uuid.UUID) -> str | None:
+        log = self._log
+        if log is None:
+            return None
+        found: str | None = None
+        for item in log.decisions():
+            if item.target_hypothesis_id == target_id:
+                found = item.decision
+        return found
+
+    def _set_decisions_enabled(self, enabled: bool) -> None:
+        for button in (
+            self.accept_button,
+            self.reject_button,
+            self.defer_button,
+            self.reject_join_button,
+        ):
+            button.setEnabled(enabled)
 
     def _selected(self) -> AssemblyRow | None:
         item = self.hypotheses.currentItem()
@@ -314,6 +480,16 @@ class AssembliesDock(QDockWidget):
             if row.rank == rank:
                 return row
         return None
+
+
+def _log_for(job: AssembleJob) -> ValidationLog | None:
+    if not job.rows:
+        return None
+    return validation_log_from_records(job.records)
+
+
+def _utc_now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _search_message(result: object) -> str:

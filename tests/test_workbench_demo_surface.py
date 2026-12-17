@@ -128,12 +128,16 @@ FLAGS: dict[str, dict[str, object]] = {
 }
 
 BUTTONS = (
+    "Accept assembly hypothesis",
     "Add image",
     "Defer",
+    "Defer assembly hypothesis",
     "Home view",
     "Keep as hypothesis",
     "Load synthetic pair",
     "Rank joins",
+    "Reject assembly hypothesis",
+    "Reject contained join hypothesis",
     "Reject hypothesis",
     "Remove image",
     "Search assemblies",

@@ -37,10 +37,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QPushButton
 
-from prw.assembly_view import EMPTY_ASSEMBLIES
+from prw.assembly_view import EMPTY_ASSEMBLIES, assembly_row_text
+from prw.validation import validation_log_from_records
 from prw.workbench_qt import WorkbenchWindow
 from prw.workbench_window import main as workbench_main
-from prw.worker.jobs import execute_assemble
+from prw.worker.jobs import AssembleJob, execute_assemble
 
 _TIMEOUT_MS = 60_000
 _LOADING = "Loading the pool off the UI thread."
@@ -188,11 +189,7 @@ def _on_assemblies(window: WorkbenchWindow, visible_before: bool, listed: bool) 
     lines = _assembly_lines(window)
     params = window.assemblies_dock.last_params
     expected = execute_assemble(params) if params is not None else None
-    expected_lines = (
-        [row.line() for row in expected.rows] or [EMPTY_ASSEMBLIES]
-        if expected is not None and expected.event == "result"
-        else None
-    )
+    expected_lines = _expected_assembly_lines(expected)
     page = window.canvas.page_frame()
     app = QApplication.instance()
     if isinstance(app, QApplication):
@@ -242,6 +239,23 @@ def _on_assemblies(window: WorkbenchWindow, visible_before: bool, listed: bool) 
     print(json.dumps(report, sort_keys=True), flush=True)
     sys.stdout.flush()
     os._exit(0)
+
+
+def _expected_assembly_lines(job: AssembleJob | None) -> list[str] | None:
+    """Lines the dock shows for a finished search, including contested."""
+    if job is None or job.event != "result":
+        return None
+    if not job.rows:
+        return [EMPTY_ASSEMBLIES]
+    log = validation_log_from_records(job.records)
+    return [
+        assembly_row_text(
+            row,
+            status=log.current_status(row.assembly_id),
+            decision=None,
+        )
+        for row in job.rows
+    ]
 
 
 def _assembly_lines(window: WorkbenchWindow) -> list[str]:
