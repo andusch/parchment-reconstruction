@@ -46,6 +46,7 @@ SCANNED_MODULES: tuple[str, ...] = (
     "prw.review",
     "prw.review_qt",
     "prw.review_window",
+    "prw.validation",
     "prw.ui.components",
     "prw.ui.showcase",
     "prw.workbench",
@@ -57,6 +58,7 @@ STANDING_HYPOTHESIS = "Every join is a hypothesis. Rank 1 is not a mate."
 
 # module name -> phrases that module's user-visible strings must contain.
 REQUIRED_PHRASES: dict[str, tuple[str, ...]] = {
+    "prw.validation": (STANDING_HYPOTHESIS,),
     "prw.workbench_qt": (STANDING_HYPOTHESIS,),
 }
 

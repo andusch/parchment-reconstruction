@@ -3,7 +3,7 @@
 - Status: Active
 - Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 
-This guide runs the commands that exist in version `0.0.0`. The headless console is `prw`. The review window is `prw-review`. The workbench window is `prw-workbench`. Command names and flags are unfrozen. They are not a stable interface. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3: SQLite records and content-addressed originals. `prw project init` writes that directory. `prw rank --project` writes that rank and its validation decisions into an existing project. Without `--project`, rank and the other commands stay in memory.
+This guide runs the commands that exist in version `0.0.0`. The headless console is `prw`. The review window is `prw-review`. The workbench window is `prw-workbench`. Command names and flags are unfrozen. They are not a stable interface. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3: SQLite records and content-addressed originals. `prw project init` writes that directory. `prw rank --project` writes that rank and its validation decisions into an existing project. `prw decide` appends one decision on a hypothesis that project already stores. Without `--project`, rank and the other commands stay in memory.
 
 Terms are defined in the [glossary](DATA_MODEL.md#glossary). A ranked row is a hypothesis. The first row is the highest score in that list.
 
@@ -37,7 +37,7 @@ Stdout of each command below is one JSON object, with sorted keys and no insigni
 uv run prw --help
 ```
 
-The help text names these eighteen commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `edge`, `frame`, `generate`, `join-presence`, `language`, `placement-error`, `project`, `provenance`, `rank`, `recall`, `recognize`, `segment`, `sync-check`, `verify`.
+The help text names these nineteen commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `decide`, `edge`, `frame`, `generate`, `join-presence`, `language`, `placement-error`, `project`, `provenance`, `rank`, `recall`, `recognize`, `segment`, `sync-check`, `verify`.
 
 ## 2. Generate a synthetic leaf
 
@@ -581,6 +581,23 @@ The approved action is one user-initiated HTTPS GET of `medium.safetensors` (PP-
 
 Line detection uses the segmenter bundled with locked Kraken 7.1.1. That choice adds no second download.
 
+## 19. Record a validation decision
+
+`decide` appends `accept`, `reject`, or `defer` on one hypothesis id already stored in a schema version 1 project. The actor is `local-operator`. The hypothesis row is not rewritten. Its epistemic class stays what it was. Accepting a reading does not change that class or a grapheme's text status. Every join stays a hypothesis. Rank 1 is not a mate.
+
+```bash
+uv run prw decide \
+  --project "$DEMO/project" \
+  --target "$JOIN_ID" \
+  --decision reject
+```
+
+Exit `0`. `record` is `ValidationDecision`. `banner` is `Every join is a hypothesis. Rank 1 is not a mate.` `actor` is `local-operator`. `epistemic_class` for a join or an assembly is `hypothesis`. `decision` is the word you passed. `status_events` lists only the events this call appended.
+
+Rejecting a join appends `rejected-via-ValidationDecision` on that join. It also appends `contested` on every stored assembly whose `join_ids` contain that join. The assembly row stays in place. Accepting an assembly exits `2` when any contained join's current status is `rejected` or `rejected-via-ValidationDecision`. Stdout is empty. Stderr says `Accepting this assembly is blocked because a contained join is rejected.` No decision row is written. Accept and defer append the decision and no status event.
+
+`prw rank --project` stores the joins `decide` can target. An assembly is included when an `assembly_hypothesis` row is already in the project. `--comment` stores a note. Omit it and the decision has no `comment` field. A target that is not a UUID exits `2`.
+
 ## What this build leaves for later
 
 [Roadmap](ROADMAP.md) phases after the current CLI are still ahead:
@@ -590,7 +607,7 @@ Line detection uses the segmenter bundled with locked Kraken 7.1.1. That choice 
 - Scholarly export.
 - Writing a reading or an assembly into the project. `prw rank --project` writes a rank and its validation decisions. An export writer and a model cache are not in this build. Passing `--export-dir` or `--model-cache` only runs the sync-folder check.
 
-Human outline correction is a stored record in [ADR-0013](adr/0013-human-outline-correction.md). This CLI has no command that writes one. Validation decisions are specified in the [product requirements](PRD.md). `prw rank --project --decision RANK=accept|reject|defer` records one on a join in that rank. The other commands do not.
+Human outline correction is a stored record in [ADR-0013](adr/0013-human-outline-correction.md). This CLI has no command that writes one. Validation decisions are specified in the [product requirements](PRD.md). `prw rank --project --decision RANK=accept|reject|defer` records one on a join in that rank. `prw decide` records one on a stored hypothesis id and applies the assembly rules in section 19.
 
 ## When you are done
 
