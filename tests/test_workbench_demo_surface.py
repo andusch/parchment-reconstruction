@@ -140,6 +140,9 @@ BUTTONS = (
     "Reject contained join hypothesis",
     "Reject hypothesis",
     "Remove image",
+    "Rename",
+    "Reopen",
+    "Save working reconstruction",
     "Search assemblies",
 )
 

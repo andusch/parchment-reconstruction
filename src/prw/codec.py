@@ -48,6 +48,7 @@ from prw.provenance import (
     run_id_inputs,
 )
 from prw.readings import GraphemeHypothesis, ReadingHypothesis
+from prw.reconstructions import WorkingReconstruction
 from prw.review import ValidationDecision
 from prw.scale import CalibrationObservation, CalibrationTransform
 from prw.screening import ScreeningEvent
@@ -72,6 +73,7 @@ type Record = (
     | AlgorithmRun
     | StatusEvent
     | ValidationDecision
+    | WorkingReconstruction
 )
 
 
@@ -123,6 +125,10 @@ def _content_hash_name(record: VerifiedBytes) -> object:
     return record.content_hash
 
 
+def _reconstruction_name(record: WorkingReconstruction) -> object:
+    return record.id_inputs()
+
+
 _KINDS: Final[tuple[_Kind, ...]] = (
     _Kind("verified_bytes", VerifiedBytes, _content_hash_name),
     _Kind("integrity_failure", IntegrityFailure, None),
@@ -143,6 +149,7 @@ _KINDS: Final[tuple[_Kind, ...]] = (
     _Kind("algorithm_run", AlgorithmRun, _run_name),
     _Kind("status_event", StatusEvent, None),
     _Kind("validation_decision", ValidationDecision, None),
+    _Kind("working_reconstruction", WorkingReconstruction, _reconstruction_name),
 )
 
 _BY_NAME: Final[dict[str, _Kind]] = {item.name: item for item in _KINDS}

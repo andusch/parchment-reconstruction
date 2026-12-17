@@ -40,6 +40,10 @@ from prw.ingest import IntegrityFailure, VerifiedBytes, ingest_bytes
 from prw.pairwise_join import FragmentChords, PairwiseJoinLog, PairwiseJoins
 from prw.provenance import StatusStream
 from prw.recognize import LineRecognitionLog, PreparedLine, prepare_line_image
+from prw.reconstructions import (
+    WorkingReconstruction,
+    renamed_working_reconstruction,
+)
 from prw.review import (
     PoolImage,
     RankRequest,
@@ -342,6 +346,43 @@ def harvest(workdir: Path) -> Harvest:
         *stored.proposed,
         refused.run.provenance,
         refused.run,
+    )
+    named = WorkingReconstruction.create(
+        name="fol-12 trial B",
+        assembly_id=search.assemblies[0].id,
+        chosen_reading_ids=None,
+        operator_id="local-operator",
+        session_id="session-1",
+        supersedes_id=None,
+        created_at=RECORDED,
+    )
+    keep(
+        named,
+        renamed_working_reconstruction(
+            named,
+            name="fol-12 trial C",
+            created_at=LATER,
+            operator_id="local-operator",
+            session_id="session-1",
+        ),
+        WorkingReconstruction.create(
+            name="fol-12 trial B",
+            assembly_id=search.assemblies[0].id,
+            chosen_reading_ids=(stored.reading.id,),
+            operator_id="local-operator",
+            session_id="session-1",
+            supersedes_id=None,
+            created_at=RECORDED,
+        ),
+        WorkingReconstruction.create(
+            name="fol-12 trial B",
+            assembly_id=search.assemblies[0].id,
+            chosen_reading_ids=(),
+            operator_id="local-operator",
+            session_id="session-1",
+            supersedes_id=None,
+            created_at=RECORDED,
+        ),
     )
     return Harvest(
         records=_unique(collected),

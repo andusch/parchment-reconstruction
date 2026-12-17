@@ -49,10 +49,12 @@ SCANNED_MODULES: tuple[str, ...] = (
     "prw.review",
     "prw.review_qt",
     "prw.review_window",
+    "prw.reconstruction_log",
     "prw.reconstructions",
     "prw.validation",
     "prw.ui.components",
     "prw.ui.docks.assemblies",
+    "prw.ui.docks.reconstructions",
     "prw.worker.jobs",
     "prw.ui.showcase",
     "prw.workbench",
@@ -66,6 +68,10 @@ STANDING_HYPOTHESIS = "Every join is a hypothesis. Rank 1 is not a mate."
 REQUIRED_PHRASES: dict[str, tuple[str, ...]] = {
     "prw.assembly_view": ("Assembly hypothesis. Rank 1 is not the page.",),
     "prw.reconstructions": ("Working reconstruction (hypothesis):",),
+    "prw.ui.docks.reconstructions": (
+        "A working reconstruction is a hypothesis. It does not replace the "
+        "ranked joins. Rank 1 is not a mate.",
+    ),
     "prw.validation": (STANDING_HYPOTHESIS,),
     "prw.workbench_qt": (STANDING_HYPOTHESIS,),
 }
