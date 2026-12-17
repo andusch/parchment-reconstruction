@@ -3,7 +3,7 @@
 - Status: Active
 - Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 
-This guide runs the commands that exist in version `0.0.0`. The headless console is `prw`. The review window is `prw-review`. The workbench window is `prw-workbench`. Command names and flags are unfrozen. They are not a stable interface. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3: SQLite records and content-addressed originals. `prw project init` writes that directory. `prw rank --project` writes that rank and its validation decisions into an existing project. `prw decide` appends one decision on a hypothesis that project already stores. Without `--project`, rank and the other commands stay in memory.
+This guide runs the commands that exist in version `0.0.0`. The headless console is `prw`. The review window is `prw-review`. The workbench window is `prw-workbench`. Command names and flags are unfrozen. They are not a stable interface. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3: SQLite records and content-addressed originals. `prw project init` writes that directory. `prw rank --project` writes that rank and its validation decisions into an existing project. `prw decide` appends one decision on a hypothesis that project already stores. `prw readings add` appends a human reading in that project. `prw readings list` prints the readings it stores. Without `--project`, rank and the other commands stay in memory.
 
 Terms are defined in the [glossary](DATA_MODEL.md#glossary). A ranked row is a hypothesis. The first row is the highest score in that list.
 
@@ -37,7 +37,7 @@ Stdout of each command below is one JSON object, with sorted keys and no insigni
 uv run prw --help
 ```
 
-The help text names these nineteen commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `decide`, `edge`, `frame`, `generate`, `join-presence`, `language`, `placement-error`, `project`, `provenance`, `rank`, `recall`, `recognize`, `segment`, `sync-check`, `verify`.
+The help text names these twenty commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `decide`, `edge`, `frame`, `generate`, `join-presence`, `language`, `placement-error`, `project`, `provenance`, `rank`, `readings`, `recall`, `recognize`, `segment`, `sync-check`, `verify`.
 
 ## 2. Generate a synthetic leaf
 
@@ -598,14 +598,42 @@ Rejecting a join appends `rejected-via-ValidationDecision` on that join. It also
 
 `prw rank --project` stores the joins `decide` can target. An assembly is included when an `assembly_hypothesis` row is already in the project. `--comment` stores a note. Omit it and the decision has no `comment` field. A target that is not a UUID exits `2`.
 
+## 20. Record a human reading
+
+`readings add` appends one human reading and its graphemes. The epistemic class is `interpretation`. The producer is `human`. There is no run and no envelope. The operator is `local-operator`. Each grapheme's text status is `human_read` or `unclear`. Stored text is Unicode NFC. Accents stay. Final sigma stays final sigma. `missing` is not a text status. `human_validated` is not a text status. Supplied text is not stored by this command. A second reading that corrects the first uses `--supersedes` and is a new row. The earlier row stays. Readings are unranked: no `htr` score is stored.
+
+```bash
+uv run prw readings add \
+  --project "$DEMO/project" \
+  --anchor 00000000-0000-4000-8000-000000000010 \
+  --script Grek \
+  --language grc \
+  --session-id session-1 \
+  --frame-id 00000000-0000-4000-8000-000000000011 \
+  --ink-region "0,0;1,0;1,1" \
+  --grapheme "α=human_read" \
+  --grapheme "β=unclear" \
+  --recorded-at 2026-12-17T12:00:00Z
+```
+
+Exit `0`. `record` is `ReadingHypothesis`. `banner` is `Machine reading, interpretation, not validated. No accuracy claim on real manuscripts.` `ranking` is ``unranked: no `htr` score``. `producer` is `human`. `epistemic_class` is `interpretation`. `operator_id` is `local-operator`. The object has no `run_id` and no score. `line` contains `class interpretation`, `producer human`, and `text status human_read unclear`. Each grapheme and the reading get a `proposed` status event. The actor is `local-operator`.
+
+```bash
+uv run prw readings list --project "$DEMO/project"
+```
+
+Exit `0`. `record` is `ReadingList`. `readings` lists every stored reading, machine or human. A row keeps its class, producer, and text status. `prw decide --decision accept` on that reading id appends a validation decision and does not rewrite the reading. The next list adds `validation accept` beside the text status. The grapheme text status stays what it was.
+
+`--anchor` that is not a UUID exits `2`. A grapheme status of `missing`, `ocr_inferred`, `htr_inferred`, or `human_validated` exits `2` and writes no row. Repeating the same human reading exits `2`. Stderr says the reading is inserted once.
+
 ## What this build leaves for later
 
 [Roadmap](ROADMAP.md) phases after the current CLI are still ahead:
 
 - A line detector. Line detection, when it arrives, uses the segmenter bundled with locked Kraken 7.1.1. That choice adds no second download. `recognize` stores a machine reading and does not score it. `language` scores graphemes you already have. It does not detect lines and it does not report language-score quality. `character-error` reports the synthetic-fixture rate under the frozen abbreviation policy. That rate is not a handwriting measurement and it is not the language-score quality metric.
-- Readings, assemblies, and HTR in the Qt window. The review window shows ranked joins only. Detection, search, and later HTR stay off the UI thread when they arrive. The workbench can rank in a worker process with `--executor process`. The default launch still uses the Qt thread.
-- Scholarly export.
-- Writing a reading or an assembly into the project. `prw rank --project` writes a rank and its validation decisions. An export writer and a model cache are not in this build. Passing `--export-dir` or `--model-cache` only runs the sync-folder check.
+- A readings dock, assemblies in the Qt window, and HTR in the Qt window. The review window shows ranked joins only. `prw readings` writes and lists readings in a project. It does not open a dock. Detection, search, and later HTR stay off the UI thread when they arrive. The workbench can rank in a worker process with `--executor process`. The default launch still uses the Qt thread.
+- Scholarly export. Supplied text stays on a scholarly restoration. `prw readings` does not write one.
+- An export writer and a model cache. `prw rank --project` writes a rank and its validation decisions. `prw readings add` writes a human reading. Passing `--export-dir` or `--model-cache` only runs the sync-folder check.
 
 Human outline correction is a stored record in [ADR-0013](adr/0013-human-outline-correction.md). This CLI has no command that writes one. Validation decisions are specified in the [product requirements](PRD.md). `prw rank --project --decision RANK=accept|reject|defer` records one on a join in that rank. `prw decide` records one on a stored hypothesis id and applies the assembly rules in section 19.
 

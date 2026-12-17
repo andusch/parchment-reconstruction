@@ -12,7 +12,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 - Require the line `prw-verify ready <run-id>` before exporting variables or driving a feature.
 - The instance is `$TMPDIR/prw-verify/<run-id>/`. It is outside the checkout. Its seed is one synthetic leaf: missing-fragment percentage `0`, edge erosion `0`, rotation `0`, lighting variation `0`, random seed `3`, and `code-version` equal to `git rev-parse HEAD` at launch.
 - Export doctor fields with `eval "$(uv run python .cursor/skills/verify-prw/verify_prw.py exports --run RUN_ID)"`.
-- Run `doctor --run "$RUN_ID"` and require `prw-verify doctor ok`, version `0.0.0`, and a `commands` line of `agree,assemble,assembly-rank,character-error,decide,edge,frame,generate,join-presence,language,placement-error,project,provenance,rank,recall,recognize,segment,sync-check,verify`.
+- Run `doctor --run "$RUN_ID"` and require `prw-verify doctor ok`, version `0.0.0`, and a `commands` line of `agree,assemble,assembly-rank,character-error,decide,edge,frame,generate,join-presence,language,placement-error,project,provenance,rank,readings,recall,recognize,segment,sync-check,verify`.
 - Drive only the instance this launch created. A second run id is a second instance. The same run id refuses a concurrent drive.
 - There is no port and no account. The seeded instance is not a project database. The project-store feature creates one under scratch. Do not open `data/`, `scans/`, `real_data/`, or a TIFF inside the checkout.
 - `prw-review` and `prw-workbench` are separate console scripts. They are not names on the `commands` line. The review-window and workbench-window features drive them. `--program` defaults to `prw`.
@@ -57,6 +57,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Rank joins](./rank-joins.md) covers physical order, the top-N print, `--n`, a missing scale, `--claimed-ppi`, `--border-mount-treatment not_above_frame_split`, a BenchmarkLabel path, two copies of one raster, and a missing image.
 - [Store a rank](./rank-project.md) covers `prw rank --project`, the same join ids without that flag, validation decisions read back by `prw project info --decisions`, and `prw project verify`.
 - [Record a validation decision](./decide.md) covers `prw decide` on a join stored by `prw rank --project`.
+- [Record a human reading](./readings.md) covers `prw readings add` and `prw readings list`, then `prw decide` accept on that reading.
 - [Write join recall](./recall-joins.md) covers the sorted-id pair, the doctor-exported pair, and a rejected `--claimed-ppi`.
 - [Score an outline](./agree-outline.md) covers a caller polygon and a refused BenchmarkLabel path.
 - [Search assemblies](./assemble-search.md) covers a kept pair, a missing N, a missing page rectangle, and a rejected `--claimed-ppi`.
