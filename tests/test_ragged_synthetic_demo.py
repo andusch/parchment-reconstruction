@@ -15,7 +15,7 @@ PREVIOUS_PIN = "8a6c2e569ed8107cd47848e29005e528ec397a8e"
 # The script still passes PIN as code_version. A later src/prw tree was
 # remeasured with that same string and the record object did not change.
 MEASURED_SRC_PRW_TREE = "b4cc2267b83594f68b9ec884669c0ba57cdfd2c7"
-CURRENT_SRC_PRW_TREE = "aca62c3eae7b0e169c650c2dd19376022b2323f2"
+CURRENT_SRC_PRW_TREE = "80222534383083598909628b5086e3cdfb3df050"
 
 
 def _measured_record() -> dict[str, object]:
