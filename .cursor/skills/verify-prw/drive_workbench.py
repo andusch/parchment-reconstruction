@@ -13,6 +13,9 @@ arguments:
 * ``--click-rank`` takes the ``--image LABEL PATH`` pairs out of the
   arguments, adds them to the pool after the window shows, and presses
   Rank joins, so the button is the thing that starts the load.
+* ``--assemblies`` does the same with the images, then shows the
+  Assemblies dock from its View menu action and presses Search assemblies.
+  It does not press Rank joins.
 
 Offscreen Qt can segfault while the process tears the platform plugin
 down. The report is flushed and the process exits with ``os._exit`` so
@@ -34,8 +37,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QPushButton
 
+from prw.assembly_view import EMPTY_ASSEMBLIES
 from prw.workbench_qt import WorkbenchWindow
 from prw.workbench_window import main as workbench_main
+from prw.worker.jobs import execute_assemble
 
 _TIMEOUT_MS = 60_000
 _LOADING = "Loading the pool off the UI thread."
@@ -48,20 +53,33 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     load_synthetic = "--load-synthetic" in args
     click_rank = "--click-rank" in args
-    args = [arg for arg in args if arg not in ("--load-synthetic", "--click-rank")]
+    assemblies = "--assemblies" in args
+    if assemblies and (load_synthetic or click_rank):
+        print(
+            "--assemblies does not combine with --load-synthetic or --click-rank.",
+            file=sys.stderr,
+        )
+        return 2
+    args = [
+        arg
+        for arg in args
+        if arg not in ("--load-synthetic", "--click-rank", "--assemblies")
+    ]
     pending: list[tuple[str, Path]] = []
     if load_synthetic and "--image" in args:
         print("--load-synthetic does not take --image.", file=sys.stderr)
         return 2
-    if click_rank:
+    if assemblies or click_rank:
         args, pending = _take_images(args)
         if not pending:
-            print(
-                "--click-rank needs at least one --image LABEL PATH.",
-                file=sys.stderr,
-            )
+            flag = "--assemblies" if assemblies else "--click-rank"
+            print(f"{flag} needs at least one --image LABEL PATH.", file=sys.stderr)
             return 2
-    _install_hooks(load_synthetic=load_synthetic, pending=pending)
+    _install_hooks(
+        load_synthetic=load_synthetic,
+        pending=pending,
+        assemblies=assemblies,
+    )
     return workbench_main(args)
 
 
@@ -79,7 +97,12 @@ def _take_images(args: list[str]) -> tuple[list[str], list[tuple[str, Path]]]:
     return kept, taken
 
 
-def _install_hooks(*, load_synthetic: bool, pending: list[tuple[str, Path]]) -> None:
+def _install_hooks(
+    *,
+    load_synthetic: bool,
+    pending: list[tuple[str, Path]],
+    assemblies: bool,
+) -> None:
     original_show = WorkbenchWindow.show
     original_rank = WorkbenchWindow.rank
 
@@ -88,6 +111,8 @@ def _install_hooks(*, load_synthetic: bool, pending: list[tuple[str, Path]]) -> 
         QTimer.singleShot(_TIMEOUT_MS, _timeout)
         if load_synthetic:
             QTimer.singleShot(0, lambda: _kick_synthetic(self))
+        elif assemblies:
+            QTimer.singleShot(0, lambda: _kick_assemblies(self, pending))
         elif pending:
             QTimer.singleShot(0, lambda: _kick_button(self, pending))
 
@@ -104,6 +129,41 @@ def _kick_synthetic(window: WorkbenchWindow) -> None:
     _click(window, "Load synthetic pair")
 
 
+def _kick_assemblies(window: WorkbenchWindow, pending: list[tuple[str, Path]]) -> None:
+    visible_before = window.assemblies_dock.isVisible()
+    listed = _view_lists_assemblies(window)
+    for label, path in pending:
+        window.add_pool_image(label, path)
+    window.minimum_edge.setText("6")
+    window.assemblies_dock.set_search(
+        pixels_per_mm=10,
+        uncertainty=0.1,
+        min_width_mm=0,
+        max_width_mm=1000,
+        min_height_mm=0,
+        max_height_mm=1000,
+        n=2,
+        translation_tolerance_mm=1,
+        rotation_tolerance_radians=1,
+    )
+    window.assemblies_dock.settled.connect(
+        lambda: _on_assemblies(window, visible_before, listed)
+    )
+    window.assemblies_dock.toggleViewAction().trigger()
+    _click(window, "Search assemblies")
+
+
+def _view_lists_assemblies(window: WorkbenchWindow) -> bool:
+    for action in window.menuBar().actions():
+        menu = action.menu()
+        if menu is None:
+            continue
+        if menu.title().replace("&", "") != "View":
+            continue
+        return any(item.text() == "Assemblies" for item in menu.actions())
+    return False
+
+
 def _kick_button(window: WorkbenchWindow, pending: list[tuple[str, Path]]) -> None:
     _connect(window)
     for label, path in pending:
@@ -116,6 +176,79 @@ def _connect(window: WorkbenchWindow) -> None:
         return
     _CONNECTED.add(id(window))
     window.settled.connect(lambda: _on_settled(window))
+
+
+def _on_assemblies(window: WorkbenchWindow, visible_before: bool, listed: bool) -> None:
+    global _FINISHED
+    if _FINISHED:
+        return
+    if window.assemblies_dock.status.text().startswith("Searching "):
+        return
+    _FINISHED = True
+    lines = _assembly_lines(window)
+    params = window.assemblies_dock.last_params
+    expected = execute_assemble(params) if params is not None else None
+    expected_lines = (
+        [row.line() for row in expected.rows] or [EMPTY_ASSEMBLIES]
+        if expected is not None and expected.event == "result"
+        else None
+    )
+    page = window.canvas.page_frame()
+    app = QApplication.instance()
+    if isinstance(app, QApplication):
+        window.canvas.home_view()
+        app.processEvents()
+    before = window.canvas.grab().toImage()
+    window.canvas.set_layer_visible("assemblies", False)
+    if isinstance(app, QApplication):
+        app.processEvents()
+    after = window.canvas.grab().toImage()
+    changed = sum(
+        1
+        for y_coord in range(min(before.height(), after.height()))
+        for x_coord in range(min(before.width(), after.width()))
+        if before.pixel(x_coord, y_coord) != after.pixel(x_coord, y_coord)
+    )
+    report: dict[str, object] = {
+        "assemblies_dock": window.assemblies_dock.windowTitle(),
+        "assemblies_visible": window.assemblies_dock.isVisible(),
+        "assemblies_visible_before": visible_before,
+        "assembly_detail": window.assemblies_dock.detail.text(),
+        "assembly_frame": None if page is None else page.frame,
+        "assembly_heading": window.assemblies_dock.list_heading.text(),
+        "assembly_lines": lines,
+        "assembly_prior": window.assemblies_dock.prior.text(),
+        "assembly_reminder": window.assemblies_dock.reminder.text(),
+        "assembly_status": window.assemblies_dock.status.text(),
+        "assembly_thread_id": window.assemblies_dock.last_thread_id,
+        "buttons": sorted(button.text() for button in window.findChildren(QPushButton)),
+        "docks": [
+            window.fragments_dock.windowTitle(),
+            window.joins_dock.windowTitle(),
+            window.inspector_dock.windowTitle(),
+        ],
+        "docks_visible": [
+            window.fragments_dock.isVisible(),
+            window.joins_dock.isVisible(),
+            window.inspector_dock.isVisible(),
+        ],
+        "hiding_assemblies_repaints": changed > 0,
+        "lines_match_search": lines == expected_lines,
+        "reminder": window.hypothesis_label.text(),
+        "status": window.status_label.text(),
+        "ui_thread_id": threading.get_ident(),
+        "view_menu_lists_assemblies": listed,
+    }
+    print(json.dumps(report, sort_keys=True), flush=True)
+    sys.stdout.flush()
+    os._exit(0)
+
+
+def _assembly_lines(window: WorkbenchWindow) -> list[str]:
+    return [
+        window.assemblies_dock.hypotheses.item(index).text()
+        for index in range(window.assemblies_dock.hypotheses.count())
+    ]
 
 
 def _on_settled(window: WorkbenchWindow) -> None:

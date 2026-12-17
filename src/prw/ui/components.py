@@ -59,6 +59,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from prw.assembly_view import PageFrameSketch
 from prw.review import PlacementSketch, ReviewSession
 from prw.ui import theme
 from prw.ui.tokens import SPACE, TARGET_MIN_HEIGHT, Palette
@@ -568,8 +569,10 @@ class FragmentCanvas(QWidget):
     grid of cells in the rank frame. ``outlines`` draws the session's
     interpretation polygons, ``joins`` draws the selected hypothesis's
     moved fragment (pixels, outline, and both edge chords) posed onto the
-    anchor in the anchor's frame, and ``assemblies`` is the layer later
-    assembly docks will fill. All colors come from the active palette.
+    anchor in the anchor's frame, and ``assemblies`` draws the selected
+    assembly hypothesis in ``page_global_mm`` with the page-size prior
+    rectangles. All colors come from the active palette. Rank 1 is not
+    the page.
 
     World coordinates are rank-frame units (``mm`` when a measured scale
     exists, ``px`` when calibration is absent); the fragment's own frame is
@@ -589,6 +592,7 @@ class FragmentCanvas(QWidget):
         self._session: ReviewSession | None = None
         self._sketch: PlacementSketch | None = None
         self._pose: Pose | None = None
+        self._page: PageFrameSketch | None = None
         self._layers: dict[str, LayerState] = {
             name: LayerState(name) for name in LAYER_NAMES
         }
@@ -648,6 +652,15 @@ class FragmentCanvas(QWidget):
         self._pose = derive_pose(source, sketch.moved_polygon)
         self._sketch = sketch
         self.update()
+
+    def show_page_frame(self, sketch: PageFrameSketch | None) -> None:
+        """Draw one assembly hypothesis in ``page_global_mm``, or clear it."""
+        self._page = sketch
+        self.update()
+
+    def page_frame(self) -> PageFrameSketch | None:
+        """The assembly layer, when a row is selected."""
+        return self._page
 
     def layers(self) -> tuple[str, ...]:
         """Layer names in inspector order."""
@@ -739,14 +752,13 @@ class FragmentCanvas(QWidget):
     def content_bbox(self) -> tuple[Point, Point] | None:
         """The world bounding box of cells and the selected join overlay."""
         load = self._load
-        if load is None:
-            return None
         points: list[Point] = []
-        for cell in load.cells:
-            points.append((cell.origin_x, cell.origin_y))
-            points.append((cell.origin_x + cell.width, cell.origin_y + cell.height))
+        if load is not None:
+            for cell in load.cells:
+                points.append((cell.origin_x, cell.origin_y))
+                points.append((cell.origin_x + cell.width, cell.origin_y + cell.height))
         sketch = self._sketch
-        if sketch is not None:
+        if load is not None and sketch is not None:
             anchor = load.cell(sketch.anchor_label)
             for point in (
                 *sketch.anchor_polygon,
@@ -755,6 +767,12 @@ class FragmentCanvas(QWidget):
                 *sketch.moved_edge,
             ):
                 points.append((anchor.origin_x + point[0], anchor.origin_y + point[1]))
+        page = self._page
+        if page is not None:
+            points.append((0.0, 0.0))
+            points.append((page.max_width_mm, page.max_height_mm))
+            for placement in page.placements:
+                points.extend(placement.polygon)
         if not points:
             return None
         return (
@@ -860,7 +878,8 @@ class FragmentCanvas(QWidget):
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor(colors.background))
         load = self._load
-        if load is None:
+        page = self._page
+        if load is None and page is None:
             painter.setPen(QPen(QColor(colors.muted_foreground), 1))
             painter.drawText(
                 self.rect(),
@@ -871,11 +890,14 @@ class FragmentCanvas(QWidget):
             return
         painter.save()
         painter.setTransform(self._world_transform())
-        self._paint_fragments(painter, load, colors)
-        self._paint_outlines(painter, load, colors)
-        self._paint_joins(painter, load, colors)
+        if load is not None:
+            self._paint_fragments(painter, load, colors)
+            self._paint_outlines(painter, load, colors)
+            self._paint_joins(painter, load, colors)
+        self._paint_assemblies(painter, colors)
         painter.restore()
-        self._paint_scale_bar(painter, colors)
+        if load is not None:
+            self._paint_scale_bar(painter, colors)
         painter.end()
 
     def _world_transform(self) -> QTransform:
@@ -969,6 +991,36 @@ class FragmentCanvas(QWidget):
             )
             painter.setPen(QPen(QColor(colors.accent), width + 1.0))
             painter.drawPolyline(polyline)
+        painter.setOpacity(1.0)
+
+    def _paint_assemblies(self, painter: QPainter, colors: Palette) -> None:
+        layer = self._layers["assemblies"]
+        page = self._page
+        if not layer.visible or page is None:
+            return
+        width = 1.0 + 2.0 * layer.contrast
+        painter.setOpacity(layer.opacity)
+        painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
+        outer = QPen(QColor(colors.muted_foreground), width)
+        outer.setStyle(Qt.PenStyle.DashLine)
+        painter.setPen(outer)
+        painter.drawRect(QRectF(0.0, 0.0, page.max_width_mm, page.max_height_mm))
+        painter.setPen(QPen(QColor(colors.border), width))
+        painter.drawRect(QRectF(0.0, 0.0, page.min_width_mm, page.min_height_mm))
+        painter.setPen(QPen(QColor(colors.accent), width))
+        painter.setBrush(QColor(colors.accent + "33"))
+        for placement in page.placements:
+            polygon = QPolygonF(
+                [QPointF(x_coord, y_coord) for x_coord, y_coord in placement.polygon]
+            )
+            painter.drawPolygon(polygon)
+            count = len(placement.polygon)
+            centroid_x = sum(point[0] for point in placement.polygon) / count
+            centroid_y = sum(point[1] for point in placement.polygon) / count
+            painter.drawText(QPointF(centroid_x, centroid_y), placement.label)
+        painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
+        painter.setPen(QPen(QColor(colors.foreground), 1))
+        painter.drawText(QPointF(0.0, -2.0), "page_global_mm · hypothesis")
         painter.setOpacity(1.0)
 
     def _apply_pixel_calibration(

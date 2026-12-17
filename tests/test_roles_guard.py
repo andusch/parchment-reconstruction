@@ -286,9 +286,13 @@ def test_workbench_status_names_the_local_operator() -> None:
         assert item["status"] == STATUS_ON_OPEN
         assert item["reminder"] == REMINDER
         assert item["buttons"] == {name: 1 for name in RANK_BUTTONS}
-        assert item["dock_names"] == sorted(DOCKS)
+        assert item["dock_names"] == sorted((*DOCKS, "assembliesDock"))
         docks = item["docks"]
         assert isinstance(docks, dict)
+        assemblies = docks["assembliesDock"]
+        assert isinstance(assemblies, dict)
+        assert assemblies["area"] == "RightDockWidgetArea"
+        assert assemblies["visible"] is False
         for name, area in DOCKS.items():
             dock = docks[name]
             assert isinstance(dock, dict)

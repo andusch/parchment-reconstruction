@@ -5,7 +5,8 @@ not a mate." It is required in each module listed in ``REQUIRED_PHRASES``.
 Today that is the workbench status reminder. Later UI and export modules
 append their own entry here, for example:
 
-- an assemblies dock: "Assembly hypothesis. Rank 1 is not the page."
+- ``prw.assembly_view``, shown by the assemblies dock:
+  "Assembly hypothesis. Rank 1 is not the page."
 - a readings dock: "Machine reading, interpretation, not validated. "
   "No accuracy claim on real manuscripts."
 - a named reconstruction label, which must start
@@ -36,6 +37,7 @@ _SRC = Path(__file__).resolve().parents[1] / "src"
 # banners, CLI help, and text the CLI prints. Append a module when a later
 # change adds user-visible copy outside this list.
 SCANNED_MODULES: tuple[str, ...] = (
+    "prw.assembly_view",
     "prw.assembly_join_presence",
     "prw.character_error",
     "prw.cli",
@@ -48,6 +50,8 @@ SCANNED_MODULES: tuple[str, ...] = (
     "prw.review_window",
     "prw.validation",
     "prw.ui.components",
+    "prw.ui.docks.assemblies",
+    "prw.worker.jobs",
     "prw.ui.showcase",
     "prw.workbench",
     "prw.workbench_qt",
@@ -58,6 +62,7 @@ STANDING_HYPOTHESIS = "Every join is a hypothesis. Rank 1 is not a mate."
 
 # module name -> phrases that module's user-visible strings must contain.
 REQUIRED_PHRASES: dict[str, tuple[str, ...]] = {
+    "prw.assembly_view": ("Assembly hypothesis. Rank 1 is not the page.",),
     "prw.validation": (STANDING_HYPOTHESIS,),
     "prw.workbench_qt": (STANDING_HYPOTHESIS,),
 }
