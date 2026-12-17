@@ -257,16 +257,14 @@ def test_deadline_kills_the_child(tmp_path: Path) -> None:
 
 
 def test_one_job_at_a_time(tmp_path: Path) -> None:
-    fifo = tmp_path / "blocked.tif"
-    if sys.platform == "win32":
-        pytest.skip("The hold fixture is a POSIX fifo.")
-    os.mkfifo(fifo)
+    image = tmp_path / "blocked.tif"
+    image.write_bytes(b"not-a-tiff")
     first = str(uuid.uuid4())
     second = str(uuid.uuid4())
     params = {
         "code_version": "test-code",
         "foreground_threshold": 1,
-        "images": [{"label": "piece-a", "path": str(fifo)}],
+        "images": [{"label": "piece-a", "path": str(image)}],
         "minimum_edge_length_mm": 0.0,
         "recorded_at": _RECORDED,
     }
@@ -315,7 +313,7 @@ def test_one_job_at_a_time(tmp_path: Path) -> None:
         assert any(
             item.get("id") == second and item.get("reason") == "one job at a time"
             for item in seen
-        )
+        ), seen
     finally:
         process.kill()
         process.wait(timeout=2)
