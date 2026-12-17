@@ -7,13 +7,14 @@ The use cases are ``prw.ingest``, ``prw.frames``, ``prw.provenance``,
 ``prw.assembly_search``, ``prw.assembly_rank``, ``prw.placement_error``,
 ``prw.assembly_join_presence``, ``prw.recognize``,
 ``prw.synthetic_line``, ``prw.character_error``, ``prw.language``,
-``prw.syncroot``, and ``prw.store``.
+``prw.syncroot``, ``prw.store``, and ``prw.validation``.
 Command names and flags are unfrozen. They are not a stable interface.
 The project format is ADR-0007 option 3. ``project init`` writes
 ``manifest.json``, content-addressed ``originals/``, and ``records.sqlite``.
 ``rank --project`` writes that rank and its validation decisions into an
-existing project. Without ``--project``, rank and the other commands stay
-in memory. This module does not import Qt, does not open a
+existing project. ``decide`` records accept, reject, or defer on a
+hypothesis already stored in that project. Without ``--project``, rank and
+the other commands stay in memory. This module does not import Qt, does not open a
 network connection, and does not start a worker.
 A pool image is one repeated flag with a label and an existing path. A
 missing path is an error that lists the fragment names in the sibling
@@ -116,7 +117,7 @@ from prw.recognize import (
     require_weight_path,
     storage_text,
 )
-from prw.review import ValidationDecision
+from prw.review import LOCAL_OPERATOR, ValidationDecision
 from prw.scale import (
     CallerScale,
     ClaimedResolution,
@@ -152,6 +153,12 @@ from prw.synthetic_line import (
     reader_envelope,
 )
 from prw.synthetic_tear import generate_synthetic_leaf, require_fixture_destination
+from prw.validation import (
+    HYPOTHESIS_BANNER,
+    ValidationResult,
+    commit_validation,
+    load_validation_log,
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -174,13 +181,15 @@ def _parser() -> argparse.ArgumentParser:
             "agreement, chord edges, pairwise joins, join recall, assembly "
             "search, assembly rank, placement error, end-to-end join "
             "presence, line recognition, character error, language "
-            "scoring, the sync-folder check, and project init, info, and "
-            "verify. Command names are unfrozen and are not a stable "
+            "scoring, the sync-folder check, project init, info, and "
+            "verify, and validation decisions on stored hypotheses. "
+            "Command names are unfrozen and are not a stable "
             "interface. The project format is ADR-0007 option 3. "
             "project writes manifest.json, originals/, and records.sqlite. "
             "rank --project writes that rank and its validation decisions "
-            "into an existing project. Without --project, rank and the "
-            "other commands stay in memory."
+            "into an existing project. decide records one decision on a "
+            "hypothesis already in that project. Without --project, rank "
+            "and the other commands stay in memory."
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -384,6 +393,28 @@ def _parser() -> argparse.ArgumentParser:
     language.add_argument("--supplied-text", default=None)
     language.add_argument("--supplied-label", default=None)
     language.add_argument("--supplied-treatment", default=None)
+
+    decide = commands.add_parser(
+        "decide",
+        help=(
+            "Record accept, reject, or defer on one stored hypothesis. "
+            f"{HYPOTHESIS_BANNER} Unfrozen; not a stable interface."
+        ),
+    )
+    decide.add_argument(
+        "--project",
+        type=Path,
+        required=True,
+        help="Schema version 1 project that already stores the hypothesis.",
+    )
+    decide.add_argument("--target", required=True, help="Hypothesis id.")
+    decide.add_argument(
+        "--decision",
+        required=True,
+        choices=("accept", "reject", "defer"),
+        help="accept, reject, or defer. Accept does not re-type the target.",
+    )
+    decide.add_argument("--comment", default=None)
 
     sync_check = commands.add_parser(
         "sync-check",
@@ -1907,6 +1938,66 @@ def _print_language(result: LanguageScoreRun) -> None:
     )
 
 
+def _cmd_decide(args: argparse.Namespace) -> int:
+    """Append one validation decision. A blocked assembly accept writes nothing."""
+    try:
+        target = uuid.UUID(str(args.target))
+    except ValueError as exc:
+        raise ValueError("target is a UUID.") from exc
+    try:
+        store = open_project(args.project, **_rank_project_arguments())
+    except StoreError as exc:
+        _emit_sync_notices(_notices_from(exc))
+        print(str(exc), file=sys.stderr)
+        return 2
+    try:
+        _emit_sync_notices(store.notices)
+        log = load_validation_log(store)
+        result = log.decide(
+            target,
+            str(args.decision),
+            actor=LOCAL_OPERATOR,
+            decided_at=_utc_now(),
+            comment=None if args.comment in (None, "") else str(args.comment),
+        )
+        commit_validation(store, result)
+        _print_record(_validation_payload(result))
+        return 0
+    except StoreError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    finally:
+        store.close()
+
+
+def _validation_payload(result: ValidationResult) -> dict[str, Any]:
+    decision = result.decision
+    payload: dict[str, Any] = {
+        "record": "ValidationDecision",
+        "banner": HYPOTHESIS_BANNER,
+        "id": decision.id,
+        "target_hypothesis_id": decision.target_hypothesis_id,
+        "target_kind": result.target_kind,
+        "epistemic_class": result.epistemic_class,
+        "actor": decision.actor,
+        "decided_at": decision.decided_at,
+        "decision": decision.decision,
+        "status_events": [
+            {
+                "id": event.id,
+                "target_id": event.target_id,
+                "status": event.status,
+                "recorded_at": event.recorded_at,
+                "actor": event.actor,
+            }
+            for event in result.status_events
+        ],
+    }
+    if decision.comment is not None:
+        payload["comment"] = decision.comment
+    return payload
+
+
 def _cmd_project(args: argparse.Namespace) -> int:
     """Run ``project init``, ``info``, or ``verify``. A sync warning does not refuse."""
     try:
@@ -2075,6 +2166,7 @@ _COMMANDS = {
     "language": _cmd_language,
     "project": _cmd_project,
     "sync-check": _cmd_sync_check,
+    "decide": _cmd_decide,
 }
 
 

@@ -43,6 +43,7 @@ EXPECTED_COMMANDS = (
     "assemble",
     "assembly-rank",
     "character-error",
+    "decide",
     "edge",
     "frame",
     "generate",
