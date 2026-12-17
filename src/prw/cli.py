@@ -282,7 +282,8 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "Write this rank and its validation decisions into an existing "
-            "schema version 1 project. Omit it and the rank stays in memory."
+            "project. A schema version 1 project is migrated to schema "
+            "version 2 when opened. Omit it and the rank stays in memory."
         ),
     )
     rank.add_argument(
@@ -405,7 +406,11 @@ def _parser() -> argparse.ArgumentParser:
         "--project",
         type=Path,
         required=True,
-        help="Schema version 1 project that already stores the hypothesis.",
+        help=(
+            "Existing project that already stores the hypothesis. "
+            "A schema version 1 project is migrated to schema version 2 "
+            "when opened."
+        ),
     )
     decide.add_argument("--target", required=True, help="Hypothesis id.")
     decide.add_argument(

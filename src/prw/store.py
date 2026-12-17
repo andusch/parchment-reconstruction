@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import sqlite3
 import unicodedata
@@ -32,8 +33,10 @@ from prw.identity import (
     write_new_file,
 )
 from prw.migrate import (
+    SCHEMA_V1,
     expected_schema_sql,
-    migrate_0_to_1,
+    migrate,
+    migrate_1_to_2,
     schema_sql,
     user_version,
 )
@@ -232,9 +235,9 @@ class ProjectStore:
         problems.extend(_verify_layout(self.root))
         problems.extend(_verify_manifest(self.root, self.project_id))
         if user_version(self.connection) != SCHEMA_VERSION:
-            problems.append("records.sqlite user_version is not 1.")
+            problems.append("records.sqlite user_version is not 2.")
         if schema_sql(self.connection) != expected_schema_sql():
-            problems.append("records.sqlite schema is not version 1.")
+            problems.append("records.sqlite schema is not version 2.")
         problems.extend(_verify_original_files(self.root))
         problems.extend(_verify_source_rows(self.connection, self.root))
         return tuple(problems)
@@ -274,7 +277,7 @@ def _init_project(
         (root / name).mkdir()
     connection = _connect(root / RECORDS_DB)
     try:
-        migrate_0_to_1(connection)
+        migrate(connection)
     except Exception:
         connection.close()
         raise
@@ -285,19 +288,34 @@ def _open_project(path: Path, notices: tuple[SyncNotice, ...]) -> ProjectStore:
     if not path.is_dir():
         raise StoreError("The project path is not a directory.")
     root = path.resolve()
-    manifest = _load_manifest(root)
+    project_id, manifest_version = _read_manifest(root)
+    if manifest_version not in {SCHEMA_V1, SCHEMA_VERSION}:
+        raise StoreError("manifest.json schema_version is not 1 or 2.")
     database = root / RECORDS_DB
     if not database.is_file():
         raise StoreError("The project has no records.sqlite.")
     connection = _connect(database)
-    version = user_version(connection)
-    if version != SCHEMA_VERSION:
+    try:
+        _migrate_open(connection, root, project_id)
+    except Exception:
         connection.close()
-        raise StoreError(
-            f"Schema version {version} is not 1. "
-            "migrate_0_to_1 builds version 1 from an empty database."
-        )
-    return ProjectStore(root, connection, notices, manifest)
+        raise
+    return ProjectStore(root, connection, notices, project_id)
+
+
+def _migrate_open(connection: sqlite3.Connection, root: Path, project_id: str) -> None:
+    version = user_version(connection)
+    if version == SCHEMA_V1:
+        migrate_1_to_2(connection)
+        _overwrite_manifest(root, project_id)
+        return
+    if version == SCHEMA_VERSION:
+        if schema_sql(connection) != expected_schema_sql():
+            raise StoreError("records.sqlite schema is not version 2.")
+        if _read_manifest(root)[1] != SCHEMA_VERSION:
+            _overwrite_manifest(root, project_id)
+        return
+    raise StoreError(f"Schema version {version} has no migration.")
 
 
 def _connect(path: Path) -> sqlite3.Connection:
@@ -310,7 +328,7 @@ def _require_table(name: str) -> Table:
     try:
         return TABLES_BY_NAME[name]
     except KeyError as exc:
-        raise StoreError(f"{name} is not a schema version 1 table.") from exc
+        raise StoreError(f"{name} is not a stored table.") from exc
 
 
 def _bind_row(table: Table, row: Mapping[str, object]) -> dict[str, SqlValue]:
@@ -375,6 +393,12 @@ def _check_table(
         _check_source_image(bound)
     elif table.name == "grapheme_hypothesis":
         _check_position(bound)
+    elif table.name == "reading_hypothesis":
+        _check_reading_revision(bound)
+    elif table.name == "assembly_hypothesis":
+        _check_assembly_revision(bound)
+    elif table.name == "working_reconstruction":
+        _check_working_reconstruction(parsed)
 
 
 def _check_frame(bound: Mapping[str, SqlValue], parsed: Mapping[str, object]) -> None:
@@ -453,6 +477,48 @@ def _check_source_image(bound: Mapping[str, SqlValue]) -> None:
             raise StoreError(f"source_image.{name} is a non-negative integer.")
 
 
+def _check_reading_revision(bound: Mapping[str, SqlValue]) -> None:
+    if "supersedes_id" not in bound:
+        return
+    if bound.get("producer") != "human" or "run_id" in bound:
+        raise StoreError("A reading revision has producer human and no run.")
+
+
+def _check_assembly_revision(bound: Mapping[str, SqlValue]) -> None:
+    present = [
+        name for name in ("supersedes_id", "operator_id", "session_id") if name in bound
+    ]
+    if not present:
+        return
+    if len(present) != 3:
+        raise StoreError(
+            "An assembly revision sets supersedes_id, operator_id, "
+            "and session_id together."
+        )
+    if bound.get("producer") != "human" or "run_id" in bound:
+        raise StoreError("An assembly revision has producer human and no run.")
+
+
+def _check_working_reconstruction(parsed: Mapping[str, object]) -> None:
+    name = parsed["name"]
+    if (
+        not isinstance(name, str)
+        or name != name.strip()
+        or "\n" in name
+        or "\r" in name
+    ):
+        raise StoreError("working_reconstruction.name is one line of text.")
+    chosen = parsed.get("chosen_reading_ids")
+    if chosen is None:
+        return
+    if isinstance(chosen, str) or not isinstance(chosen, Sequence):
+        raise StoreError(
+            "working_reconstruction.chosen_reading_ids is a list of UUIDs."
+        )
+    for item in chosen:
+        _require_uuid(item, "working_reconstruction.chosen_reading_ids")
+
+
 def _check_position(bound: Mapping[str, SqlValue]) -> None:
     position = bound["position"]
     if isinstance(position, bool) or not isinstance(position, int) or position < 0:
@@ -513,7 +579,7 @@ def _public_row(table: Table, bound: Mapping[str, SqlValue]) -> dict[str, object
     return public
 
 
-def _load_manifest(root: Path) -> str:
+def _read_manifest(root: Path) -> tuple[str, int]:
     path = root / MANIFEST_NAME
     if not path.is_file():
         raise StoreError("The project has no manifest.json.")
@@ -525,13 +591,44 @@ def _load_manifest(root: Path) -> str:
         raise StoreError("manifest.json is a JSON object.")
     if set(loaded) != {"project_id", "schema_version"}:
         raise StoreError("manifest.json records project_id and schema_version.")
-    if loaded["schema_version"] != SCHEMA_VERSION:
-        raise StoreError("manifest.json schema_version is not 1.")
+    schema_version = loaded["schema_version"]
+    if isinstance(schema_version, bool) or not isinstance(schema_version, int):
+        raise StoreError("manifest.json schema_version is 1 or 2.")
+    if schema_version not in {SCHEMA_V1, SCHEMA_VERSION}:
+        raise StoreError("manifest.json schema_version is not 1 or 2.")
     project_id = loaded["project_id"]
     if not isinstance(project_id, str):
         raise StoreError("manifest.json project_id is a UUID.")
     _require_uuid(project_id, "project_id")
+    return project_id, schema_version
+
+
+def _load_manifest(root: Path) -> str:
+    project_id, schema_version = _read_manifest(root)
+    if schema_version != SCHEMA_VERSION:
+        raise StoreError("manifest.json schema_version is not 2.")
     return project_id
+
+
+def _overwrite_manifest(root: Path, project_id: str) -> None:
+    path = root / MANIFEST_NAME
+    payload = (
+        canonical_json_bytes(
+            {"project_id": project_id, "schema_version": SCHEMA_VERSION}
+        )
+        + b"\n"
+    )
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_NOFOLLOW)
+    except OSError as exc:
+        raise StoreError("manifest.json cannot be updated.") from exc
+    try:
+        os.ftruncate(fd, 0)
+        written = os.write(fd, payload)
+    finally:
+        os.close(fd)
+    if written != len(payload):
+        raise StoreError("manifest.json cannot be updated.")
 
 
 def _verify_layout(root: Path) -> tuple[str, ...]:

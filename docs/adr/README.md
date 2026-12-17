@@ -56,3 +56,4 @@ Agent rules that are not given their own ADR remain in force from [AGENTS.md](..
 | [0017](0017-canvas-placement-revisions.md) | Canvas edits are new placement revisions | Accepted |
 | [0018](0018-sync-root-warning.md) | Warn when a project path is under a known sync root | Accepted |
 | [0019](0019-htr-weight-fetch.md) | HTR weight fetch | Accepted |
+| [0020](0020-schema-version-2.md) | Schema version 2 | Accepted |

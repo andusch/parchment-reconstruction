@@ -1,4 +1,4 @@
-"""Rank sessions written into a schema version 1 project."""
+"""Rank sessions written into a project."""
 
 import json
 import os
@@ -108,7 +108,7 @@ def test_rank_project_matches_stdout_and_reads_decisions_back(tmp_path: Path) ->
     report = json.loads(verified.stdout)
     assert report["ok"] is True
     assert report["problems"] == []
-    assert report["schema_version"] == 1
+    assert report["schema_version"] == 2
     assert report["original_count"] == 0
 
     info = _run(home, "project", "info", str(project))

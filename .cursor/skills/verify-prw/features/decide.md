@@ -3,7 +3,7 @@
 - Status: Active
 - Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
 
-`prw decide` appends accept, reject, or defer on one hypothesis already stored in a schema version 1 project. The actor is `local-operator`. The hypothesis row stays as it was. Every join is a hypothesis. Rank 1 is not a mate.
+`prw decide` appends accept, reject, or defer on one hypothesis already stored in a project. A schema version 1 project is migrated to schema version 2 when opened. The actor is `local-operator`. The hypothesis row stays as it was. Every join is a hypothesis. Rank 1 is not a mate.
 
 ## Sub-features
 
@@ -33,7 +33,7 @@ unset PRW_SYNC_ROOTS OneDrive OneDriveConsumer OneDriveCommercial
 export HOME="$SYNC_HOME" USERPROFILE="$SYNC_HOME" LOCALAPPDATA="$SYNC_HOME/AppData/Local"
 ```
 
-- **Create the project.** Run `uv run python .cursor/skills/verify-prw/verify_prw.py run --run "$RUN_ID" --feature decide --entry "prw project init" --step init -- project init "$SCRATCH/decide-project"`. Exit code `0`. stderr is `No known sync folder detected. That does not make the folder safe.` `record` is `ProjectInit`. `schema_version` is `1`.
+- **Create the project.** Run `uv run python .cursor/skills/verify-prw/verify_prw.py run --run "$RUN_ID" --feature decide --entry "prw project init" --step init -- project init "$SCRATCH/decide-project"`. Exit code `0`. stderr is `No known sync folder detected. That does not make the folder safe.` `record` is `ProjectInit`. `schema_version` is `2`.
 - **Rank into the project.** Run `uv run python .cursor/skills/verify-prw/verify_prw.py run --run "$RUN_ID" --feature decide --entry "prw rank --project" --step ranked -- rank --project "$SCRATCH/decide-project" --image piece-a "$FRAGMENT_A_PATH" --image piece-b "$FRAGMENT_B_PATH" --foreground-threshold 1 --code-version "$CODE" --pixels-per-mm 10 --uncertainty 0.1`. Exit code `0`. `record` is `physical_join_order`. `joins` has 10 objects. The first `epistemic_class` is `hypothesis`. Copy that first join `id` as `JOIN_ID`.
 - **Reject that join.** Run `uv run python .cursor/skills/verify-prw/verify_prw.py run --run "$RUN_ID" --feature decide --entry "prw decide reject" --step reject -- decide --project "$SCRATCH/decide-project" --target "$JOIN_ID" --decision reject`. Exit code `0`. stderr is the same no-match line. `record` is `ValidationDecision`. `banner` is `Every join is a hypothesis. Rank 1 is not a mate.` `decision` is `reject`. `actor` is `local-operator`. `target_kind` is `join`. `epistemic_class` is `hypothesis`. `target_hypothesis_id` is `JOIN_ID`. `status_events` has one object, its `status` is `rejected-via-ValidationDecision`, and its `target_id` is `JOIN_ID`. The text does not contain `correct_join`.
 - **Read the decision back.** Run `uv run python .cursor/skills/verify-prw/verify_prw.py run --run "$RUN_ID" --feature decide --entry "prw project info --decisions" --step decisions -- project info "$SCRATCH/decide-project" --decisions`. Exit code `0`. `decisions` has one object. `decision` is `reject`. `target_hypothesis_id` is `JOIN_ID`. `actor` is `local-operator`.

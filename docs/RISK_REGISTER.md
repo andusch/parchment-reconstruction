@@ -99,7 +99,7 @@ Each entry stays open while its residual status says open. Some controls are alr
 - **Class.** Integrity
 - **What can go wrong.** A schema or evidence-semantics change lands without a migration and a review.
 - **Consequence.** Old projects become unreadable, or a status silently changes meaning.
-- **Current mitigation.** Agent rules 12 and 14. A stored project uses `schema_version: 1`. Open questions that would change semantics stay indexed until an ADR closes them.
+- **Current mitigation.** Agent rules 12 and 14. A stored project uses `schema_version: 2`. Schema version 1 opens through `migrate_1_to_2`. Open questions that would change semantics stay indexed until an ADR closes them.
 - **Residual status.** Open as a process risk on every later change.
 
 ## R-13

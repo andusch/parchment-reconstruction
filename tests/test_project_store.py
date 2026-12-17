@@ -1,18 +1,21 @@
-"""Schema version 1: an empty version 0, a built version 1, and append-only rows."""
+"""Schema version 2: frozen version 1 DDL, one migration, append-only rows."""
 
 import hashlib
+import json
 import sqlite3
 import uuid
 from pathlib import Path
 
 import pytest
 
-from prw.identity import hash_value
+from prw.identity import canonical_json, canonical_json_bytes, hash_value
 from prw.migrate import (
     application_tables,
     expected_schema_sql,
+    expected_v1_schema_sql,
     migrate,
     migrate_0_to_1,
+    migrate_1_to_2,
     schema_sql,
     user_version,
 )
@@ -20,11 +23,14 @@ from prw.schema import (
     ENTITY_TABLES,
     HYPOTHESIS_TABLES,
     LAYOUT_DIRECTORIES,
+    MANIFEST_NAME,
+    RECORDS_DB,
     SCHEMA_VERSION,
     TABLES_BY_NAME,
     Column,
     StoreError,
 )
+from prw.schema_v1 import V1_STATEMENTS
 from prw.store import init_project, open_project
 
 _HOME_ENV: dict[str, str] = {}
@@ -82,20 +88,40 @@ def _sample_value(table_name: str, column: Column) -> object:
     return "text"
 
 
-def test_schema_version_1_has_the_data_model_tables_and_not_version_2() -> None:
-    assert SCHEMA_VERSION == 1
-    assert len(ENTITY_TABLES) == 26
-    assert "working_reconstruction" not in ENTITY_TABLES
+_V1_DDL_SHA256 = "1e6f7d59c0f6d320ad3971807dd0b7a804f00cfc54474c6713f8836e00da01ef"
+
+
+def _create_sql(statements: tuple[str, ...], name: str) -> str:
+    prefix = f'CREATE TABLE "{name}"'
+    matches = [statement for statement in statements if statement.startswith(prefix)]
+    assert len(matches) == 1
+    return matches[0]
+
+
+def test_schema_version_2_adds_the_accepted_fields_and_keeps_version_1_frozen() -> None:
+    digest = hashlib.sha256("\n".join(V1_STATEMENTS).encode()).hexdigest()
+    assert digest == _V1_DDL_SHA256
+    assert SCHEMA_VERSION == 2
+    assert len(ENTITY_TABLES) == 27
+    assert "working_reconstruction" in ENTITY_TABLES
+    assert "working_reconstruction" not in "\n".join(V1_STATEMENTS)
     reading = {column.name for column in TABLES_BY_NAME["reading_hypothesis"].columns}
     assembly = {column.name for column in TABLES_BY_NAME["assembly_hypothesis"].columns}
     outline = {
         column.name for column in TABLES_BY_NAME["fragment_outline_revision"].columns
     }
-    assert "supersedes_id" not in reading
-    assert "text_line_id" not in reading
-    assert "operator_id" not in assembly
-    assert "session_id" not in assembly
-    assert "supersedes_id" not in assembly
+    v1_reading = _create_sql(V1_STATEMENTS, "reading_hypothesis")
+    v1_assembly = _create_sql(V1_STATEMENTS, "assembly_hypothesis")
+    assert "supersedes_id" in reading
+    assert "text_line_id" in reading
+    assert "supersedes_id" not in v1_reading
+    assert "text_line_id" not in v1_reading
+    assert "operator_id" in assembly
+    assert "session_id" in assembly
+    assert "supersedes_id" in assembly
+    assert "operator_id" not in v1_assembly
+    assert "session_id" not in v1_assembly
+    assert "supersedes_id" not in v1_assembly
     assert "supersedes_id" in outline
     assert "position" in {
         column.name for column in TABLES_BY_NAME["grapheme_hypothesis"].columns
@@ -120,6 +146,7 @@ def test_schema_version_1_has_the_data_model_tables_and_not_version_2() -> None:
         "validation_decision",
         "status_event",
         "scholarly_restoration",
+        "working_reconstruction",
     }
 
 
@@ -137,10 +164,9 @@ def test_migrate_0_to_1_from_a_frozen_empty_database_matches_a_built_project(
     built = init_project(tmp_path / "built", **_open_kwargs(home))
     try:
         assert user_version(connection) == 1
-        assert user_version(built.connection) == 1
-        assert schema_sql(connection) == expected_schema_sql()
-        assert schema_sql(built.connection) == schema_sql(connection)
-        assert application_tables(connection) == application_tables(built.connection)
+        assert schema_sql(connection) == expected_v1_schema_sql()
+        assert user_version(built.connection) == 2
+        assert schema_sql(built.connection) == expected_schema_sql()
         migrated = connection.execute(
             'SELECT "version", "name" FROM "schema_migration"'
         ).fetchall()
@@ -148,13 +174,16 @@ def test_migrate_0_to_1_from_a_frozen_empty_database_matches_a_built_project(
             'SELECT "version", "name" FROM "schema_migration"'
         ).fetchall()
         assert [tuple(row) for row in migrated] == [(1, "migrate_0_to_1")]
-        assert [tuple(row) for row in built_rows] == [(1, "migrate_0_to_1")]
-        assert migrate(built.connection) == 1
+        assert [tuple(row) for row in built_rows] == [
+            (1, "migrate_0_to_1"),
+            (2, "migrate_1_to_2"),
+        ]
+        assert migrate(built.connection) == 2
         count = built.connection.execute(
             'SELECT COUNT(*) FROM "schema_migration"'
         ).fetchone()
         assert count is not None
-        assert tuple(count) == (1,)
+        assert tuple(count) == (2,)
     finally:
         built.close()
         connection.close()
@@ -218,7 +247,7 @@ def test_insert_is_idempotent_and_refuses_a_different_row(tmp_path: Path) -> Non
         with pytest.raises(StoreError, match="different content"):
             project.insert("fragment", changed)
         reading = _sample("reading_hypothesis")
-        reading["supersedes_id"] = _ROW_ID
+        reading["not_a_field"] = _ROW_ID
         with pytest.raises(StoreError, match="no field"):
             project.insert("reading_hypothesis", reading)
         assert project.verify() == ()
@@ -313,3 +342,152 @@ def test_init_refuses_a_non_empty_directory_and_still_reports_the_sync_check(
         init_project(occupied, **_open_kwargs(home))
     assert caught.value.notices
     assert caught.value.notices[0].provider == "Dropbox"
+
+
+def _v1_project(root: Path) -> sqlite3.Connection:
+    """Build a schema version 1 directory from the frozen DDL, not from init."""
+    root.mkdir()
+    for name in LAYOUT_DIRECTORIES:
+        (root / name).mkdir()
+    manifest = {"project_id": _ROW_ID, "schema_version": 1}
+    (root / MANIFEST_NAME).write_bytes(canonical_json_bytes(manifest) + b"\n")
+    connection = sqlite3.connect(root / RECORDS_DB, isolation_level=None)
+    for statement in V1_STATEMENTS:
+        connection.execute(statement)
+    connection.execute("PRAGMA user_version = 1")
+    connection.execute(
+        'INSERT INTO "schema_migration" ("version", "name") VALUES (1, ?)',
+        ("migrate_0_to_1",),
+    )
+    return connection
+
+
+def _sql_value(table_name: str, name: str, value: object) -> object:
+    if name == "id":
+        return value
+    column = next(
+        item for item in TABLES_BY_NAME[table_name].columns if item.name == name
+    )
+    if column.kind == "json":
+        return canonical_json(value)
+    if column.kind == "bool":
+        return 1 if value else 0
+    return value
+
+
+def _insert_v1(connection: sqlite3.Connection, table_name: str) -> None:
+    row = _sample(table_name)
+    names = list(row)
+    columns = ", ".join(f'"{name}"' for name in names)
+    marks = ", ".join("?" for _ in names)
+    connection.execute(
+        f'INSERT INTO "{table_name}" ({columns}) VALUES ({marks})',
+        tuple(_sql_value(table_name, name, row[name]) for name in names),
+    )
+
+
+def test_migrate_1_to_2_from_frozen_v1_ddl_keeps_rows_and_rejects_rewrites(
+    tmp_path: Path,
+) -> None:
+    connection = _v1_project(tmp_path / "v1")
+    _insert_v1(connection, "reading_hypothesis")
+    _insert_v1(connection, "assembly_hypothesis")
+    before = {
+        name: connection.execute(f'SELECT * FROM "{name}"').fetchall()
+        for name in ("reading_hypothesis", "assembly_hypothesis")
+    }
+    migrate_1_to_2(connection)
+    try:
+        assert user_version(connection) == 2
+        assert schema_sql(connection) == expected_schema_sql()
+        assert "working_reconstruction" in application_tables(connection)
+        for name, rows in before.items():
+            current = connection.execute(f'SELECT * FROM "{name}"').fetchall()
+            assert len(current) == 1
+            assert tuple(current[0])[: len(rows[0])] == tuple(rows[0])
+            assert all(item is None for item in tuple(current[0])[len(rows[0]) :])
+        with pytest.raises(sqlite3.IntegrityError, match="rejects UPDATE"):
+            connection.execute('UPDATE "reading_hypothesis" SET "script" = "script"')
+        names = connection.execute(
+            'SELECT "version", "name" FROM "schema_migration" ORDER BY "version"'
+        ).fetchall()
+        assert [tuple(row) for row in names] == [
+            (1, "migrate_0_to_1"),
+            (2, "migrate_1_to_2"),
+        ]
+        with pytest.raises(StoreError, match="schema version 1"):
+            migrate_1_to_2(connection)
+    finally:
+        connection.close()
+
+
+def test_open_migrates_a_frozen_v1_project_and_a_revision_is_a_new_row(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    root = tmp_path / "v1"
+    connection = _v1_project(root)
+    _insert_v1(connection, "reading_hypothesis")
+    connection.close()
+    project = open_project(root, **_open_kwargs(home))
+    try:
+        assert user_version(project.connection) == 2
+        assert project.verify() == ()
+        stored = json.loads((root / MANIFEST_NAME).read_text(encoding="utf-8"))
+        assert stored["schema_version"] == 2
+        assert stored["project_id"] == _ROW_ID
+        reading = project.fetch("reading_hypothesis", _ROW_ID)
+        assert reading is not None
+        assert "supersedes_id" not in reading
+        assert "text_line_id" not in reading
+        revised = _sample("reading_hypothesis")
+        revised["id"] = "00000000-0000-4000-8000-000000000002"
+        revised["supersedes_id"] = _ROW_ID
+        revised["text_line_id"] = _ROW_ID
+        project.insert("reading_hypothesis", revised)
+        machine = _sample("reading_hypothesis")
+        machine["id"] = "00000000-0000-4000-8000-000000000003"
+        machine["producer"] = "machine"
+        machine["run_id"] = _ROW_ID
+        machine["supersedes_id"] = _ROW_ID
+        with pytest.raises(StoreError, match="producer human and no run"):
+            project.insert("reading_hypothesis", machine)
+        assembly = _sample("assembly_hypothesis")
+        assembly["supersedes_id"] = _ROW_ID
+        with pytest.raises(StoreError, match="together"):
+            project.insert("assembly_hypothesis", assembly)
+        assembly["operator_id"] = "local-operator"
+        assembly["session_id"] = "session-1"
+        assembly["run_id"] = _ROW_ID
+        with pytest.raises(StoreError, match="no run"):
+            project.insert("assembly_hypothesis", assembly)
+        del assembly["run_id"]
+        project.insert("assembly_hypothesis", assembly)
+        with pytest.raises(sqlite3.IntegrityError, match="rejects UPDATE"):
+            project.connection.execute(
+                'UPDATE "assembly_hypothesis" SET "producer" = "producer"'
+            )
+        named = _sample("working_reconstruction")
+        project.insert("working_reconstruction", named)
+        with pytest.raises(sqlite3.IntegrityError, match="rejects UPDATE"):
+            project.connection.execute(
+                'UPDATE "working_reconstruction" SET "name" = \'other\''
+            )
+        renamed = _sample("working_reconstruction")
+        renamed["id"] = "00000000-0000-4000-8000-000000000004"
+        renamed["name"] = "other name"
+        renamed["supersedes_id"] = _ROW_ID
+        project.insert("working_reconstruction", renamed)
+        assert project.fetch("working_reconstruction", _ROW_ID) is not None
+        assert (
+            project.fetch("working_reconstruction", renamed["id"])["name"]
+            == "other name"
+        )
+        bad_ids = _sample("working_reconstruction")
+        bad_ids["id"] = "00000000-0000-4000-8000-000000000005"
+        bad_ids["chosen_reading_ids"] = ["not-a-uuid"]
+        with pytest.raises(StoreError, match="UUID"):
+            project.insert("working_reconstruction", bad_ids)
+    finally:
+        project.close()

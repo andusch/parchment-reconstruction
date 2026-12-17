@@ -565,13 +565,13 @@ uv run prw project init "$DEMO/project"
 uv run prw project verify "$DEMO/project"
 ```
 
-Exit `0` for both. `init` has `record` `ProjectInit` and `schema_version` `1`. `verify` has `record` `ProjectVerify`, `ok` true, and `problems` an empty array. `manifest.json` and `records.sqlite` exist. `originals/` exists and is empty until an original is stored.
+Exit `0` for both. `init` has `record` `ProjectInit` and `schema_version` `2`. `verify` has `record` `ProjectVerify`, `ok` true, and `problems` an empty array. `manifest.json` and `records.sqlite` exist. `originals/` exists and is empty until an original is stored. Opening a project whose `schema_version` is `1` runs `migrate_1_to_2` and rewrites the manifest to `2`. The version 1 rows stay.
 
 stderr is the sync-folder check. When nothing matches, the line is `No known sync folder detected. That does not make the folder safe.` When the path is inside a known root, the line is `This folder is inside NAME. Unpublished images may upload. Choose another folder if that is not intended.` The command still exits `0`. It does not refuse.
 
 `--export-dir` and `--model-cache` run the same check on those paths. They do not create the paths, an export, or a model cache. Omit them and only the project path is checked.
 
-`info` prints `record` `ProjectInfo` and `table_count` `26`. Opening a directory that is not a project exits `2`.
+`info` prints `record` `ProjectInfo` and `table_count` `27`. Opening a directory that is not a project exits `2`.
 
 ## 18. Model weights
 
@@ -583,7 +583,7 @@ Line detection uses the segmenter bundled with locked Kraken 7.1.1. That choice 
 
 ## 19. Record a validation decision
 
-`decide` appends `accept`, `reject`, or `defer` on one hypothesis id already stored in a schema version 1 project. The actor is `local-operator`. The hypothesis row is not rewritten. Its epistemic class stays what it was. Accepting a reading does not change that class or a grapheme's text status. Every join stays a hypothesis. Rank 1 is not a mate.
+`decide` appends `accept`, `reject`, or `defer` on one hypothesis id already stored in a project. A schema version 1 project is migrated to schema version 2 when opened. The actor is `local-operator`. The hypothesis row is not rewritten. Its epistemic class stays what it was. Accepting a reading does not change that class or a grapheme's text status. Every join stays a hypothesis. Rank 1 is not a mate.
 
 ```bash
 uv run prw decide \

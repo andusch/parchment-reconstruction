@@ -1,4 +1,4 @@
-"""Write one rank session into an open schema version 1 project.
+"""Write one rank session into an open project.
 
 The rank command and the workbench call this after the in-memory session
 exists. Nothing here ranks, opens a project, or imports Qt. A repeated
