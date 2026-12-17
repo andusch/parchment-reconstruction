@@ -13,14 +13,16 @@ remains the join-pose rule and still accepts only two fragment-local frames.
 The event is ``proposed``, or ``rejected`` when the write is a machine
 rejection.
 
-These records are internal. They are not a stable public API, and they
-do not write a project directory. No assembly is searched.
+These records are internal. They are not a stable public API. The log
+does not open a project directory. ``commit_placement_revision`` inserts
+into a project the caller already opened. No assembly is searched.
 """
 
 from __future__ import annotations
 
 import math
 import uuid
+from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 
 from prw.frames import CoordinateFrame
@@ -28,10 +30,12 @@ from prw.identity import content_id
 from prw.joins import RigidTransform
 from prw.provenance import (
     AssemblyContent,
+    Placement,
     StatusEvent,
     StatusStream,
     insert_hypothesis,
 )
+from prw.store import ProjectStore
 
 
 def _require_uuid(value: object, label: str) -> uuid.UUID:
@@ -116,6 +120,199 @@ def placement_pose(
         provenance_id=stored_provenance,
         id=content_id(content),
     )
+
+
+def revise_placement(
+    earlier: AssemblyContent,
+    poses: Mapping[uuid.UUID, RigidTransform],
+    *,
+    fragment_id: uuid.UUID,
+    delta_x: float,
+    delta_y: float,
+    operator_id: str,
+    session_id: str,
+) -> tuple[RigidTransform, AssemblyContent]:
+    """Write a new human assembly that cites ``earlier``.
+
+    One placed fragment moves by ``delta_x`` and ``delta_y`` in
+    ``page_global_mm``. The new pose keeps the earlier rotation and adds
+    that translation. The earlier assembly object is not modified. The
+    new row has producer ``human``, class ``hypothesis``, no run, and
+    ``supersedes_id`` pointing at ``earlier``. A zero move is refused.
+    """
+    if not isinstance(earlier, AssemblyContent):
+        raise TypeError("A placement revision cites an assembly.")
+    if not isinstance(poses, Mapping):
+        raise TypeError("poses maps a transform id to a rigid pose.")
+    stored_fragment = _require_uuid(fragment_id, "fragment_id")
+    stored_x = _finite(delta_x, "delta_x")
+    stored_y = _finite(delta_y, "delta_y")
+    if stored_x == 0.0 and stored_y == 0.0:
+        raise ValueError("A placement revision moves the fragment.")
+    matches = [
+        item for item in earlier.placements if item.fragment_id == stored_fragment
+    ]
+    if len(matches) != 1:
+        raise ValueError("A placement revision moves one placed fragment.")
+    current = poses.get(matches[0].transform_id)
+    if not isinstance(current, RigidTransform):
+        raise ValueError("A placement cites its pose.")
+    moved = _moved_pose(current, delta_x=stored_x, delta_y=stored_y)
+    if moved.id == current.id:
+        raise ValueError("A placement revision moves the fragment.")
+    placements = tuple(
+        Placement(
+            fragment_id=item.fragment_id,
+            outline_revision_id=item.outline_revision_id,
+            transform_id=(
+                moved.id if item.fragment_id == stored_fragment else item.transform_id
+            ),
+        )
+        for item in earlier.placements
+    )
+    revision = AssemblyContent.create(
+        page_frame_id=earlier.page_frame_id,
+        producer="human",
+        unplaced_fragment_ids=earlier.unplaced_fragment_ids,
+        join_ids=earlier.join_ids,
+        placements=placements,
+        supersedes_id=earlier.id,
+        operator_id=operator_id,
+        session_id=session_id,
+    )
+    return moved, revision
+
+
+def _moved_pose(
+    pose: RigidTransform,
+    *,
+    delta_x: float,
+    delta_y: float,
+) -> RigidTransform:
+    content: dict[str, Any] = {
+        "from_frame_id": pose.from_frame_id,
+        "to_frame_id": pose.to_frame_id,
+        "rotation_radians": pose.rotation_radians,
+        "translation_x": pose.translation_x + delta_x,
+        "translation_y": pose.translation_y + delta_y,
+        "producer": "human",
+        "epistemic_class": "hypothesis",
+    }
+    return RigidTransform(
+        from_frame_id=pose.from_frame_id,
+        to_frame_id=pose.to_frame_id,
+        rotation_radians=pose.rotation_radians,
+        translation_x=pose.translation_x + delta_x,
+        translation_y=pose.translation_y + delta_y,
+        producer="human",
+        epistemic_class="hypothesis",
+        provenance_id=None,
+        id=content_id(content),
+    )
+
+
+def assembly_store_row(assembly: AssemblyContent) -> dict[str, object]:
+    """One ``assembly_hypothesis`` row. Absent revision fields stay absent."""
+    if not isinstance(assembly, AssemblyContent):
+        raise TypeError("An assembly row is an AssemblyContent record.")
+    row: dict[str, object] = {
+        "id": assembly.id,
+        "page_frame_id": assembly.page_frame_id,
+        "join_ids": list(assembly.join_ids),
+        "placements": [
+            {
+                "fragment_id": item.fragment_id,
+                "outline_revision_id": item.outline_revision_id,
+                "transform_id": item.transform_id,
+            }
+            for item in assembly.placements
+        ],
+        "unplaced_fragment_ids": list(assembly.unplaced_fragment_ids),
+        "producer": assembly.producer,
+        "scores": [
+            {
+                "value": item.value,
+                "run_id": item.run_id,
+                "channel": item.channel,
+                "hypothesis_type": item.hypothesis_type,
+            }
+            for item in assembly.scores
+        ],
+    }
+    if assembly.run_id is not None:
+        row["run_id"] = assembly.run_id
+    if assembly.provenance_id is not None:
+        row["provenance_id"] = assembly.provenance_id
+    if assembly.supersedes_id is not None:
+        row["supersedes_id"] = assembly.supersedes_id
+        row["operator_id"] = assembly.operator_id
+        row["session_id"] = assembly.session_id
+    return row
+
+
+def transform_store_row(pose: RigidTransform) -> dict[str, object]:
+    """One ``rigid_transform`` row. A human pose omits ``provenance_id``."""
+    if not isinstance(pose, RigidTransform):
+        raise TypeError("A pose row is a RigidTransform.")
+    row: dict[str, object] = {
+        "id": pose.id,
+        "from_frame_id": pose.from_frame_id,
+        "to_frame_id": pose.to_frame_id,
+        "rotation_radians": pose.rotation_radians,
+        "translation_x": pose.translation_x,
+        "translation_y": pose.translation_y,
+        "producer": pose.producer,
+        "epistemic_class": pose.epistemic_class,
+    }
+    if pose.provenance_id is not None:
+        row["provenance_id"] = pose.provenance_id
+    return row
+
+
+def commit_placement_revision(
+    store: ProjectStore,
+    *,
+    earlier: AssemblyContent,
+    revision: AssemblyContent,
+    pose: RigidTransform,
+    recorded_at: str,
+    actor: str,
+    poses: Sequence[RigidTransform] = (),
+) -> StatusEvent:
+    """Insert the revision beside ``earlier``. Neither row is updated.
+
+    Cited poses are inserted when they are not already stored. The same
+    bytes are a no-op. The revision's first status event is ``proposed``.
+    """
+    if not isinstance(store, ProjectStore):
+        raise TypeError("A placement revision is written into a ProjectStore.")
+    if revision.supersedes_id != earlier.id:
+        raise ValueError("supersedes_id cites the earlier assembly.")
+    if pose.producer != "human":
+        raise ValueError("A moved pose has producer human.")
+    for item in poses:
+        store.insert("rigid_transform", transform_store_row(item))
+    store.insert("rigid_transform", transform_store_row(pose))
+    store.insert("assembly_hypothesis", assembly_store_row(earlier))
+    store.insert("assembly_hypothesis", assembly_store_row(revision))
+    stream = StatusStream()
+    event = insert_hypothesis(
+        stream,
+        revision,
+        recorded_at=recorded_at,
+        actor=actor,
+    )
+    store.insert(
+        "status_event",
+        {
+            "id": event.id,
+            "target_id": event.target_id,
+            "status": event.status,
+            "recorded_at": event.recorded_at,
+            "actor": event.actor,
+        },
+    )
+    return event
 
 
 class AssemblyLog:

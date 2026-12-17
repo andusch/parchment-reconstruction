@@ -352,11 +352,18 @@ class WorkbenchWindow(QMainWindow):
 
     def _register_assemblies_dock(self) -> None:
         """Register the assemblies dock. It stays hidden until the View menu."""
-        dock = AssembliesDock(self, executor=self._executor, pool=self._assembly_pool)
+        dock = AssembliesDock(
+            self,
+            executor=self._executor,
+            pool=self._assembly_pool,
+            session_id=self.session_id,
+        )
         self.assemblies_dock = dock
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
         dock.setVisible(False)
         dock.page_selected.connect(self._show_assembly_page)
+        dock.edit_mode_changed.connect(self.canvas.set_edit_placements)
+        self.canvas.placement_moved.connect(dock.move_placement)
 
     def _assembly_pool(self) -> AssemblyPool:
         if not self._images:
@@ -437,6 +444,7 @@ class WorkbenchWindow(QMainWindow):
         if self._project is not None:
             self._project.close()
         self._project = store
+        self.assemblies_dock.set_project(store)
         self._show_project_notice(store.notices)
 
     def _show_project_notice(self, notices: tuple[object, ...]) -> None:

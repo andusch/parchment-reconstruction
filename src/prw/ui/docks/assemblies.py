@@ -8,6 +8,9 @@ Accept, reject, and defer append a validation decision on the selected
 assembly. Accept is refused when a contained join is rejected. Rejecting
 a contained join appends ``contested`` on every assembly that lists it.
 The hypothesis row is not rewritten.
+
+Edit placements is off until the operator checks it. A move then writes
+a new human assembly hypothesis. The earlier assembly stays.
 """
 
 from __future__ import annotations
@@ -19,8 +22,19 @@ from datetime import UTC, datetime
 from typing import Any
 
 from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtWidgets import QDockWidget, QListWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QDockWidget,
+    QListWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
+from prw.assemblies import (
+    AssemblyLog,
+    commit_placement_revision,
+    revise_placement,
+)
 from prw.assembly_run import AssemblyRequest
 from prw.assembly_view import (
     ACCEPT_ASSEMBLY,
@@ -30,21 +44,30 @@ from prw.assembly_view import (
     ASSEMBLY_REMINDER,
     CONTAINED_JOIN_REJECTED,
     DEFER_ASSEMBLY,
+    EDIT_NOTE,
+    EDIT_PLACEMENTS,
     EMPTY_ASSEMBLIES,
     NO_CONTAINED_JOIN,
     PAGE_PRIOR,
+    PLACEMENT_REVISED,
     REJECT_ASSEMBLY,
     REJECT_CONTAINED_JOIN,
     SELECT_ASSEMBLY,
     AssemblyPool,
     AssemblyRow,
     PageBounds,
+    PagePlacement,
     assembly_detail_text,
     assembly_list_heading,
     assembly_row_text,
     sketch_for,
+    translate_placement,
 )
+from prw.joins import RigidTransform
+from prw.provenance import AssemblyContent, StatusStream
 from prw.review import DECISION_NOTE, LOCAL_OPERATOR
+from prw.schema import StoreError
+from prw.store import ProjectStore
 from prw.ui.components import (
     DangerButton,
     GhostButton,
@@ -99,25 +122,38 @@ class AssembliesDock(QDockWidget):
     page_selected = Signal(object)
     settled = Signal()
 
+    edit_mode_changed = Signal(bool)
+
     def __init__(
         self,
         parent: QWidget | None = None,
         *,
         executor: str,
         pool: Callable[[], AssemblyPool],
+        session_id: str,
     ) -> None:
         super().__init__("Assemblies", parent)
         if executor not in {"thread", "process"}:
             raise ValueError("executor is thread or process.")
+        if not isinstance(session_id, str) or session_id.strip() == "":
+            raise ValueError("session_id is required.")
         self.setObjectName("assembliesDock")
         self._executor = executor
         self._pool = pool
+        self._session_id = session_id
         self._busy = False
         self._rows: tuple[AssemblyRow, ...] = ()
         self._page: PageBounds | None = None
         self._log: ValidationLog | None = None
         self._thread: _AssembleThread | None = None
         self._bridge: WorkerBridge | None = None
+        self._project: ProjectStore | None = None
+        self._contents: dict[uuid.UUID, AssemblyContent] = {}
+        self._poses: dict[uuid.UUID, RigidTransform] = {}
+        self._shown: dict[uuid.UUID, tuple[PagePlacement, ...]] = {}
+        self._heads: dict[uuid.UUID, AssemblyContent] = {}
+        self._revision_log = AssemblyLog()
+        self._revision_stream = StatusStream()
         self.last_thread_id = 0
         self.last_params: dict[str, Any] | None = None
 
@@ -136,6 +172,11 @@ class AssembliesDock(QDockWidget):
         self.rotation.field.setText("1")
         self.search_button = PrimaryButton("Search assemblies")
         self.search_button.clicked.connect(self.search)
+        self.edit_placements = QCheckBox(EDIT_PLACEMENTS)
+        self.edit_placements.setObjectName("editPlacements")
+        self.edit_placements.setChecked(False)
+        self.edit_placements.toggled.connect(self._on_edit_toggled)
+        self.edit_note = NoteCard(EDIT_NOTE)
         self.decision_note = NoteCard(DECISION_NOTE)
         self.accept_button = GhostButton(ACCEPT_ASSEMBLY)
         self.accept_button.clicked.connect(lambda: self.decide_selected("accept"))
@@ -167,6 +208,8 @@ class AssembliesDock(QDockWidget):
         ):
             parameters.add(box)
         parameters.add(self.search_button)
+        parameters.add(self.edit_placements)
+        parameters.add(self.edit_note)
         listed = Panel("Assembly hypotheses")
         listed.add(self.list_heading)
         listed.add(self.hypotheses, stretch=1)
@@ -185,6 +228,90 @@ class AssembliesDock(QDockWidget):
         layout.addWidget(parameters)
         layout.addWidget(listed, stretch=1)
         self.setWidget(body)
+
+    def set_project(self, store: ProjectStore | None) -> None:
+        """Remember the open project. ``None`` keeps revisions in memory."""
+        if store is not None and not isinstance(store, ProjectStore):
+            raise TypeError("A placement revision is written into a ProjectStore.")
+        self._project = store
+
+    def placement_revisions(self) -> tuple[AssemblyContent, ...]:
+        """Human assembly revisions written from this dock, oldest first."""
+        return self._revision_log.rows
+
+    def move_placement(
+        self, fragment_id: object, delta_x: float, delta_y: float
+    ) -> None:
+        """Append one human revision for the selected assembly.
+
+        The ranked row is not rewritten. A project, when open, receives
+        the new row beside the earlier one.
+        """
+        if not isinstance(fragment_id, uuid.UUID):
+            self.status.setText("A placement revision moves one placed fragment.")
+            return
+        row = self._selected()
+        page = self._page
+        if row is None or page is None:
+            self.status.setText(SELECT_ASSEMBLY)
+            return
+        earlier = self._heads.get(row.assembly_id, self._contents.get(row.assembly_id))
+        if earlier is None:
+            self.status.setText("A placement revision cites an assembly.")
+            return
+        try:
+            pose, revision = revise_placement(
+                earlier,
+                self._poses,
+                fragment_id=fragment_id,
+                delta_x=delta_x,
+                delta_y=delta_y,
+                operator_id=LOCAL_OPERATOR,
+                session_id=self._session_id,
+            )
+        except (TypeError, ValueError) as exc:
+            self.status.setText(str(exc))
+            return
+        recorded_at = _utc_now()
+        if self._project is not None:
+            cited = tuple(
+                self._poses[item.transform_id]
+                for item in earlier.placements
+                if item.transform_id in self._poses
+            )
+            try:
+                commit_placement_revision(
+                    self._project,
+                    earlier=earlier,
+                    revision=revision,
+                    pose=pose,
+                    recorded_at=recorded_at,
+                    actor=LOCAL_OPERATOR,
+                    poses=cited,
+                )
+            except (StoreError, ValueError) as exc:
+                self.status.setText(str(exc))
+                return
+        self._revision_log.insert(
+            self._revision_stream,
+            revision,
+            recorded_at=recorded_at,
+            actor=LOCAL_OPERATOR,
+        )
+        self._heads[row.assembly_id] = revision
+        self._poses[pose.id] = pose
+        shown = self._shown.get(row.assembly_id, row.placements)
+        self._shown[row.assembly_id] = tuple(
+            translate_placement(item, delta_x, delta_y)
+            if item.fragment_id == fragment_id
+            else item
+            for item in shown
+        )
+        self._refresh_selection()
+        self.status.setText(PLACEMENT_REVISED)
+
+    def _on_edit_toggled(self, enabled: bool) -> None:
+        self.edit_mode_changed.emit(enabled)
 
     def set_search(
         self,
@@ -337,6 +464,7 @@ class AssembliesDock(QDockWidget):
     def _show_rows(self, job: AssembleJob) -> None:
         self._rows = job.rows
         self._page = job.page
+        self._remember(job)
         try:
             self._log = _log_for(job)
         except ValueError as exc:
@@ -368,8 +496,48 @@ class AssembliesDock(QDockWidget):
                 self.detail.setText(ASSEMBLY_REMINDER)
             self.page_selected.emit(None)
             return
-        self.detail.setText(self._detail(row, page))
-        self.page_selected.emit(sketch_for(row, page))
+        self._refresh_selection()
+
+    def _refresh_selection(self) -> None:
+        row = self._selected()
+        page = self._page
+        if row is None or page is None:
+            return
+        text = self._detail(row, page)
+        if row.assembly_id in self._heads:
+            text = f"{text} {PLACEMENT_REVISED}"
+        self.detail.setText(text)
+        self._emit_sketch(row, page)
+
+    def _remember(self, job: AssembleJob) -> None:
+        for item in job.records:
+            if isinstance(item, AssemblyContent):
+                self._contents[item.id] = item
+            elif isinstance(item, RigidTransform):
+                self._poses[item.id] = item
+
+    def _emit_sketch(self, row: AssemblyRow, page: PageBounds) -> None:
+        shown = self._shown.get(row.assembly_id)
+        if shown is None:
+            self.page_selected.emit(sketch_for(row, page))
+            return
+        self.page_selected.emit(
+            sketch_for(
+                AssemblyRow(
+                    rank=row.rank,
+                    assembly_id=row.assembly_id,
+                    score=row.score,
+                    epistemic_class=row.epistemic_class,
+                    channel=row.channel,
+                    hypothesis_type=row.hypothesis_type,
+                    producer=row.producer,
+                    join_ids=row.join_ids,
+                    unplaced_labels=row.unplaced_labels,
+                    placements=shown,
+                ),
+                page,
+            )
+        )
 
     def _decide(self, log: ValidationLog, target_id: uuid.UUID, decision: str) -> None:
         try:

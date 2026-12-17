@@ -159,6 +159,15 @@ CONTAINED_JOIN_REJECTED = (
     "Containing assemblies are contested. "
     "Every join is a hypothesis. Rank 1 is not a mate."
 )
+EDIT_PLACEMENTS = "Edit placements"
+EDIT_NOTE = (
+    "A move writes a new assembly hypothesis. "
+    "The earlier assembly stays. Rank 1 is not the page."
+)
+PLACEMENT_REVISED = (
+    "Recorded a human assembly hypothesis. "
+    "The earlier assembly stays. Rank 1 is not the page."
+)
 
 
 def assembly_row_text(
@@ -226,6 +235,35 @@ def detail_text(row: AssemblyRow, page: PageBounds) -> str:
         f"Placed fragments: {placed}. "
         f"Unplaced fragments: {unplaced}. "
         f"Contained join hypotheses: {joins}."
+    )
+
+
+def placement_at(
+    placements: Sequence[PagePlacement], point: Point
+) -> PagePlacement | None:
+    """The topmost placed fragment whose polygon contains ``point``.
+
+    Later placements are drawn above earlier ones. A miss returns ``None``.
+    """
+    found: PagePlacement | None = None
+    for item in placements:
+        if _contains(item.polygon, point):
+            found = item
+    return found
+
+
+def translate_placement(
+    placement: PagePlacement, delta_x: float, delta_y: float
+) -> PagePlacement:
+    """A new polygon shifted in ``page_global_mm``. The input is unchanged."""
+    _number(delta_x, "delta_x")
+    _number(delta_y, "delta_y")
+    return PagePlacement(
+        fragment_id=placement.fragment_id,
+        label=placement.label,
+        polygon=tuple(
+            (point[0] + delta_x, point[1] + delta_y) for point in placement.polygon
+        ),
     )
 
 
@@ -483,6 +521,24 @@ def _point_pair(value: object) -> Point:
     point = (float(value[0]), float(value[1]))
     _point(point)
     return point
+
+
+def _contains(polygon: Sequence[Point], point: Point) -> bool:
+    x_coord, y_coord = point
+    inside = False
+    previous = polygon[-1]
+    for current in polygon:
+        crosses = (current[1] > y_coord) != (previous[1] > y_coord)
+        if crosses:
+            edge = (
+                (previous[0] - current[0])
+                * (y_coord - current[1])
+                / (previous[1] - current[1])
+            )
+            if x_coord < edge + current[0]:
+                inside = not inside
+        previous = current
+    return inside
 
 
 def _point(point: Point) -> None:
