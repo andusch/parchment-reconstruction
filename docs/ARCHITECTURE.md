@@ -58,7 +58,7 @@ Use cases call these boundaries. The Qt shell does not import algorithm modules 
 
 ## Project directory
 
-This layout is the accepted project format under [ADR-0007](adr/0007-project-persistence.md) option 3, which closes [Q-ENG-01](#q-eng-01). Records live in `records.sqlite` through the standard-library `sqlite3` module. Originals are content-addressed files. Append-only storage is triggers that reject UPDATE and DELETE on hypothesis tables. `prw.store` writes the directory. `migrate_0_to_1` creates schema version 1 on an empty database. The tables are the entities in [DATA_MODEL.md](DATA_MODEL.md).
+This layout is the accepted project format under [ADR-0007](adr/0007-project-persistence.md) option 3, which closes [Q-ENG-01](#q-eng-01). Records live in `records.sqlite` through the standard-library `sqlite3` module. Originals are content-addressed files. Append-only storage is triggers that reject UPDATE and DELETE on hypothesis tables. `prw.store` writes the directory. `migrate_0_to_1` creates schema version 1 on an empty database from the frozen version 1 DDL. `migrate_1_to_2` adds the schema version 2 columns and the working-reconstruction table. A new project runs both. The tables are the entities in [DATA_MODEL.md](DATA_MODEL.md).
 
 ```text
 project/
@@ -71,8 +71,8 @@ project/
   exports/
 ```
 
-- `manifest.json` records project identity and `schema_version: 1`.
-- `records.sqlite` stores every schema-version-1 entity. Hypothesis tables reject UPDATE and DELETE.
+- `manifest.json` records project identity and `schema_version: 2`. Opening a schema version 1 project migrates it and rewrites that field.
+- `records.sqlite` stores every current entity. Hypothesis tables reject UPDATE and DELETE.
 - `originals/` stores the authoritative immutable bytes under a content-addressed name derived from the SHA-256. After ingest, later reads use this copy. The path does not encode a join, a page, or a reading.
 - `observations/`, `runs/`, and `validations/` are directories in this layout. Schema version 1 stores those records in `records.sqlite`, not as files in the directories.
 - `exports/` is the directory a later export would write. This build does not write an export.

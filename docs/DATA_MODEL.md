@@ -2,10 +2,10 @@
 
 - Status: Active
 - Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
-- Schema version: `1` (described; stored in `manifest.json` when a project exists)
+- Schema version: `2` (described; stored in `manifest.json` when a project exists)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
-A stored project writes `schema_version: 1` and `project_id` in `manifest.json`. Records live in `records.sqlite` through the standard-library `sqlite3` module, one table per entity below. `originals/` stores the authoritative bytes. The file name is the lowercase SHA-256 hex digest, and the path does not encode a join, a page, or a reading. `observations/`, `runs/`, `validations/`, and `exports/` are directories in the accepted layout. Schema version 1 does not write records into them. `migrate_0_to_1` creates the tables on an empty database: SQLite `user_version` 0 and no application tables. Triggers reject UPDATE and DELETE on the hypothesis tables and on the other evidence tables. A later change is a migration from version `1`, with migration tests. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3, which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01). Schema version 1 does not add `supersedes_id` or `text_line_id` on readings, operator or session columns on assemblies, or a working-reconstruction table.
+A stored project writes `schema_version: 1` and `project_id` in `manifest.json`. Records live in `records.sqlite` through the standard-library `sqlite3` module, one table per entity below. `originals/` stores the authoritative bytes. The file name is the lowercase SHA-256 hex digest, and the path does not encode a join, a page, or a reading. `observations/`, `runs/`, `validations/`, and `exports/` are directories in the accepted layout. Schema version 1 does not write records into them. `migrate_0_to_1` creates the tables on an empty database: SQLite `user_version` 0 and no application tables. Triggers reject UPDATE and DELETE on the hypothesis tables and on the other evidence tables. A later change is a migration from version `1`, with migration tests. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3, which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01). Schema version 1 does not add `supersedes_id` or `text_line_id` on readings, operator or session columns on assemblies, or a working-reconstruction table. `migrate_1_to_2` is the one migration from that frozen version 1 DDL to schema version 2. It adds those optional reading fields, optional `supersedes_id`, `operator_id`, and `session_id` on assemblies, and a `WorkingReconstruction` table. A new project runs `migrate_0_to_1` and then `migrate_1_to_2`, and `manifest.json` records `schema_version: 2`. Opening a schema version 1 project runs `migrate_1_to_2` and rewrites `schema_version` to `2`. Version 1 rows stay. Their new columns are absent. An absent field is omitted from a content id. It is not stored as null in that id. Triggers reject UPDATE and DELETE on `working_reconstruction` the same way they do on the other hypothesis tables. A later interface that names the row says `Working reconstruction (hypothesis): NAME`.
 
 `fragment.project_id`, `coordinate_frame.origin`, and `grapheme_hypothesis.position` are stored because those id rules already use them. `position` is a zero-based grapheme index, not a line-order index. After ingest, the `originals/` copy is the authoritative byte source.
 
@@ -32,6 +32,7 @@ This is the only glossary in the repository. Other documents use these terms and
 - **Edge arc.** A stable edge on one outline revision. Geometry is in `fragment_local_mm` when the outline is calibrated, and in `source_pixels` when a rank has no millimetre calibration. A pixel edge is not a millimetre measurement.
 - **Join hypothesis.** A proposed contact between two edge arcs, with a rigid pose and score channels. The stored type is `JoinHypothesis`.
 - **Assembly hypothesis.** A proposed placement of several fragments in the one shared page frame.
+- **Working reconstruction.** A named hypothesis that cites one assembly and, optionally, chosen readings. The label is `Working reconstruction (hypothesis): NAME`. A rename is a new row.
 - **Reading.** A sequence of graphemes attached to a fragment or an assembly. The stored type is `ReadingHypothesis`. The epistemic class is `interpretation`.
 - **Text line.** A detected baseline and region. The stored type is `TextLineHypothesis`. The epistemic class is `interpretation`.
 - **Epistemic class.** One of `observed`, `interpretation`, or `hypothesis`.
@@ -47,7 +48,7 @@ This is the only glossary in the repository. Other documents use these terms and
 
 - **Observed.** Physical measurements bound to source bytes: pixels, calibration, and fragment extent. Never a reading. Never a placement.
 - **Interpretation.** Readings and measurements derived from observation: OCR readings, human letter readings, detected outlines, and detected lines. Producer is a separate field.
-- **Hypothesis.** Reconstruction proposals: joins, assemblies, placements, and restorations. A human placing a fragment produces a hypothesis with `producer: human`.
+- **Hypothesis.** Reconstruction proposals: joins, assemblies, placements, restorations, and working reconstructions. A human placing a fragment produces a hypothesis with `producer: human`.
 
 ```mermaid
 flowchart TD
@@ -346,8 +347,11 @@ Placements of fragments in the project's one `page_global_mm` frame. The epistem
 | `producer` | `human`, `machine`, or `imported` |
 | `scores` | Score values with `score_context` |
 | `provenance_id` | Envelope |
+| `supersedes_id` | Schema version 2. Previous assembly id when this row is a human revision. Omitted from the content id when absent |
+| `operator_id` | Schema version 2. Set with `session_id` and `supersedes_id` on a human revision. No run |
+| `session_id` | Schema version 2. Set with `operator_id` and `supersedes_id` on a human revision |
 
-`contested` is a `StatusEvent`, appended when a contained join's current status is `rejected` or `rejected-via-ValidationDecision`. The assembly row is not rewritten. A contested assembly stays in its rank list. Page size is the project frame's dimension ranges, not a point value on the assembly, until [Q-SCI-02](ALGORITHM.md#q-sci-02) says how those ranges are chosen. A rigid rank penalty for mismatch to those ranges is a known limitation of this model. Anisotropic shrinkage and cockling are deferred with [Q-SCI-03](ALGORITHM.md#q-sci-03) and [Q-SCI-20](ALGORITHM.md#q-sci-20).
+A human revision has `producer: human`, no `run_id`, and all three of `supersedes_id`, `operator_id`, and `session_id`. The earlier assembly stays. `contested` is a `StatusEvent`, appended when a contained join's current status is `rejected` or `rejected-via-ValidationDecision`. The assembly row is not rewritten. A contested assembly stays in its rank list. Page size is the project frame's dimension ranges, not a point value on the assembly, until [Q-SCI-02](ALGORITHM.md#q-sci-02) says how those ranges are chosen. A rigid rank penalty for mismatch to those ranges is a known limitation of this model. Anisotropic shrinkage and cockling are deferred with [Q-SCI-03](ALGORITHM.md#q-sci-03) and [Q-SCI-20](ALGORITHM.md#q-sci-20).
 
 ### GapRegion
 
@@ -420,6 +424,8 @@ A token sequence of grapheme ids, attached to a fragment or an assembly, with `h
 | `epistemic_class` | `interpretation` |
 | `scores` | Score values with `score_context`. Absent for a human reading that was not scored |
 | `provenance_id` | Envelope when a machine produced it |
+| `supersedes_id` | Schema version 2. The reading this row corrects. A revision has `producer: human` and no run. Omitted from the content id when absent |
+| `text_line_id` | Schema version 2. The line this reading reads. Omitted from the content id when absent |
 
 ### GraphemeHypothesis
 
@@ -440,7 +446,7 @@ A token sequence of grapheme ids, attached to a fragment or an assembly, with `h
 
 `missing` is not a grapheme status. A gap is a [GapRegion](#gapregion) on a page hypothesis. Show-through is [Q-SCI-06](#q-sci-06).
 
-The reading id includes grapheme ids, and the grapheme id includes the reading id, so the two sentences cite each other. The in-memory records hash the reading id from the run id and the reading fields other than `grapheme_ids`, plus the ordered NFC texts. Each grapheme id hashes the run id, that reading id, the zero-based position, and the grapheme content. The position keeps a repeated letter a distinct row. It is not a line-order index. The stored row includes `position`. Schema version 1 creates that column. It does not add `supersedes_id` or `text_line_id` on the reading.
+The reading id includes grapheme ids, and the grapheme id includes the reading id, so the two sentences cite each other. The in-memory records hash the reading id from the run id and the reading fields other than `grapheme_ids`, plus the ordered NFC texts. Each grapheme id hashes the run id, that reading id, the zero-based position, and the grapheme content. The position keeps a repeated letter a distinct row. It is not a line-order index. The stored row includes `position`. Schema version 1 creates that column. It does not add `supersedes_id` or `text_line_id` on the reading. Schema version 2 adds both as optional columns. A row migrated from version 1 leaves them absent, so the version 1 content id does not change.
 
 ### ValidationDecision
 
@@ -487,6 +493,25 @@ Supplied content lives only here. It may reference `GapRegion` ids and existing 
 | `epistemic_class` | `hypothesis` |
 | `actor` | Author |
 | `created_at` | UTC ISO-8601 timestamp |
+
+### WorkingReconstruction
+
+A named hypothesis. It cites one assembly id, the head of a revision chain, and optionally the readings preferred with that assembly. The epistemic class is `hypothesis`. The producer is `human`. There is no run. A rename writes a new row with `supersedes_id` and leaves the earlier row. The label any interface shows is `Working reconstruction (hypothesis): NAME`.
+
+| Field | Required content |
+| --- | --- |
+| `id` | UUIDv5 over the row content. `created_at` is not an input. An omitted `chosen_reading_ids` or `supersedes_id` is absent from that content |
+| `name` | One line of text |
+| `assembly_id` | One assembly id |
+| `chosen_reading_ids` | Optional list of reading ids. An empty list is present. An omitted list is absent |
+| `producer` | `human` |
+| `operator_id` | Operator id. There is no operator name field |
+| `session_id` | Session id |
+| `epistemic_class` | `hypothesis` |
+| `supersedes_id` | Previous working reconstruction, when this row renames or replaces that choice |
+| `created_at` | UTC ISO-8601 timestamp. Not hashed |
+
+Status goes through `StatusEvent`. This record does not decide whether the cited assembly may be `contested`.
 
 ### ScreeningEvent
 

@@ -8,7 +8,7 @@ and does not change a grapheme's text status. ``human_validated`` stays a
 decision. Rank is not assigned here. Every join remains a hypothesis.
 
 The log is in memory. ``load_validation_log`` and ``commit_validation`` use
-the schema version 1 tables that already store hypotheses, status events,
+the project tables that already store hypotheses, status events,
 and decisions. They add no table.
 
 These helpers are internal. They are not a stable public API.

@@ -1,9 +1,10 @@
-"""Schema version 1 for the project store.
+"""Schema version 2 for the project store.
 
-One table per entity in ``docs/DATA_MODEL.md``. Readings do not gain
-``supersedes_id`` or ``text_line_id``. Assemblies do not gain operator or
-session columns. There is no working-reconstruction table. Those belong to
-a later schema version.
+Schema version 1 is the frozen DDL in ``prw.schema_v1``. This module is the
+current row shape. ``migrate_1_to_2`` adds the columns and the table that
+version 1 does not have: optional ``supersedes_id`` and ``text_line_id`` on
+readings, optional ``supersedes_id``, ``operator_id``, and ``session_id`` on
+assemblies, and ``working_reconstruction``.
 
 Three columns are the id inputs the data model already describes and the
 entity tables there do not list as their own rows: ``fragment.project_id``,
@@ -20,7 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 RECORDS_DB = "records.sqlite"
 MANIFEST_NAME = "manifest.json"
 ORIGINALS_DIR = "originals"
@@ -324,6 +325,9 @@ TABLES: tuple[Table, ...] = (
             _column("producer", "text", vocabulary=_PRODUCER),
             _column("scores", "json"),
             _optional("provenance_id", "uuid"),
+            _optional("supersedes_id", "uuid"),
+            _optional("operator_id", "text"),
+            _optional("session_id", "text"),
         ),
         hypothesis=True,
     ),
@@ -386,6 +390,8 @@ TABLES: tuple[Table, ...] = (
             _column("epistemic_class", "text", vocabulary=("interpretation",)),
             _optional("scores", "json"),
             _optional("provenance_id", "uuid"),
+            _optional("supersedes_id", "uuid"),
+            _optional("text_line_id", "uuid"),
         ),
         hypothesis=True,
     ),
@@ -438,6 +444,21 @@ TABLES: tuple[Table, ...] = (
             _column("producer", "text", vocabulary=_RESTORATION_PRODUCER),
             _column("epistemic_class", "text", vocabulary=("hypothesis",)),
             _column("actor", "text"),
+            _column("created_at", "timestamp"),
+        ),
+        hypothesis=True,
+    ),
+    _table(
+        "working_reconstruction",
+        (
+            _column("name", "text"),
+            _column("assembly_id", "uuid"),
+            _optional("chosen_reading_ids", "json"),
+            _column("producer", "text", vocabulary=("human",)),
+            _column("operator_id", "text"),
+            _column("session_id", "text"),
+            _column("epistemic_class", "text", vocabulary=("hypothesis",)),
+            _optional("supersedes_id", "uuid"),
             _column("created_at", "timestamp"),
         ),
         hypothesis=True,
@@ -552,7 +573,12 @@ def _migration_table_sql() -> str:
 
 
 def statements() -> tuple[str, ...]:
-    """Return schema version 1 in the order ``migrate_0_to_1`` executes it."""
+    """Return logical CREATE statements for schema version 2.
+
+    ``migrate_0_to_1`` executes the frozen version 1 text. ``migrate_1_to_2``
+    appends columns, so ``sqlite_master`` for those two tables is not this
+    text. Column names still match ``TABLES``.
+    """
     created = [_migration_table_sql()]
     created.extend(create_table_sql(table) for table in TABLES)
     triggers: list[str] = []
