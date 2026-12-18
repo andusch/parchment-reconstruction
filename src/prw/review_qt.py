@@ -67,8 +67,11 @@ from prw.ui.components import (
     PrimaryButton,
     StatusLine,
 )
+from prw.ui.qt_exit import install_hard_exit
 from prw.ui.theme import apply_theme, modes
 from prw.ui.tokens import DEFAULT_MODE, SPACE
+
+install_hard_exit()
 
 
 class _RankThread(QThread):

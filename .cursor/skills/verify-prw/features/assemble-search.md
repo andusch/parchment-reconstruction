@@ -1,7 +1,7 @@
 # Search assemblies
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 Search assemblies prints rigid assemblies for two seeded fragments, a predeclared N, two pose tolerances, a minimum edge length, and a page rectangle in millimetres. On this seed the first and third sorted fragments keep two assemblies. A missing N or a missing page rectangle prints `FailedAssemblySearch` and no placement.
 

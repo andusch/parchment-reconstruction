@@ -1,7 +1,7 @@
 # Project store
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 `prw project init` creates a project directory. `prw project verify` checks it. A path under a known sync folder draws a warning and is not refused. Passing an export directory or a model-cache path checks that path and does not create it.
 

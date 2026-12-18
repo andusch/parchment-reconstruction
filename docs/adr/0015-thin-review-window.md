@@ -32,7 +32,7 @@ Option 1. This is the Pilot-05 slice. It does not close the questions above.
 ## Consequences
 
 - An operator with the `ui` group can load a synthetic multi-fragment pool and read ranked joins as hypotheses.
-- P7 still owes readings, assemblies, and HTR. The 9 December 2026 decisions — a worker process, no role field, macOS, Linux, and Windows as the first desktop target, canvas edits as new placement revisions, and a sync-root warning — are not implemented here. P7's exit criteria are not met. Packaging is not done.
+- This window still does not include readings, assemblies, or HTR. Those live in the workbench. The 9 December 2026 decisions — a worker process, no role field, macOS, Linux, and Windows as the first desktop target, canvas edits as new placement revisions, and a sync-root warning — are not implemented in this window. P7's official exit criteria are met. Packaging is not done.
 - CI installs the default groups, `dev` and `ui`, including PySide6-Essentials. It does not install the `htr` group.
 
 ## Related

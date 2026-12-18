@@ -1,7 +1,7 @@
 # Using the workbench
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 This guide runs the commands that exist in version `0.0.0`. The headless console is `prw`. The review window is `prw-review`. The workbench window is `prw-workbench`. Command names and flags are unfrozen. They are not a stable interface. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3: SQLite records and content-addressed originals. `prw project init` writes that directory. `prw rank --project` writes that rank and its validation decisions into an existing project. `prw decide` appends one decision on a hypothesis that project already stores. `prw readings add` appends a human reading in that project. `prw readings list` prints the readings it stores. Without `--project`, rank and the other commands stay in memory.
 
@@ -699,7 +699,9 @@ The workbench does not gain a dock or a default-on control for this command. Ran
 
 ## What this build leaves for later
 
-[Roadmap](ROADMAP.md) phases after the current CLI are still ahead:
+P7's official exit criteria are met. P6 is not Done. P8 is not started. [Q-SCI-15](EVALUATION.md#q-sci-15) still blocks an accuracy claim on a real manuscript.
+
+[Roadmap](ROADMAP.md) still leaves this work:
 
 - `recognize` stores a machine reading and does not score it. `language` scores graphemes you already have. It does not detect lines and it does not report language-score quality. `character-error` reports the synthetic-fixture rate under the frozen abbreviation policy. That rate is not a handwriting measurement and it is not the language-score quality metric. `detect-lines` scores region intersection-over-union on a synthetic page. That score is not an accuracy claim on a real manuscript.
 - The readings dock draws lines the operator supplies. It does not detect lines. `detect-lines` is headless. The review window shows ranked joins only. The workbench can rank in a worker process with `--executor process`. The default launch still uses the Qt thread.

@@ -1,7 +1,7 @@
 # Open questions
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 
 This index lists every question that is still open, and it records questions that have been closed. The owning document holds the same decision or the same options; if the two diverge, the owning document is the one to amend in the same change as this index.
@@ -80,7 +80,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Owning document.** [PRD.md](PRD.md#q-prd-09)
 - **Question.** Is a working reconstruction a named selection, or only a set of validation decisions?
 - **Decision.** The canvas can be edited. Each move is a new revision that cites the earlier placement. The earlier placement stays. [ADR-0006](adr/0006-append-only-hypotheses.md) stays in force. That ADR rejected mutable hypothesis rows that replace the polygon or the pose in place. This decision is that clarification. It is not the option wording "a mutable canvas that edits placements in place" standing alone. In-place overwrite of a stored pose is not adopted. Epistemic class of a placement stays `hypothesis`. This close-out does not implement the canvas and does not add a project-format field. [Q-ENG-01](ARCHITECTURE.md#q-eng-01) was still open on this date. [ADR-0007](adr/0007-project-persistence.md) later closes it.
-- **Blocks.** Nothing further for the working-reconstruction rule. The P7 canvas is not implemented. Pilot-05 still records validation decisions only and does not edit a placement.
+- **Blocks.** Nothing further for the working-reconstruction rule. The workbench records a canvas move as a new assembly hypothesis. Pilot-05 still records validation decisions only and does not edit a placement.
 
 ### Q-PRD-10
 

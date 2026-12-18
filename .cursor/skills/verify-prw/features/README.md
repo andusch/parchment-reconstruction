@@ -1,7 +1,7 @@
 # Parchment workbench verification map
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 This directory is the maintained source for verifying the user-facing behavior of the parchment-workbench CLI and the review window. Read this index before driving the app, then use the matching feature file as the recipe.
 

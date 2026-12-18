@@ -94,11 +94,14 @@ from prw.ui.components import (
 from prw.ui.docks.assemblies import AssembliesDock
 from prw.ui.docks.readings import ReadingsDock
 from prw.ui.docks.reconstructions import ReconstructionsDock
+from prw.ui.qt_exit import install_hard_exit
 from prw.ui.theme import apply_theme, current_mode, modes
 from prw.ui.tokens import DEFAULT_MODE, SPACE
 from prw.ui.worker_bridge import WorkerBridge
 from prw.workbench import WorkbenchLoad, assemble_workbench_load, load_workbench_pool
 from prw.worker_client import WorkerResult
+
+install_hard_exit()
 
 HYPOTHESIS_REMINDER = "Every join is a hypothesis. Rank 1 is not a mate."
 

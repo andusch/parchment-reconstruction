@@ -1,7 +1,7 @@
 # Product requirements
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -70,7 +70,7 @@ Step 11 of the workflow writes one of the two bundles in [ADR-0012](adr/0012-exp
 
 The first product does not claim a recovered original, host cloud collaboration, or publish an edition by itself. Non-Greek HTR, rolls, 3D geometry, and multispectral capture are outside the first product. Multispectral capture is [Q-SCI-18](SCAN_PROTOCOL.md#q-sci-18). Rolls and irregular sheets are [Q-SCI-01](ALGORITHM.md#q-sci-01).
 
-The checkout's software is checksum verification, coordinate frames, provenance envelopes, synthetic fixtures, segmentation, outline agreement, chord edges, pairwise join ranking, join recall, assembly search, assembly rank, placement error, end-to-end join presence, a thin window that lists ranked joins, line recognition on an operator-supplied image when the optional `htr` group and a local `medium.safetensors` are present, a synthetic-fixture character-error report, and the `language` channel from [P6-02](../tasks/P6-02.md). Qt assemblies and readings, canvas editing of placements, scholarly export, a stored project, packaging for macOS, Linux, and Windows, and a CLI command that writes a human outline or a validation decision stay later. The declared weighted sum and the language-score quality report also stay later. [Q-SCI-16](EVALUATION.md#q-sci-16) is closed. [P5-04](../tasks/P5-04.md) reports character error rate on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. FR-1 through FR-6 remain the full workflow above. That slice is the current tree.
+The checkout's software is checksum verification, coordinate frames, provenance envelopes, synthetic fixtures, segmentation, outline agreement, chord edges, pairwise join ranking, join recall, assembly search, assembly rank, placement error, end-to-end join presence, a thin window that lists ranked joins, line recognition on an operator-supplied image when the optional `htr` group and a local `medium.safetensors` are present, a synthetic-fixture character-error report, and the `language` channel from [P6-02](../tasks/P6-02.md). The workbench lists readings and assemblies, records a canvas move as a new hypothesis, and can open a project. `prw decide` records a validation decision. Scholarly export, packaging for macOS, Linux, and Windows, and a CLI command that writes a human outline stay later. The declared weighted sum and the language-score quality report also stay later. P7's official exit criteria are met. [Q-SCI-16](EVALUATION.md#q-sci-16) is closed. [P5-04](../tasks/P5-04.md) reports character error rate on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. FR-1 through FR-6 remain the full workflow above. Scholarly export is not in this tree.
 
 ## Success criteria
 
@@ -163,7 +163,7 @@ Is a working reconstruction a named selection, or only a set of validation decis
 
 Closed by [ADR-0017](adr/0017-canvas-placement-revisions.md). Andu decided on 9 December 2026 (Asia/Hong_Kong). The canvas can be edited. Each move is a new revision that cites the earlier placement. The earlier placement stays. [ADR-0006](adr/0006-append-only-hypotheses.md) stays in force. That ADR rejected mutable hypothesis rows that replace the polygon or the pose in place. This decision is that clarification. It is not the option wording "a mutable canvas that edits placements in place" standing alone. In-place overwrite of a stored pose is not adopted. Epistemic class of a placement stays `hypothesis`. This close-out does not implement the canvas and does not add a project-format field. [Q-ENG-01](ARCHITECTURE.md#q-eng-01) was still open on this date. [ADR-0007](adr/0007-project-persistence.md) later closes it.
 
-- Blocks: nothing further for the working-reconstruction rule. The P7 canvas is not implemented. Pilot-05 still records validation decisions only and does not edit a placement.
+- Blocks: nothing further for the working-reconstruction rule. The workbench records a canvas move as a new assembly hypothesis. Pilot-05 still records validation decisions only and does not edit a placement.
 
 ### Q-PRD-10
 

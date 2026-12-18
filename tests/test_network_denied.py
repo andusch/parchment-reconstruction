@@ -114,6 +114,8 @@ def test_udp_loopback_sendto_is_allowed() -> None:
 
 
 def test_unix_domain_sockets_are_not_network_sockets() -> None:
+    if not hasattr(socket, "AF_UNIX"):
+        pytest.skip("This platform has no AF_UNIX.")
     # macOS limits an AF_UNIX path to 104 bytes. pytest's tmp_path on a
     # GitHub runner is longer than that, so the socket file is created
     # under a short directory.

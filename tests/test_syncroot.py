@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -302,14 +303,16 @@ def test_user_roots_from_the_environment(tmp_path: Path) -> None:
     home = _home(tmp_path)
     lab = tmp_path.resolve() / "lab-share"
     other = tmp_path.resolve() / "other-share"
-    value = os.pathsep.join([str(lab), "", "~/Shared"])
-    cases: tuple[tuple[Platform, str], ...] = (
-        ("linux", ":"),
-        ("darwin", ":"),
-        ("win32", ";"),
+    # A Windows drive letter contains ":". Feeding that path to the Linux
+    # or macOS separator splits the drive off, so those cases run only
+    # where the host path has no colon. Linux CI still covers both
+    # separators.
+    cases: tuple[Platform, ...] = (
+        ("win32",) if os.name == "nt" else ("linux", "darwin", "win32")
     )
-    for platform, separator in cases:
-        joined = value.replace(os.pathsep, separator)
+    for platform in cases:
+        separator = ";" if platform == "win32" else ":"
+        joined = separator.join([str(lab), "", "~/Shared"])
         match = _detect(lab / "project", home, platform, PRW_SYNC_ROOTS=joined)
         assert match is not None
         assert match.root == lab
@@ -332,7 +335,8 @@ def test_relative_user_root_is_an_error(tmp_path: Path) -> None:
 def test_most_specific_root_wins(tmp_path: Path) -> None:
     home = _home(tmp_path)
     nested = home / "Dropbox" / "Team"
-    match = _detect(nested / "p", home, "linux", PRW_SYNC_ROOTS=str(nested))
+    platform: Platform = "win32" if os.name == "nt" else "linux"
+    match = _detect(nested / "p", home, platform, PRW_SYNC_ROOTS=str(nested))
     assert _root_of(match) == nested
 
 
@@ -357,15 +361,31 @@ def test_messages_use_the_adr_wording(tmp_path: Path) -> None:
     )
 
 
+def _scratch_outside_the_real_home(tmp_path: Path) -> Path:
+    """A directory detect can scan without touching the operator's home.
+
+    GitHub's Windows runner puts pytest's temporary directory under the
+    user profile, so that directory cannot prove the real home was unread.
+    """
+    resolved = tmp_path.resolve()
+    if not str(resolved).startswith(str(_REAL_HOME)):
+        return tmp_path
+    parent = Path(
+        os.environ.get("PUBLIC", os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
+    )
+    return Path(tempfile.mkdtemp(prefix="prw-sync-", dir=parent))
+
+
 def test_detect_never_reads_the_real_home(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     recording: list[str],
 ) -> None:
-    home = _home(tmp_path)
-    decoy = tmp_path.resolve() / "decoy"
+    scratch = _scratch_outside_the_real_home(tmp_path)
+    home = _home(scratch)
+    decoy = scratch.resolve() / "decoy"
     (decoy / "Dropbox").mkdir(parents=True)
-    assert not str(tmp_path.resolve()).startswith(str(_REAL_HOME))
+    assert not str(scratch.resolve()).startswith(str(_REAL_HOME))
 
     def refuse(*_args: object, **_kwargs: object) -> Path:
         raise AssertionError("detect asked the process for a home directory.")
