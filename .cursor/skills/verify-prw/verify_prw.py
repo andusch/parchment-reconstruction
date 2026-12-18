@@ -49,6 +49,7 @@ EXPECTED_COMMANDS = (
     "generate",
     "join-presence",
     "language",
+    "model",
     "placement-error",
     "project",
     "provenance",

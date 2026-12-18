@@ -7,7 +7,7 @@ The use cases are ``prw.ingest``, ``prw.frames``, ``prw.provenance``,
 ``prw.assembly_search``, ``prw.assembly_rank``, ``prw.placement_error``,
 ``prw.assembly_join_presence``, ``prw.recognize``,
 ``prw.synthetic_line``, ``prw.character_error``, ``prw.language``,
-``prw.syncroot``, ``prw.store``, and ``prw.validation``.
+``prw.syncroot``, ``prw.store``, ``prw.validation``, and ``prw.model_cache``.
 Command names and flags are unfrozen. They are not a stable interface.
 The project format is ADR-0007 option 3. ``project init`` writes
 ``manifest.json``, content-addressed ``originals/``, and ``records.sqlite``.
@@ -16,8 +16,9 @@ existing project. ``decide`` records accept, reject, or defer on a
 hypothesis already stored in that project. ``readings add`` appends a
 human reading in that project, and ``readings list`` prints the readings
 it stores. Without ``--project``, rank and
-the other commands stay in memory. This module does not import Qt, does not open a
-network connection, and does not start a worker.
+the other commands stay in memory. This module does not import Qt and does
+not start a worker. ``model fetch`` is the only command that opens a
+network connection.
 A pool image is one repeated flag with a label and an existing path. A
 missing path is an error that lists the fragment names in the sibling
 ``image_manifest.json``. The recognizer reads one operator-supplied line
@@ -28,7 +29,9 @@ fixture. It does not download weights. The synthetic reader uses no model.
 not download weights and it does not create a join. ``sync-check`` warns
 when a path is under a known cloud-sync root (``prw.syncroot``). It reads
 this machine's home directory and environment, never refuses, and writes
-nothing.
+nothing. ``model status`` reads the weight cache and does not fetch.
+``model fetch`` is the one user-initiated GET of the pinned file. No other
+command opens a network connection.
 """
 
 from __future__ import annotations
@@ -75,6 +78,12 @@ from prw.language import (
     one_hypothesis_request,
 )
 from prw.lossless_tiff import TiffDecodeFailure
+from prw.model_cache import (
+    PINNED_MODEL,
+    ModelCacheStatus,
+    cache_status,
+    resolve_cache_dir,
+)
 from prw.outline_agreement import write_outline_agreement
 from prw.outlines import FragmentOutlineRevision
 from prw.pairwise_join import (
@@ -193,7 +202,8 @@ def _parser() -> argparse.ArgumentParser:
             "search, assembly rank, placement error, end-to-end join "
             "presence, line recognition, character error, language "
             "scoring, the sync-folder check, project init, info, and "
-            "verify, and validation decisions on stored hypotheses. "
+            "verify, validation decisions on stored hypotheses, and the "
+            "pinned model cache. "
             "Command names are unfrozen and are not a stable "
             "interface. The project format is ADR-0007 option 3. "
             "project writes manifest.json, originals/, and records.sqlite. "
@@ -510,6 +520,38 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     sync_check.add_argument("path", type=Path)
+
+    model = commands.add_parser(
+        "model",
+        help=(
+            "Show or fetch the pinned PP-OCRv6 medium weights. "
+            "Unfrozen; not a stable interface."
+        ),
+    )
+    model_commands = model.add_subparsers(dest="model_command", required=True)
+    model_status = model_commands.add_parser(
+        "status",
+        help=("Hash the cache file. Does not fetch. Unfrozen; not a stable interface."),
+    )
+    model_fetch = model_commands.add_parser(
+        "fetch",
+        help=("GET the pinned file from zenodo.org. Unfrozen; not a stable interface."),
+    )
+    for model_command in (model_status, model_fetch):
+        model_command.add_argument(
+            "--cache",
+            type=Path,
+            default=None,
+            help=(
+                "Cache directory. Overrides PRW_MODEL_CACHE. "
+                "The default is the platform user-data directory."
+            ),
+        )
+    model_fetch.add_argument(
+        "--code-version",
+        required=True,
+        help="Code version recorded on the fetch sidecar.",
+    )
 
     project = commands.add_parser(
         "project",
@@ -2548,6 +2590,80 @@ def _cmd_sync_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _model_cache(args: argparse.Namespace) -> Path:
+    return resolve_cache_dir(
+        args.cache,
+        home=Path.home(),
+        env=os.environ,
+        platform=current_platform(),
+    )
+
+
+def _model_sync_message(cache: Path) -> str:
+    match = detect(
+        cache,
+        home=Path.home(),
+        env=os.environ,
+        platform=current_platform(),
+    )
+    if match is None:
+        return NO_MATCH_MESSAGE
+    return warning_message(match)
+
+
+def _cmd_model(args: argparse.Namespace) -> int:
+    cache = _model_cache(args)
+    print(_model_sync_message(cache), file=sys.stderr)
+    if args.model_command == "status":
+        _print_model_status(cache_status(cache))
+        return 0
+    if args.model_command != "fetch":
+        raise ValueError("model is status or fetch.")
+    from prw.model_fetch import fetch_model
+
+    result = fetch_model(cache, code_version=args.code_version)
+    _print_record(
+        {
+            "record": "ModelFetch",
+            "already_cached": result.already_cached,
+            "path": str(result.path),
+            "byte_length": result.byte_length,
+            "sha256": result.sha256,
+            "md5": result.md5,
+            "label": "pinned model",
+            "license": PINNED_MODEL.license,
+            "zenodo_record": PINNED_MODEL.zenodo_record,
+            "stated_size": PINNED_MODEL.stated_size,
+            "url": PINNED_MODEL.url,
+            "envelope": _envelope_payload(result.envelope),
+        }
+    )
+    return 0
+
+
+def _print_model_status(status: ModelCacheStatus) -> None:
+    payload: dict[str, Any] = {
+        "record": "ModelCacheStatus",
+        "cache": str(status.cache),
+        "path": str(status.path),
+        "present": status.present,
+        "pinned": status.pinned,
+        "label": status.label,
+        "sha256": status.sha256,
+        "md5": status.md5,
+        "expected_sha256": "sha256:" + PINNED_MODEL.sha256_hex,
+        "expected_md5": PINNED_MODEL.md5_hex,
+        "filename": PINNED_MODEL.filename,
+        "license": PINNED_MODEL.license,
+        "zenodo_record": PINNED_MODEL.zenodo_record,
+        "stated_size": PINNED_MODEL.stated_size,
+        "url": PINNED_MODEL.url,
+    }
+    if status.byte_length is not None:
+        payload["byte_length"] = status.byte_length
+    _print_record(payload)
+
+
 _COMMANDS = {
     "verify": _cmd_verify,
     "frame": _cmd_frame,
@@ -2565,6 +2681,7 @@ _COMMANDS = {
     "recognize": _cmd_recognize,
     "character-error": _cmd_character_error,
     "language": _cmd_language,
+    "model": _cmd_model,
     "project": _cmd_project,
     "sync-check": _cmd_sync_check,
     "decide": _cmd_decide,

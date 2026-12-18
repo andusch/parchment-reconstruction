@@ -29,4 +29,4 @@ The default application processes data on the local machine. It includes no tele
 
 - Date: 2026-12-16
 - Status stays Accepted.
-- [ADR 0019](0019-htr-weight-fetch.md) is the explicit approval for one user-initiated HTTPS GET of the pinned PP-OCRv6 medium file. Every other network or cloud call stays unapproved. The fetch is not implemented here.
+- [ADR 0019](0019-htr-weight-fetch.md) is the explicit approval for one user-initiated HTTPS GET of the pinned PP-OCRv6 medium file. Every other network or cloud call stays unapproved. Amended 2026-12-18: the command is `prw model fetch`.

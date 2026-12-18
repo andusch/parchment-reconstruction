@@ -59,7 +59,7 @@ Step 11 of the workflow writes one of the two bundles in [ADR-0012](adr/0012-exp
 
 ## Non-functional requirements
 
-- **NFR-1.** Default operation is local. A network or cloud call requires explicit implementation approval. See [ADR-0001](adr/0001-local-only-processing.md). The one exception is the fetch approved by [ADR-0019](adr/0019-htr-weight-fetch.md): a user-initiated HTTPS GET of the pinned weight file. That fetch is not in this checkout.
+- **NFR-1.** Default operation is local. A network or cloud call requires explicit implementation approval. See [ADR-0001](adr/0001-local-only-processing.md). The one exception is the fetch approved by [ADR-0019](adr/0019-htr-weight-fetch.md): a user-initiated HTTPS GET of the pinned weight file. The fetch command is `prw model fetch`. CI and tests do not run it.
 - **NFR-2.** Every derived artifact carries the provenance envelope defined in the [data model](DATA_MODEL.md#provenanceenvelope).
 - **NFR-3.** Measurements name one of the three coordinate frames. See [ADR-0002](adr/0002-three-coordinate-frames.md).
 - **NFR-4.** Core use cases run headlessly. The Qt shell calls those use cases. See [ADR-0005](adr/0005-qt-shell-and-headless-core.md).

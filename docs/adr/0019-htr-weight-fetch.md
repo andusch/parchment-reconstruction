@@ -28,12 +28,12 @@ The explicit implementation approval is exactly one user-initiated HTTPS GET of 
 ## Consequences
 
 - [ADR 0001](0001-local-only-processing.md) and [ADR 0010](0010-local-greek-htr-runtime.md) stay Accepted. Each gains an amendment note. Their earlier sentences stay in place.
-- The fetch command is not in this checkout. `recognize`, `character-error`, and `language` still do not download weights.
+- `prw model fetch` is the fetch command. `recognize`, `character-error`, and `language` still do not download weights.
 - No new runtime dependency is added. The later GET uses `urllib` from the Python standard library. The reason is one pinned file and no extra client library. The license is the Python license already required by the runtime. Kraken stays in the optional `htr` group (Apache-2.0, requirement `>=7.1.0`, lock `7.1.1`). PyTorch stays a dependency of that group, not a direct project dependency. The weight license is Apache-2.0, as [ADR 0010](0010-local-greek-htr-runtime.md) records. Attribution and notices are required. Private training datasets named on the card are not redistributable.
 - Only the later fetch module may import `urllib`. Solvers and `recognize` do not import it.
 - Weights stay out of Git. [`.gitignore`](../../.gitignore) already lists `models/` and `*.safetensors`.
 - CI does not install the `htr` group and does not fetch weights. That stays true.
-- The later command, after the pin is committed, streams to a `.part` file, checks the SHA-256 and the Zenodo MD5, then atomically renames a read-only file and writes a `fetch.json` sidecar. A wrong hash, a short file, a redirect off `zenodo.org`, or an interrupted download leaves no usable cache file. This record does not implement those steps. The implementing change stops until Andu has confirmed the SHA-256.
+- The later command, after the pin is committed, streams to a `.part` file, checks the SHA-256 and the Zenodo MD5, then atomically renames a read-only file and writes a `fetch.json` sidecar. A wrong hash, a short file, a redirect off `zenodo.org`, or an interrupted download leaves no usable cache file. Amended 2026-12-18: Andu confirmed the file. `prw model fetch` is that command. The pin lives in `prw.model_cache`. This record still does not repeat the digest. CI and tests still do not run the GET.
 
 ## Related
 
