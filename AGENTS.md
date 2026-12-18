@@ -64,6 +64,11 @@ weights. Tests, when they exist, use synthetic fixtures.
 - uv run mypy src
 - uv run pytest -m "not slow"
 
+GitHub Actions runs these four checks on macOS and Ubuntu. The Ubuntu job
+installs `libegl1` (`libEGL.so.1`) before pytest. Windows runs the same
+checks, and a failure there does not fail the workflow. That workflow does
+not build an installer.
+
 Agent debug logs are not tracked, enforced by the `git ls-files` gate and
 the gitignore pattern `.cursor/**/*.log`.
 

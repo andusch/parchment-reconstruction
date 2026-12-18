@@ -56,7 +56,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Status.** Closed on 9 December 2026 (Asia/Hong_Kong). Andu decided. No ADR: the decision does not touch evidence semantics, project format, a public API, or privacy policy. It is a target claim for the first desktop. [ADR-0005](adr/0005-qt-shell-and-headless-core.md) chooses the toolkit.
 - **Owning document.** [PRD.md](PRD.md#q-prd-06)
 - **Question.** Is macOS the only first desktop target?
-- **Decision.** The first desktop target is macOS, Linux, and Windows. This is a target and packaging claim for the first desktop. It does not say that all three are already tested. Packaging is not done.
+- **Decision.** The first desktop target is macOS, Linux, and Windows. CI runs the checks on macOS and Ubuntu, installs `libegl1` on Ubuntu, and runs the same checks on Windows. A Windows failure does not fail the workflow. Packaging is not done.
 - **Blocks.** Nothing further for the target claim. Packaging work remains. This close-out does not mark packaging done.
 
 ### Q-PRD-07

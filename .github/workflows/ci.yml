@@ -4,13 +4,44 @@ on:
   push:
   pull_request:
 
+# macOS and Ubuntu fail this run when they fail. Windows runs the same
+# steps, and continue-on-error keeps a Windows failure from failing the run.
+# Ubuntu installs libegl1 (libEGL.so.1) and libgl1 (libGL.so.1) so the
+# offscreen Qt plugin can load. There is no installer and no packaging.
+# PYTHONUTF8 makes subprocess text mode UTF-8 on Windows, where the locale
+# encoding would otherwise be the default.
+
+env:
+  QT_QPA_PLATFORM: offscreen
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: utf-8
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
   check:
-    runs-on: macos-latest
+    name: check (${{ matrix.leg }})
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.leg == 'windows' }}
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - leg: macos
+            os: macos-latest
+          - leg: ubuntu
+            os: ubuntu-latest
+          - leg: windows
+            os: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install the Qt offscreen libraries
+        if: matrix.leg == 'ubuntu'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -22,4 +53,6 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy src
       - run: uv run pytest -m "not slow"
+      - name: Offscreen workbench smoke
+        run: uv run python scripts/offscreen_workbench_smoke.py
       - run: sh scripts/check_no_tracked_cursor_logs.sh
