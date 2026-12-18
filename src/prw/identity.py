@@ -35,6 +35,18 @@ URL_NAMESPACE = uuid.UUID("6ba7b811-9dad-11d1-80b4-00c04fd430c8")
 _SHA256_VALUE = re.compile(r"sha256:[0-9a-f]{64}\Z")
 
 
+def nofollow_flag() -> int:
+    """Return ``O_NOFOLLOW`` where the platform defines it, else ``0``.
+
+    The attribute is absent on Windows. Callers still pass ``O_EXCL`` on
+    create, so an existing path, including a symlink, is not replaced.
+    """
+    flag = getattr(os, "O_NOFOLLOW", 0)
+    if isinstance(flag, int) and not isinstance(flag, bool):
+        return flag
+    return 0
+
+
 def write_new_file(path: Path, data: bytes) -> None:
     """Create ``path`` as a new regular file and write ``data`` to it.
 
@@ -44,7 +56,10 @@ def write_new_file(path: Path, data: bytes) -> None:
     can translate it into their own refusal message.
     """
     try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW)
+        fd = os.open(
+            path,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | nofollow_flag(),
+        )
     except OSError as exc:
         raise ValueError(f"cannot create new file {path.name}: {exc.strerror}") from exc
     with os.fdopen(fd, "wb") as handle:

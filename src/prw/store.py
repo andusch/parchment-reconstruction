@@ -29,6 +29,7 @@ from prw.identity import (
     canonical_json,
     canonical_json_bytes,
     hash_value,
+    nofollow_flag,
     require_hash,
     write_new_file,
 )
@@ -619,7 +620,7 @@ def _overwrite_manifest(root: Path, project_id: str) -> None:
         + b"\n"
     )
     try:
-        fd = os.open(path, os.O_WRONLY | os.O_NOFOLLOW)
+        fd = os.open(path, os.O_WRONLY | nofollow_flag())
     except OSError as exc:
         raise StoreError("manifest.json cannot be updated.") from exc
     try:

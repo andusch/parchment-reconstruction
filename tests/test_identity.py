@@ -1,6 +1,7 @@
 """Synthetic locks for canonical JSON, sha256: digests, and UUIDv5 ids."""
 
 import uuid
+from pathlib import Path
 
 import pytest
 
@@ -11,6 +12,7 @@ from prw.identity import (
     content_id,
     hash_value,
     require_hash,
+    write_new_file,
 )
 
 _ABC_SHA256 = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -34,6 +36,18 @@ def test_hash_value_uses_sha256_prefix_or_absent() -> None:
         require_hash("")
     with pytest.raises(ValueError, match="lowercase"):
         require_hash(_ABC_SHA256.upper())
+
+
+def test_write_new_file_does_not_follow_a_symlink(tmp_path: Path) -> None:
+    target = tmp_path / "target.bin"
+    target.write_bytes(b"original")
+    link = tmp_path / "planted"
+    link.symlink_to(target)
+    with pytest.raises(ValueError, match="cannot create new file planted"):
+        write_new_file(link, b"replaced")
+    assert target.read_bytes() == b"original"
+    assert link.is_symlink()
+    assert link.read_bytes() == b"original"
 
 
 def test_content_id_repeats_for_the_same_content() -> None:

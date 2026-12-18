@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from prw.identity import ABSENT, canonical_json, write_new_file
+from prw.identity import ABSENT, canonical_json, nofollow_flag, write_new_file
 from prw.provenance import ProvenanceEnvelope
 from prw.syncroot import Platform
 
@@ -219,7 +219,7 @@ def open_part(path: Path) -> int:
     try:
         return os.open(
             path,
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | nofollow_flag(),
             _PART_MODE,
         )
     except OSError as exc:
