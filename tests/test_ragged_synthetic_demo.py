@@ -32,11 +32,22 @@ def _measured_record() -> dict[str, object]:
     return loaded
 
 
+def _shell_prefix() -> list[str]:
+    """Git bash on Windows. ``bash`` on PATH is the WSL stub."""
+    if os.name != "nt":
+        return []
+    program_files = os.environ.get("PROGRAMFILES", r"C:\Program Files")
+    bash = Path(program_files) / "Git" / "bin" / "bash.exe"
+    if not bash.is_file():
+        raise AssertionError(
+            f"Git bash is required to run {SCRIPT.name}. Missing {bash}."
+        )
+    return [str(bash)]
+
+
 def _run(dest: Path) -> subprocess.CompletedProcess[str]:
     target = dest.as_posix() if os.name == "nt" else str(dest)
-    argv = [str(SCRIPT), target]
-    if os.name == "nt":
-        argv = ["bash", *argv]
+    argv = [*_shell_prefix(), str(SCRIPT), target]
     return subprocess.run(
         argv,
         cwd=ROOT,
@@ -73,6 +84,15 @@ def _commit_available(sha: str) -> bool:
     if absent:
         return False
     raise AssertionError(message or completed.stdout)
+
+
+def test_script_runner_uses_git_bash_only_on_windows() -> None:
+    prefix = _shell_prefix()
+    if os.name == "nt":
+        assert prefix[0].endswith("bash.exe")
+        assert "Git" in prefix[0]
+    else:
+        assert prefix == []
 
 
 def test_missing_pin_object_is_absent() -> None:

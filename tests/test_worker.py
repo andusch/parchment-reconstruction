@@ -26,6 +26,7 @@ from prw.review import (
     load_ranked_joins,
 )
 from prw.synthetic_tear import generate_synthetic_leaf
+from prw.ui.qt_exit import install_hard_exit
 from prw.worker.protocol import (
     WORKER_TERMINATED,
     ProtocolError,
@@ -61,6 +62,7 @@ print(json.dumps(banned))
 
 _PROCESS_RANK = """
 import json
+import os
 import sys
 import threading
 from pathlib import Path
@@ -119,8 +121,9 @@ report = {
     "thread_id": window.last_load_thread_id,
     "ui_thread_id": threading.get_ident(),
 }
-print(json.dumps(report))
-window.close()
+print(json.dumps(report), flush=True)
+sys.stdout.flush()
+os._exit(0)
 """
 
 
@@ -155,6 +158,15 @@ def _pair(tmp_path: Path) -> tuple[Path, Path]:
     return found[0], found[2]
 
 
+def test_windows_hard_exit_replaces_os_exit_only_on_windows() -> None:
+    original = os._exit
+    install_hard_exit()
+    if os.name == "nt":
+        assert os._exit is not original
+    else:
+        assert os._exit is original
+
+
 def test_protocol_round_trip_is_canonical() -> None:
     job_id = str(uuid.uuid4())
     message = {
@@ -166,6 +178,7 @@ def test_protocol_round_trip_is_canonical() -> None:
     line = dumps(message)
     assert loads(line) == message
     assert loads(dumps({"cancel": job_id})) == {"cancel": job_id}
+    assert loads(dumps(message) + "\r\n") == message
     with pytest.raises(ProtocolError):
         loads('{"v": 1, "id": "x"}')
     assert stderr_line(job_id) == job_id

@@ -46,8 +46,12 @@ def dumps(message: Mapping[str, Any]) -> str:
 
 
 def loads(line: str) -> dict[str, Any]:
-    """Parse one protocol line. The text must already be canonical."""
-    stripped = line.strip("\n")
+    """Parse one protocol line. The text must already be canonical.
+
+    A trailing CR LF is the line ending a Windows text-mode pipe writes.
+    It is not part of the JSON, and ``QProcess`` does not strip it.
+    """
+    stripped = line.strip("\r\n")
     try:
         parsed = json.loads(
             stripped,
