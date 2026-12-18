@@ -102,6 +102,7 @@ class LineHtrRequest:
     script: str = "Grek"
     language: str = "grc"
     expected_hash: str | None = None
+    project_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -295,9 +296,14 @@ def recognize_lines(
     if _cancelled(should_cancel):
         return LineHtrCancelled(stage="crop")
     presented = bytes(request.presented)
+    project_id = request.project_id
+    if project_id is None:
+        project_id = content_id(["recognize-lines", request.label])
+    elif not isinstance(project_id, uuid.UUID):
+        raise TypeError("project_id is a UUID.")
     segmented = SegmentationLog().segment(
         presented,
-        project_id=content_id(["recognize-lines", request.label]),
+        project_id=project_id,
         label=request.label,
         foreground_threshold=request.foreground_threshold,
         code_version=request.code_version,
