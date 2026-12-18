@@ -11,7 +11,7 @@ Work on a synthetic leaf in a disposable directory outside the checkout. Real sc
 
 ## Before you start
 
-Install [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer. From the checkout root, `uv run` selects this project. `uv run prw` and `uv run python -m prw.cli` call the same function. `uv run prw-review` opens the review window and `uv run prw-workbench` opens the dock-layout workbench window (pixel canvas, fragment library, ranked joins, inspector). Those commands need the `ui` group, which `uv sync` installs by default. The binding is PySide6-Essentials. See [ADR-0015](adr/0015-thin-review-window.md). `prw recognize` needs the optional `htr` group, which `uv sync` does not install. Install it with `uv sync --group htr`. That install does not download weights.
+Install [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer. GitHub Actions runs `ruff check`, `ruff format --check`, `mypy src`, and `pytest -m "not slow"` on macOS and Ubuntu, installs `libegl1` on Ubuntu, and runs the same checks on Windows. A Windows failure does not fail the workflow. That workflow does not build an installer. From the checkout root, `uv run` selects this project. `uv run prw` and `uv run python -m prw.cli` call the same function. `uv run prw-review` opens the review window and `uv run prw-workbench` opens the dock-layout workbench window (pixel canvas, fragment library, ranked joins, inspector). Those commands need the `ui` group, which `uv sync` installs by default. The binding is PySide6-Essentials. See [ADR-0015](adr/0015-thin-review-window.md). `prw recognize` needs the optional `htr` group, which `uv sync` does not install. Install it with `uv sync --group htr`. That install does not download weights.
 
 ```bash
 cd /path/to/parchment-reconstruction

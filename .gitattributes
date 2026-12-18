@@ -1,0 +1,2 @@
+*.sh text eol=lf
+scripts/offscreen_workbench_smoke.py text eol=lf

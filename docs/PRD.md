@@ -64,7 +64,7 @@ Step 11 of the workflow writes one of the two bundles in [ADR-0012](adr/0012-exp
 - **NFR-3.** Measurements name one of the three coordinate frames. See [ADR-0002](adr/0002-three-coordinate-frames.md).
 - **NFR-4.** Core use cases run headlessly. The Qt shell calls those use cases. See [ADR-0005](adr/0005-qt-shell-and-headless-core.md).
 - **NFR-5.** A new runtime dependency is documented with its reason and license before it is added.
-- **NFR-6.** The first desktop target is macOS, Linux, and Windows ([Q-PRD-06](#q-prd-06)). That is a target claim. It does not say the three platforms are already tested. Packaging is not done.
+- **NFR-6.** The first desktop target is macOS, Linux, and Windows ([Q-PRD-06](#q-prd-06)). CI runs ruff, mypy, pytest, and an offscreen workbench smoke on macOS and Ubuntu. Ubuntu installs `libegl1` so the Qt offscreen plugin can load `libEGL.so.1`. Windows runs the same steps, and a failure there does not fail the workflow. Packaging is not done.
 
 ## Non-goals
 
@@ -136,7 +136,7 @@ Closed by [ADR-0012](adr/0012-export-types.md). An audit export carries master b
 
 Is macOS the only first desktop target?
 
-Closed on 9 December 2026 (Asia/Hong_Kong). Andu decided. No ADR: the decision does not touch evidence semantics, project format, a public API, or privacy policy. It is a target claim for the first desktop. [ADR-0005](adr/0005-qt-shell-and-headless-core.md) chooses the toolkit. The first desktop target is macOS, Linux, and Windows. This is a target and packaging claim for the first desktop. It does not say that all three are already tested. Packaging is not done.
+Closed on 9 December 2026 (Asia/Hong_Kong). Andu decided. No ADR: the decision does not touch evidence semantics, project format, a public API, or privacy policy. It is a target claim for the first desktop. [ADR-0005](adr/0005-qt-shell-and-headless-core.md) chooses the toolkit. The first desktop target is macOS, Linux, and Windows. CI runs the checks on macOS and Ubuntu, installs `libegl1` on Ubuntu, and runs the same checks on Windows. A Windows failure does not fail the workflow. Packaging is not done.
 
 - Blocks: nothing further for the target claim. Packaging work remains. This close-out does not mark packaging done.
 
