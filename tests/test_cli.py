@@ -35,7 +35,7 @@ def _run(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_help_names_twenty_commands() -> None:
+def test_help_names_the_commands() -> None:
     import prw.cli as cli
 
     subparsers = next(
@@ -54,6 +54,7 @@ def test_help_names_twenty_commands() -> None:
         "generate",
         "join-presence",
         "language",
+        "model",
         "placement-error",
         "project",
         "provenance",

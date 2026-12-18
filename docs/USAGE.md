@@ -37,7 +37,7 @@ Stdout of each command below is one JSON object, with sorted keys and no insigni
 uv run prw --help
 ```
 
-The help text names these twenty commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `decide`, `edge`, `frame`, `generate`, `join-presence`, `language`, `placement-error`, `project`, `provenance`, `rank`, `readings`, `recall`, `recognize`, `segment`, `sync-check`, `verify`.
+The help text names these twenty-one commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `decide`, `edge`, `frame`, `generate`, `join-presence`, `language`, `model`, `placement-error`, `project`, `provenance`, `rank`, `readings`, `recall`, `recognize`, `segment`, `sync-check`, `verify`.
 
 ## 2. Generate a synthetic leaf
 
@@ -575,9 +575,20 @@ stderr is the sync-folder check. When nothing matches, the line is `No known syn
 
 ## 18. Model weights
 
-This build has no `prw model` command. `recognize`, `character-error`, and `language` still do not download weights. [ADR-0019](adr/0019-htr-weight-fetch.md) is the approval for one later fetch, and that fetch is not in this checkout.
+`recognize`, `character-error`, and `language` still do not download weights. [ADR-0019](adr/0019-htr-weight-fetch.md) approves one user-initiated HTTPS GET. `prw model fetch` is that GET. Nothing else on the network is approved. The GET is never implicit, and it does not run in CI or in tests. The request carries no project data. Weights stay out of Git.
 
-The approved action is one user-initiated HTTPS GET of `medium.safetensors` (PP-OCRv6 medium, Zenodo record 21788410, Apache-2.0, 63.8 MB). Nothing else on the network is approved. The GET is never implicit, and it does not run in CI or in tests. The SHA-256 is not recorded in this checkout. Andu runs the first fetch and confirms that digest against Zenodo MD5 `e3411a453ce3b9e9efae3f8631d85762` before any pin is committed. The cache, when the fetch exists, sits outside the repository. Weights stay out of Git. The request carries no project data.
+The pinned file is `medium.safetensors` (PP-OCRv6 medium, Zenodo record 21788410, Apache-2.0, 63.8 MB). The URL is `https://zenodo.org/records/21788410/files/medium.safetensors?download=1`. The SHA-256 pin is `15313b51ace64cbfa81f8f6ef25ad64f04e5a6fb7f7823e67b107527bc081ac9`. The Zenodo MD5 is `e3411a453ce3b9e9efae3f8631d85762`. A file whose digest differs is not the pinned model. The MD5 is not a provenance `model_hash`.
+
+`status` reads the cache and does not fetch. `--cache` overrides `PRW_MODEL_CACHE`. Omit both and the directory is `$XDG_DATA_HOME/parchment-workbench/models`, or `~/.local/share/parchment-workbench/models` when `XDG_DATA_HOME` is unset, on Linux; `~/Library/Application Support/parchment-workbench/models` on macOS; `%LOCALAPPDATA%\parchment-workbench\models` on Windows. A cache inside a known sync folder prints the sync warning and is not refused.
+
+```bash
+uv run prw model status --cache "$DEMO/model-cache"
+uv run prw model fetch \
+  --cache "$DEMO/model-cache" \
+  --code-version "$CODE"
+```
+
+`status` exits `0`. `record` is `ModelCacheStatus`. An empty cache has `present` false, `pinned` false, and `label` `absent`. `fetch` is the GET. `--code-version` is required. `--cache` is optional. Exit `0` writes a read-only `medium.safetensors` and `fetch.json`. `record` is `ModelFetch`. `label` is `pinned model`. `envelope.algorithm_name` is `pinned_model_fetch`. `envelope.algorithm_version` is `1`. `envelope.model_hash` is `sha256:` plus the pin. The envelope omits `random_seed`. A mismatch, a short file, a redirect off `zenodo.org`, or an interrupted download leaves no usable cache file and exits `2`.
 
 Line detection uses the segmenter bundled with locked Kraken 7.1.1. That choice adds no second download.
 
@@ -633,7 +644,7 @@ Exit `0`. `record` is `ReadingList`. `readings` lists every stored reading, mach
 - A line detector. Line detection, when it arrives, uses the segmenter bundled with locked Kraken 7.1.1. That choice adds no second download. `recognize` stores a machine reading and does not score it. `language` scores graphemes you already have. It does not detect lines and it does not report language-score quality. `character-error` reports the synthetic-fixture rate under the frozen abbreviation policy. That rate is not a handwriting measurement and it is not the language-score quality metric.
 - A readings dock, assemblies in the Qt window, and HTR in the Qt window. The review window shows ranked joins only. `prw readings` writes and lists readings in a project. It does not open a dock. Detection, search, and later HTR stay off the UI thread when they arrive. The workbench can rank in a worker process with `--executor process`. The default launch still uses the Qt thread.
 - Scholarly export. Supplied text stays on a scholarly restoration. `prw readings` does not write one.
-- An export writer and a model cache. `prw rank --project` writes a rank and its validation decisions. `prw readings add` writes a human reading. Passing `--export-dir` or `--model-cache` only runs the sync-folder check.
+- An export writer. `prw model status` and `prw model fetch` are the weight cache. The workbench does not fetch on launch. `prw rank --project` writes a rank and its validation decisions. `prw readings add` writes a human reading. Passing `--export-dir` or `--model-cache` to `project` only runs the sync-folder check.
 
 Human outline correction is a stored record in [ADR-0013](adr/0013-human-outline-correction.md). This CLI has no command that writes one. Validation decisions are specified in the [product requirements](PRD.md). `prw rank --project --decision RANK=accept|reject|defer` records one on a join in that rank. `prw decide` records one on a stored hypothesis id and applies the assembly rules in section 19.
 

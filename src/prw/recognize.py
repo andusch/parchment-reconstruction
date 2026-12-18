@@ -61,7 +61,8 @@ HTR_INSTALL_MESSAGE = (
 )
 _WEIGHT_MESSAGE = (
     "The recognizer reads a local file named medium.safetensors "
-    "and does not download weights. Pass that file with --model."
+    "and does not download weights. Pass that file with --model. "
+    "Run `prw model fetch` or pass a local file."
 )
 
 type _Raster = FixtureSamples | DecodedRaster

@@ -10,7 +10,10 @@ Headless use cases live in ``prw.ingest``, ``prw.frames``, ``prw.outlines``,
 ``prw.join_recall``, ``prw.placement_error``,
 ``prw.assembly_join_presence``, ``prw.recognize``, ``prw.synthetic_line``,
 ``prw.character_error``, ``prw.language``, ``prw.review``, ``prw.codec``,
-``prw.store``, ``prw.rank_project``, ``prw.validation``, and ``prw.worker``.
+``prw.store``, ``prw.rank_project``, ``prw.validation``, ``prw.model_cache``,
+and ``prw.worker``. ``prw model fetch`` is the one user-initiated weight
+GET. ``prw model status`` does not fetch. The recognizer still does not
+download weights.
 ``python -m prw.worker`` runs one rank job off the UI thread. The default
 workbench executor stays the Qt thread.
 ``prw.codec`` encodes and decodes the in-memory evidence records as canonical
