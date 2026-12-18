@@ -53,6 +53,7 @@ from prw.review import (
 from prw.scale import CallerScale, ScaledOutline, ScaleLog
 from prw.segment import SegmentationLog, SegmentedOutline, pool_project_id
 from prw.synthetic_tear import _uncompressed_grayscale_tiff, generate_synthetic_leaf
+from prw.text_lines import TextLineHypothesis, TextLineOrder
 
 RECORDED = "2026-11-09T00:00:00Z"
 LATER = "2026-11-09T00:00:01Z"
@@ -91,6 +92,7 @@ def harvest(workdir: Path) -> Harvest:
 
     chords: list[FragmentChords] = []
     outlines: list[FragmentOutline] = []
+    text_line_kept = False
     for path, label in pool:
         presented = path.read_bytes()
         verified = ingest_bytes(presented)
@@ -140,6 +142,24 @@ def harvest(workdir: Path) -> Harvest:
             scaled.transform,
             scaled.proposed,
         )
+        if not text_line_kept:
+            text_line_kept = True
+            supplied_line = TextLineHypothesis.create_human(
+                fragment_id=scaled.outline.fragment_id,
+                outline_revision_id=scaled.outline.id,
+                frame_id=scaled.frame.id,
+                baseline=(scaled.outline.polygon[0], scaled.outline.polygon[1]),
+                region=scaled.outline.polygon,
+                operator_id="local-operator",
+                session_id="session-1",
+            )
+            supplied_order = TextLineOrder.create_human(
+                fragment_id=scaled.outline.fragment_id,
+                order_alternatives=((supplied_line.id,),),
+                operator_id="local-operator",
+                session_id="session-1",
+            )
+            keep(supplied_line, supplied_order)
         traced = EdgeChordLog().build(
             scaled.outline,
             scaled.frame,

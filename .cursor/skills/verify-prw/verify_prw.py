@@ -57,6 +57,7 @@ EXPECTED_COMMANDS = (
     "readings",
     "recall",
     "recognize",
+    "recognize-lines",
     "segment",
     "sync-check",
     "verify",

@@ -637,11 +637,33 @@ Exit `0`. `record` is `ReadingList`. `readings` lists every stored reading, mach
 
 `--anchor` that is not a UUID exits `2`. A grapheme status of `missing`, `ocr_inferred`, `htr_inferred`, or `human_validated` exits `2` and writes no row. Repeating the same human reading exits `2`. Stderr says the reading is inserted once.
 
+## 21. Recognize supplied lines
+
+`recognize-lines` crops each line you supply from a source image, writes that crop as a new derivative, and runs `greek_line_htr` version 1 on the derivative. The source file is not modified. The command does not detect lines and does not download weights. A measured `pixels_per_mm` and its `uncertainty` place the line in `fragment_local_mm`. There is no claimed-ppi flag on this command. 400 ppi is not a calibration.
+
+The geometry file lists lines in `source_pixels`. Each line has a `baseline` and a `region` and nothing else. A result is an interpretation. The line producer is `human`. The reading producer is `machine`. Each grapheme's `text_status` is `ocr_inferred`. The reading cites the line. The banner is `Machine reading, interpretation, not validated. No accuracy claim on real manuscripts.` Readings are ``unranked: no `htr` score``. The object has no score. `model_label` is `pinned model` only when the weight file is the pinned PP-OCRv6 medium file, and `not the pinned model` otherwise. The envelope algorithm is `greek_line_htr` version `1`. `random_seed` is omitted. `derivatives` record the source hash, the crop parameter hash, and the output hash. A derivative is not a source.
+
+```bash
+uv run prw recognize-lines "$DEMO/images/fragment-000.tif" \
+  --model "$DEMO/model-cache/medium.safetensors" \
+  --geometry "$DEMO/lines.json" \
+  --derivative-dir "$DEMO/derivatives" \
+  --label shelf-4 \
+  --code-version "$CODE" \
+  --foreground-threshold 1 \
+  --pixels-per-mm 10 \
+  --uncertainty 0.1 \
+  --operator-id local-operator \
+  --session-id session-1
+```
+
+Exit `0` when the `htr` group is installed and `--model` is a local `medium.safetensors`. Without that file the command exits `2`, stdout is empty, and stderr says the recognizer reads a local `medium.safetensors` and does not download weights. Without the `htr` group it exits `2` and names `uv sync --group htr`. This command does not fetch the file.
+
 ## What this build leaves for later
 
 [Roadmap](ROADMAP.md) phases after the current CLI are still ahead:
 
-- A line detector. Line detection, when it arrives, uses the segmenter bundled with locked Kraken 7.1.1. That choice adds no second download. `recognize` stores a machine reading and does not score it. `language` scores graphemes you already have. It does not detect lines and it does not report language-score quality. `character-error` reports the synthetic-fixture rate under the frozen abbreviation policy. That rate is not a handwriting measurement and it is not the language-score quality metric.
+- A line detector. `recognize-lines` crops lines you supply. It does not detect lines. Line detection, when it arrives, uses the segmenter bundled with locked Kraken 7.1.1. That choice adds no second download. `recognize` stores a machine reading and does not score it. `language` scores graphemes you already have. It does not detect lines and it does not report language-score quality. `character-error` reports the synthetic-fixture rate under the frozen abbreviation policy. That rate is not a handwriting measurement and it is not the language-score quality metric.
 - A readings dock, assemblies in the Qt window, and HTR in the Qt window. The review window shows ranked joins only. `prw readings` writes and lists readings in a project. It does not open a dock. Detection, search, and later HTR stay off the UI thread when they arrive. The workbench can rank in a worker process with `--executor process`. The default launch still uses the Qt thread.
 - Scholarly export. Supplied text stays on a scholarly restoration. `prw readings` does not write one.
 - An export writer. `prw model status` and `prw model fetch` are the weight cache. The workbench does not fetch on launch. `prw rank --project` writes a rank and its validation decisions. `prw readings add` writes a human reading. Passing `--export-dir` or `--model-cache` to `project` only runs the sync-folder check.

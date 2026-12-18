@@ -34,9 +34,10 @@ generator, segmentation, caller-supplied scale, outline agreement, chord
 edges, pairwise joins, join recall, assembly search, assembly rank,
 placement error, end-to-end join presence, line recognition, character
 error, and language scoring. It does not import Qt. Line recognition imports
-Kraken only when ``recognize`` or ``character-error --model`` runs, and only
-when the optional ``htr`` group is installed. Language scoring does not
-import Kraken and does not download weights.
+Kraken only when ``recognize``, ``recognize-lines``, or ``character-error
+--model`` runs, and only when the optional ``htr`` group is installed.
+``recognize-lines`` crops supplied lines and does not detect them. Language
+scoring does not import Kraken and does not download weights.
 ``prw-review`` opens the review window in ``prw.review_qt`` when
 PySide6-Essentials is installed. That command is unfrozen.
 ``prw.fixture_tiff`` reads that writer's uncompressed grayscale layout.

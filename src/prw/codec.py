@@ -52,6 +52,7 @@ from prw.reconstructions import WorkingReconstruction
 from prw.review import ValidationDecision
 from prw.scale import CalibrationObservation, CalibrationTransform
 from prw.screening import ScreeningEvent
+from prw.text_lines import TextLineHypothesis, TextLineOrder
 
 type Record = (
     VerifiedBytes
@@ -68,6 +69,8 @@ type Record = (
     | AssemblyContent
     | ReadingHypothesis
     | GraphemeHypothesis
+    | TextLineHypothesis
+    | TextLineOrder
     | ScreeningEvent
     | ProvenanceEnvelope
     | AlgorithmRun
@@ -112,6 +115,14 @@ def _grapheme_name(record: GraphemeHypothesis) -> object:
     return record.id_inputs()
 
 
+def _text_line_name(record: TextLineHypothesis) -> object:
+    return record.id_inputs()
+
+
+def _text_line_order_name(record: TextLineOrder) -> object:
+    return record.id_inputs()
+
+
 def _run_name(record: AlgorithmRun) -> object:
     return run_id_inputs(record.provenance, record.status, record.attempt_id)
 
@@ -139,6 +150,8 @@ _KINDS: Final[tuple[_Kind, ...]] = (
     _Kind("assembly_content", AssemblyContent, _id_inputs),
     _Kind("reading_hypothesis", ReadingHypothesis, _reading_name),
     _Kind("grapheme_hypothesis", GraphemeHypothesis, _grapheme_name),
+    _Kind("text_line_hypothesis", TextLineHypothesis, _text_line_name),
+    _Kind("text_line_order", TextLineOrder, _text_line_order_name),
     _Kind("screening_event", ScreeningEvent, _id_inputs),
     _Kind("provenance_envelope", ProvenanceEnvelope, _content_mapping),
     _Kind("algorithm_run", AlgorithmRun, _run_name),

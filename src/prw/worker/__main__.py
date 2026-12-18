@@ -13,7 +13,14 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
-from prw.worker.jobs import AssembleJob, RankJob, execute_assemble, execute_rank
+from prw.worker.jobs import (
+    AssembleJob,
+    RankJob,
+    RecognizeJob,
+    execute_assemble,
+    execute_rank,
+    execute_recognize,
+)
 from prw.worker.protocol import (
     BOUNDARY_LISTEN_S,
     PROTOCOL_VERSION,
@@ -92,7 +99,7 @@ def _execute(
 ) -> None:
     _stderr(job_id)
     _emit({"event": "started", "id": job_id, "v": PROTOCOL_VERSION})
-    if job_name not in {"rank", "assemble"}:
+    if job_name not in {"rank", "assemble", "recognize"}:
         _emit(
             {
                 "event": "failure",
@@ -119,9 +126,14 @@ def _execute(
 
     assembled: AssembleJob | None = None
     ranked: RankJob | None = None
+    recognized: RecognizeJob | None = None
     try:
         if job_name == "assemble":
             assembled = execute_assemble(
+                params, should_cancel=should_cancel, on_stage=on_stage
+            )
+        elif job_name == "recognize":
+            recognized = execute_recognize(
                 params, should_cancel=should_cancel, on_stage=on_stage
             )
         else:
@@ -141,6 +153,9 @@ def _execute(
     if assembled is not None:
         _emit_assemble(job_id, assembled)
         return
+    if recognized is not None:
+        _emit_recognize(job_id, recognized)
+        return
     if ranked is None:
         raise RuntimeError("A worker job did not finish.")
     _emit_outcome(job_id, ranked)
@@ -159,6 +174,26 @@ def _emit_assemble(job_id: str, outcome: AssembleJob) -> None:
         message["records"] = encode_records(outcome.records)
         message["view"] = outcome.view
     elif outcome.event == "cancelled":
+        message["stage"] = outcome.stage
+    elif outcome.reason is not None:
+        message["reason"] = outcome.reason
+    _emit(message)
+
+
+def _emit_recognize(job_id: str, outcome: RecognizeJob) -> None:
+    if outcome.run is not None:
+        _stderr(job_id, outcome.run.provenance.parameter_hash)
+    message: dict[str, Any] = {
+        "event": outcome.event,
+        "id": job_id,
+        "job": "recognize",
+        "v": PROTOCOL_VERSION,
+    }
+    if outcome.event == "result":
+        message["records"] = encode_records(outcome.records)
+        message["view"] = outcome.view
+    elif outcome.event == "cancelled":
+        message["records"] = encode_records(outcome.records)
         message["stage"] = outcome.stage
     elif outcome.reason is not None:
         message["reason"] = outcome.reason
