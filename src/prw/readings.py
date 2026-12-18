@@ -407,8 +407,14 @@ class ReadingHypothesis:
         script: str,
         language: str,
         provenance_id: uuid.UUID,
+        text_line_id: uuid.UUID | None = None,
     ) -> ReadingHypothesis:
-        """Build one machine reading. Scores are not stored."""
+        """Build one machine reading. Scores are not stored.
+
+        ``text_line_id`` cites the line this reading reads. Absent, it is
+        omitted from the content id, so a reading that names no line keeps
+        the id it had before the field existed.
+        """
         stored_run = _require_uuid(run_id, "run_id")
         stored_anchor = _require_uuid(anchor_id, "anchor_id")
         stored_provenance = _require_uuid(provenance_id, "provenance_id")
@@ -416,22 +422,25 @@ class ReadingHypothesis:
         stored_language = _require_tag(language, "language")
         stored_texts = tuple(_require_nfc(item) for item in texts)
         stored_ids = tuple(_require_uuid(item, "grapheme_ids") for item in grapheme_ids)
+        stored_line = (
+            None
+            if text_line_id is None
+            else _require_uuid(text_line_id, "text_line_id")
+        )
         if len(stored_texts) != len(stored_ids):
             raise ValueError("A reading cites one grapheme id per text.")
         if not stored_texts:
             raise ValueError("A reading cites its graphemes.")
-        reading_id = content_id(
-            [
-                stored_run,
-                _reading_identity(
-                    anchor_id=stored_anchor,
-                    provenance_id=stored_provenance,
-                    script=stored_script,
-                    language=stored_language,
-                    texts=stored_texts,
-                ),
-            ]
+        identity = _reading_identity(
+            anchor_id=stored_anchor,
+            provenance_id=stored_provenance,
+            script=stored_script,
+            language=stored_language,
+            texts=stored_texts,
         )
+        if stored_line is not None:
+            identity["text_line_id"] = stored_line
+        reading_id = content_id([stored_run, identity])
         return cls(
             run_id=stored_run,
             anchor_id=stored_anchor,
@@ -443,6 +452,7 @@ class ReadingHypothesis:
             epistemic_class="interpretation",
             provenance_id=stored_provenance,
             id=reading_id,
+            text_line_id=stored_line,
         )
 
     @classmethod

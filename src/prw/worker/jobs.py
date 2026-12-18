@@ -1,9 +1,11 @@
-"""Rank job for the worker process.
+"""Rank, assemble, and recognize jobs for the worker process.
 
-The job calls ``load_ranked_joins``, the same use case as ``prw rank`` and
-the workbench. A cancel between stages returns the cancelled run and the
-rows already produced. Pixel bytes stay in the child. This module imports
-no PySide6, and it does not import Kraken or torch.
+Rank calls ``load_ranked_joins``, the same use case as ``prw rank`` and
+the workbench. Assemble calls ``run_assembly``. Recognize crops supplied
+lines and runs ``greek_line_htr`` version 1 on each crop. A cancel between
+stages keeps the rows already produced. Pixel bytes stay in the child.
+This module imports no PySide6. It does not import Kraken or torch until
+a recognize job calls the predictor.
 """
 
 from __future__ import annotations
@@ -30,8 +32,20 @@ from prw.assembly_view import (
     view_from_rows,
 )
 from prw.frames import CoordinateFrame
+from prw.htr_lines import (
+    LineHtrBatch,
+    LineHtrCancelled,
+    LineHtrFailed,
+    LineHtrReading,
+    LineHtrRequest,
+    LineHtrStopped,
+    parse_line_geometry,
+    recognize_lines,
+)
 from prw.joins import JoinHypothesis, RigidTransform
 from prw.provenance import AlgorithmRun, AssemblyContent, StatusEvent
+from prw.readings_view import READING_NOTE, UNRANKED
+from prw.recognize import require_htr_group, require_weight_path
 from prw.review import (
     PoolImage,
     RankCancelled,
@@ -560,3 +574,204 @@ def _points(value: list[object]) -> tuple[tuple[float, float], ...]:
             raise ValueError("A polygon point is two numbers.")
         points.append((float(item[0]), float(item[1])))
     return tuple(points)
+
+
+type RecognizeEvent = Literal["result", "failure", "cancelled"]
+
+
+@dataclass(frozen=True, slots=True)
+class RecognizeJob:
+    """What one recognize job finished with."""
+
+    event: RecognizeEvent
+    records: tuple[object, ...] = ()
+    view: dict[str, Any] | None = None
+    reason: str | None = None
+    stage: str | None = None
+    run: AlgorithmRun | None = None
+
+
+def execute_recognize(
+    params: Mapping[str, Any],
+    *,
+    should_cancel: Callable[[], bool] | None = None,
+    on_stage: Callable[[str], None] | None = None,
+    predict: Callable[[bytes, Path], str] | None = None,
+    runtime_version: str | None = None,
+) -> RecognizeJob:
+    """Crop supplied lines and recognize each crop.
+
+    ``predict`` and ``runtime_version`` are the test seam. The worker
+    process leaves both unset and calls the installed Kraken runtime.
+    """
+    request = recognize_request_from_params(params, runtime_version=runtime_version)
+    if request.runtime_version == "":
+        version = require_htr_group()
+        request = replace_runtime(request, version)
+    chosen = predict if predict is not None else _default_predictor()
+    outcome = recognize_lines(
+        request,
+        chosen,
+        should_cancel=should_cancel,
+        on_stage=on_stage,
+    )
+    return _recognize_job(outcome)
+
+
+def recognize_request_from_params(
+    params: Mapping[str, Any],
+    *,
+    runtime_version: str | None,
+) -> LineHtrRequest:
+    """Build the recognize request a worker job received. Bytes stay on disk."""
+    if not isinstance(params, Mapping):
+        raise TypeError("Recognize params are an object.")
+    path = _required_text(params.get("path"), "path")
+    model = _required_text(params.get("model"), "model")
+    label = _required_text(params.get("label"), "label")
+    code_version = _required_text(params.get("code_version"), "code_version")
+    recorded_at = _required_text(params.get("recorded_at"), "recorded_at")
+    operator_id = _required_text(params.get("operator_id"), "operator_id")
+    session_id = _required_text(params.get("session_id"), "session_id")
+    derivative = _required_text(params.get("derivative_dir"), "derivative_dir")
+    script = params.get("script", "Grek")
+    language = params.get("language", "grc")
+    if not isinstance(script, str) or not isinstance(language, str):
+        raise TypeError("script and language are strings.")
+    threshold = params.get("foreground_threshold")
+    if isinstance(threshold, bool) or not isinstance(threshold, int):
+        raise TypeError("foreground_threshold is an integer from 0 through 255.")
+    pixels = _required_number(params.get("pixels_per_mm"), "pixels_per_mm")
+    uncertainty = _required_number(params.get("uncertainty"), "uncertainty")
+    expected = params.get("expected_hash")
+    if expected is not None and not isinstance(expected, str):
+        raise TypeError("expected_hash is omitted or a string.")
+    image = Path(path)
+    if not image.is_file():
+        raise ValueError(f"{image} is not a source image.")
+    weight_path = require_weight_path(Path(model))
+    lines = parse_line_geometry(params.get("geometry"))
+    return LineHtrRequest(
+        presented=image.read_bytes(),
+        label=label,
+        lines=lines,
+        foreground_threshold=threshold,
+        pixels_per_mm=pixels,
+        uncertainty=uncertainty,
+        operator_id=operator_id,
+        session_id=session_id,
+        weight_bytes=weight_path.read_bytes(),
+        model_path=weight_path,
+        code_version=code_version,
+        runtime_version="" if runtime_version is None else runtime_version,
+        recorded_at=recorded_at,
+        derivative_dir=Path(derivative),
+        script=script,
+        language=language,
+        expected_hash=expected,
+    )
+
+
+def replace_runtime(request: LineHtrRequest, runtime_version: str) -> LineHtrRequest:
+    """Return ``request`` with the installed runtime version filled in."""
+    return LineHtrRequest(
+        presented=request.presented,
+        label=request.label,
+        lines=request.lines,
+        foreground_threshold=request.foreground_threshold,
+        pixels_per_mm=request.pixels_per_mm,
+        uncertainty=request.uncertainty,
+        operator_id=request.operator_id,
+        session_id=request.session_id,
+        weight_bytes=request.weight_bytes,
+        model_path=request.model_path,
+        code_version=request.code_version,
+        runtime_version=runtime_version,
+        recorded_at=request.recorded_at,
+        derivative_dir=request.derivative_dir,
+        script=request.script,
+        language=request.language,
+        expected_hash=request.expected_hash,
+    )
+
+
+def _default_predictor() -> Callable[[bytes, Path], str]:
+    from prw.recognize import predict_line_text
+
+    return predict_line_text
+
+
+def _required_text(value: object, label: str) -> str:
+    if not isinstance(value, str) or value == "":
+        raise ValueError(f"{label} is required.")
+    return value
+
+
+def _recognize_job(outcome: object) -> RecognizeJob:
+    if isinstance(outcome, LineHtrBatch):
+        return RecognizeJob(
+            event="result",
+            records=outcome.records(),
+            view=_recognize_view(outcome),
+            run=outcome.readings[0].run,
+        )
+    if isinstance(outcome, LineHtrCancelled):
+        return RecognizeJob(
+            event="cancelled",
+            records=(*outcome.lines, *_stored_reading_records(outcome.readings)),
+            stage=outcome.stage,
+            run=outcome.readings[-1].run if outcome.readings else None,
+        )
+    if isinstance(outcome, LineHtrFailed):
+        return RecognizeJob(
+            event="failure",
+            records=(
+                outcome.run,
+                *outcome.lines,
+                *_stored_reading_records(outcome.readings),
+            ),
+            reason=outcome.detail,
+            run=outcome.run,
+        )
+    if isinstance(outcome, LineHtrStopped):
+        return RecognizeJob(
+            event="failure",
+            reason=f"{type(outcome.stop).__name__}: the source was not recognized.",
+        )
+    raise TypeError("Recognize returned an unknown record.")
+
+
+def _stored_reading_records(
+    readings: tuple[LineHtrReading, ...],
+) -> tuple[object, ...]:
+    found: list[object] = []
+    for item in readings:
+        found.extend(
+            (
+                item.run.provenance,
+                item.run,
+                item.reading,
+                *item.graphemes,
+                *item.proposed,
+            )
+        )
+    return tuple(found)
+
+
+def _recognize_view(batch: LineHtrBatch) -> dict[str, Any]:
+    """Derivative hashes and the model label. A derivative is not a source."""
+    return {
+        "banner": READING_NOTE,
+        "derivatives": [
+            {
+                "line_id": str(item.derivative.line_id),
+                "model_hash": item.derivative.model_hash,
+                "output_hash": item.derivative.output_hash,
+                "parameter_hash": item.derivative.parameter_hash,
+                "source_hash": item.derivative.source_hash,
+            }
+            for item in batch.readings
+        ],
+        "model_label": batch.model_label,
+        "ranking": UNRANKED,
+    }

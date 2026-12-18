@@ -515,6 +515,17 @@ def _envelope(
     )
 
 
+def recognition_parameters(
+    script: str, language: str, runtime_version: str
+) -> dict[str, Any]:
+    """Parameter blob of ``greek_line_htr`` version 1.
+
+    The blob is deterministic. It has no ``random_seed``. Callers that
+    add a field are no longer this blob.
+    """
+    return _parameters(script, language, runtime_version)
+
+
 def _parameters(script: str, language: str, runtime_version: str) -> dict[str, Any]:
     return {
         "bidi_reordering": True,

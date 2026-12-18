@@ -62,6 +62,7 @@ def test_help_names_the_commands() -> None:
         "readings",
         "recall",
         "recognize",
+        "recognize-lines",
         "segment",
         "sync-check",
         "verify",

@@ -5,7 +5,7 @@ The use cases are ``prw.ingest``, ``prw.frames``, ``prw.provenance``,
 ``prw.outline_agreement``, ``prw.edge_chord``, ``prw.pairwise_join``,
 ``prw.join_rank``, ``prw.join_recall``, ``prw.assembly_run``,
 ``prw.assembly_search``, ``prw.assembly_rank``, ``prw.placement_error``,
-``prw.assembly_join_presence``, ``prw.recognize``,
+``prw.assembly_join_presence``, ``prw.recognize``, ``prw.htr_lines``,
 ``prw.synthetic_line``, ``prw.character_error``, ``prw.language``,
 ``prw.syncroot``, ``prw.store``, ``prw.validation``, and ``prw.model_cache``.
 Command names and flags are unfrozen. They are not a stable interface.
@@ -23,8 +23,11 @@ A pool image is one repeated flag with a label and an existing path. A
 missing path is an error that lists the fragment names in the sibling
 ``image_manifest.json``. The recognizer reads one operator-supplied line
 image and a local ``medium.safetensors`` file. It does not download
-weights. ``character-error`` reports character error rate for a line
-fixture. It does not download weights. The synthetic reader uses no model.
+weights. ``recognize-lines`` crops each supplied line from a source
+image into a hashed derivative and recognizes that derivative. It does
+not download weights and it does not detect lines. ``character-error``
+reports character error rate for a line fixture. It does not download
+weights. The synthetic reader uses no model.
 ``language`` scores hypotheses a physical gate already admitted. It does
 not download weights and it does not create a join. ``sync-check`` warns
 when a path is under a known cloud-sync root (``prw.syncroot``). It reads
@@ -59,6 +62,14 @@ from prw.assembly_search import AssemblySearch, FailedAssemblySearch
 from prw.character_error import write_character_error
 from prw.edge_chord import ChordEdges, EdgeChordLog, FailedEdgeChord
 from prw.frames import CoordinateFrame
+from prw.htr_lines import (
+    LineHtrBatch,
+    LineHtrFailed,
+    LineHtrRequest,
+    LineHtrStopped,
+    parse_line_geometry,
+    recognize_lines,
+)
 from prw.identity import ABSENT, canonical_json, content_id, hash_value
 from prw.ingest import (
     MAX_INPUT_BYTES,
@@ -200,7 +211,8 @@ def _parser() -> argparse.ArgumentParser:
             "fixture generator, segmentation, caller-supplied scale, outline "
             "agreement, chord edges, pairwise joins, join recall, assembly "
             "search, assembly rank, placement error, end-to-end join "
-            "presence, line recognition, character error, language "
+            "presence, line recognition, recognition of supplied lines, "
+            "character error, language "
             "scoring, the sync-folder check, project init, info, and "
             "verify, validation decisions on stored hypotheses, and the "
             "pinned model cache. "
@@ -371,6 +383,30 @@ def _parser() -> argparse.ArgumentParser:
     recognize.add_argument("--script", default="Grek")
     recognize.add_argument("--language", default="grc")
     recognize.add_argument("--expected", default=None)
+
+    recognize_lines_command = commands.add_parser(
+        "recognize-lines",
+        help=(
+            "Crop supplied lines from a source image and recognize each crop. "
+            "A reading is an interpretation. Unfrozen; not a stable interface."
+        ),
+    )
+    recognize_lines_command.add_argument("path", type=Path)
+    recognize_lines_command.add_argument("--model", type=Path, required=True)
+    recognize_lines_command.add_argument("--geometry", type=Path, required=True)
+    recognize_lines_command.add_argument("--derivative-dir", type=Path, required=True)
+    recognize_lines_command.add_argument("--label", required=True)
+    recognize_lines_command.add_argument("--code-version", required=True)
+    recognize_lines_command.add_argument(
+        "--foreground-threshold", type=int, required=True
+    )
+    recognize_lines_command.add_argument("--pixels-per-mm", type=float, required=True)
+    recognize_lines_command.add_argument("--uncertainty", type=float, required=True)
+    recognize_lines_command.add_argument("--operator-id", required=True)
+    recognize_lines_command.add_argument("--session-id", required=True)
+    recognize_lines_command.add_argument("--script", default="Grek")
+    recognize_lines_command.add_argument("--language", default="grc")
+    recognize_lines_command.add_argument("--expected", default=None)
 
     character_error = commands.add_parser(
         "character-error",
@@ -967,6 +1003,121 @@ def _cmd_recognize(args: argparse.Namespace) -> int:
     )
     _print_recognition(stored)
     return 0
+
+
+def _cmd_recognize_lines(args: argparse.Namespace) -> int:
+    """Crop supplied lines and recognize each derivative. No line detection."""
+    weight_path = require_weight_path(args.model)
+    try:
+        runtime_version = require_htr_group()
+    except HtrGroupMissing as exc:
+        raise ValueError(str(exc)) from exc
+    presented = _source_image_bytes(args.path)
+    try:
+        loaded = json.loads(args.geometry.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Line geometry is a JSON object.") from exc
+    request = LineHtrRequest(
+        presented=presented,
+        label=str(args.label),
+        lines=parse_line_geometry(loaded),
+        foreground_threshold=args.foreground_threshold,
+        pixels_per_mm=args.pixels_per_mm,
+        uncertainty=args.uncertainty,
+        operator_id=str(args.operator_id),
+        session_id=str(args.session_id),
+        weight_bytes=weight_path.read_bytes(),
+        model_path=weight_path,
+        code_version=str(args.code_version),
+        runtime_version=runtime_version,
+        recorded_at=_utc_now(),
+        derivative_dir=args.derivative_dir,
+        script=str(args.script),
+        language=str(args.language),
+        expected_hash=args.expected,
+    )
+    outcome = recognize_lines(request, predict_line_text)
+    if isinstance(outcome, LineHtrStopped):
+        _print_failure(outcome.stop)
+        return 1
+    if isinstance(outcome, LineHtrFailed):
+        _print_failed_line_htr(outcome)
+        return 1
+    if not isinstance(outcome, LineHtrBatch):
+        raise ValueError("recognize-lines did not finish.")
+    _print_line_htr(outcome)
+    return 0
+
+
+def _source_image_bytes(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError as exc:
+        raise ValueError(f"{path} is not a source image.") from exc
+
+
+def _print_line_htr(result: LineHtrBatch) -> None:
+    _print_record(
+        {
+            "record": "LineRecognitions",
+            "banner": READING_NOTE,
+            "ranking": UNRANKED,
+            "model_label": result.model_label,
+            "fragment_id": result.fragment_id,
+            "epistemic_class": "interpretation",
+            "lines": [
+                {
+                    "id": line.id,
+                    "epistemic_class": line.epistemic_class,
+                    "producer": line.producer,
+                    "frame_id": line.frame_id,
+                }
+                for line in result.lines
+            ],
+            "order": {
+                "id": result.order.id,
+                "epistemic_class": result.order.epistemic_class,
+                "producer": result.order.producer,
+                "sequences": len(result.order.order_alternatives),
+            },
+            "derivatives": [
+                {
+                    "line_id": item.derivative.line_id,
+                    "source_hash": item.derivative.source_hash,
+                    "output_hash": item.derivative.output_hash,
+                    "parameter_hash": item.derivative.parameter_hash,
+                    "path": str(item.derivative.path),
+                }
+                for item in result.readings
+            ],
+            "readings": [
+                {
+                    "id": item.reading.id,
+                    "epistemic_class": item.reading.epistemic_class,
+                    "producer": item.reading.producer,
+                    "text": item.reading.text,
+                    "text_line_id": item.reading.text_line_id,
+                    "text_status": [
+                        grapheme.text_status for grapheme in item.graphemes
+                    ],
+                    "envelope": _envelope_payload(item.run.provenance),
+                }
+                for item in result.readings
+            ],
+        }
+    )
+
+
+def _print_failed_line_htr(result: LineHtrFailed) -> None:
+    _print_record(
+        {
+            "record": "FailedLineRecognition",
+            "status": "failed",
+            "run_id": result.run.id,
+            "detail": result.detail,
+            "envelope": _envelope_payload(result.run.provenance),
+        }
+    )
 
 
 def _line_image_bytes(path: Path) -> bytes:
@@ -2679,6 +2830,7 @@ _COMMANDS = {
     "placement-error": _cmd_placement_error,
     "join-presence": _cmd_join_presence,
     "recognize": _cmd_recognize,
+    "recognize-lines": _cmd_recognize_lines,
     "character-error": _cmd_character_error,
     "language": _cmd_language,
     "model": _cmd_model,
