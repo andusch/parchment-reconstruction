@@ -114,7 +114,7 @@ def test_adr_decision_status_stays_put() -> None:
     assert "| Project persistence | Accepted |" in index
     assert "| Rigid rectangular page | Proposed |" in index
     for path in sorted((ROOT / "docs/adr").glob("0*.md")):
-        rel = str(path.relative_to(ROOT))
+        rel = path.relative_to(ROOT).as_posix()
         status = _status_line(rel)
         if rel in PROPOSED:
             assert status == "- Status: Proposed", rel

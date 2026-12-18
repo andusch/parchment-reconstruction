@@ -16,6 +16,10 @@ which families exist.
 
 from __future__ import annotations
 
+import os
+import sys
+from pathlib import Path
+
 from PySide6.QtGui import QColor, QFontDatabase, QPalette
 from PySide6.QtWidgets import QApplication
 
@@ -47,6 +51,8 @@ def resolved_font_stacks() -> dict[str, str]:
     if _resolved_fonts is None:
         installed = frozenset(QFontDatabase.families())
         if not installed:
+            installed = _windows_fonts_when_the_database_is_empty()
+        if not installed:
             raise ValueError("No font family is installed on this machine.")
         resolved: dict[str, str] = {}
         for role, stack in DEFAULT_FONTS.items():
@@ -58,6 +64,24 @@ def resolved_font_stacks() -> dict[str, str]:
             resolved[role] = ", ".join(f'"{name}"' for name in kept)
         _resolved_fonts = resolved
     return dict(_resolved_fonts)
+
+
+def _windows_fonts_when_the_database_is_empty() -> frozenset[str]:
+    """Load the Windows UI fonts when the offscreen plugin reports none.
+
+    The Windows offscreen platform does not enumerate ``C:\\Windows\\Fonts``.
+    Registering those files makes the same families available that a
+    desktop session would report. Other platforms leave the database alone.
+    """
+    if not sys.platform.startswith("win"):
+        return frozenset()
+    windir = os.environ.get("WINDIR", r"C:\Windows")
+    fonts = Path(windir) / "Fonts"
+    for name in ("segoeui.ttf", "arial.ttf", "georgia.ttf", "times.ttf", "consola.ttf"):
+        path = fonts / name
+        if path.is_file():
+            QFontDatabase.addApplicationFont(str(path))
+    return frozenset(QFontDatabase.families())
 
 
 def _system_fallback(role: str, installed: frozenset[str]) -> str:

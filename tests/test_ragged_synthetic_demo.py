@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -32,8 +33,12 @@ def _measured_record() -> dict[str, object]:
 
 
 def _run(dest: Path) -> subprocess.CompletedProcess[str]:
+    target = dest.as_posix() if os.name == "nt" else str(dest)
+    argv = [str(SCRIPT), target]
+    if os.name == "nt":
+        argv = ["bash", *argv]
     return subprocess.run(
-        [str(SCRIPT), str(dest)],
+        argv,
         cwd=ROOT,
         capture_output=True,
         text=True,
