@@ -60,6 +60,13 @@ from PySide6.QtWidgets import (
 )
 
 from prw.assembly_view import PageFrameSketch, PagePlacement, placement_at
+from prw.drawn_lines import (
+    NEEDS_MEASURED_SCALE,
+    NO_POOL,
+    SHORT_BASELINE,
+    HandDrawnLine,
+    hand_drawn_line,
+)
 from prw.review import PlacementSketch, ReviewSession
 from prw.ui import theme
 from prw.ui.tokens import SPACE, TARGET_MIN_HEIGHT, Palette
@@ -491,6 +498,29 @@ def _polygon(
     return drawn
 
 
+def _point_in_polygon(point: Point, polygon: tuple[Point, ...]) -> bool:
+    """Even-odd test. A point on an edge counts as inside."""
+    if len(polygon) < 3:
+        return False
+    x_coord, y_coord = point
+    inside = False
+    previous = polygon[-1]
+    for current in polygon:
+        x0, y0 = previous
+        x1, y1 = current
+        if y0 == y1 and y_coord == y0 and min(x0, x1) <= x_coord <= max(x0, x1):
+            return True
+        crosses = (y0 > y_coord) != (y1 > y_coord)
+        if crosses:
+            at_x = x0 + (x1 - x0) * (y_coord - y0) / (y1 - y0)
+            if x_coord == at_x:
+                return True
+            if x_coord < at_x:
+                inside = not inside
+        previous = current
+    return inside
+
+
 @dataclass
 class LayerState:
     """One overlay layer's inspector state: visible, opacity, contrast."""
@@ -581,10 +611,16 @@ class FragmentCanvas(QWidget):
     the content. Edit placements is off until a caller turns it on. While
     it is on, a left-drag that starts on a placed fragment reports that
     move and does not pan. The stored assembly is not changed here.
+    Draw lines is off until a caller turns it on. While it is on, a left
+    click on a fragment adds a vertex in ``fragment_local_mm`` and does
+    not pan. A measured scale is required. A claimed resolution is not a
+    calibration.
     """
 
     view_changed = Signal()
     placement_moved = Signal(object, float, float)
+    line_drawn = Signal(object)
+    draw_notice = Signal(str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -608,6 +644,11 @@ class FragmentCanvas(QWidget):
         self._placement_drag: uuid.UUID | None = None
         self._placement_press: Point = (0.0, 0.0)
         self._placement_delta: Point = (0.0, 0.0)
+        self._draw_lines = False
+        self._half_height_mm = 1.0
+        self._stroke_label: str | None = None
+        self._stroke: list[Point] = []
+        self._drawn: list[HandDrawnLine] = []
 
     # ---- model ----
 
@@ -630,6 +671,9 @@ class FragmentCanvas(QWidget):
             else {}
         )
         self._contrast_cache = {}
+        self._stroke_label = None
+        self._stroke = []
+        self._drawn = []
         self.home_view()
         self.update()
 
@@ -684,6 +728,74 @@ class FragmentCanvas(QWidget):
             self._placement_delta = (0.0, 0.0)
             self.unsetCursor()
             self.update()
+
+    def draw_lines(self) -> bool:
+        """Whether a click on a fragment adds a line vertex."""
+        return self._draw_lines
+
+    def set_draw_lines(self, enabled: bool) -> None:
+        """Turn line drawing on or off. Off keeps left-drag as pan."""
+        if not isinstance(enabled, bool):
+            raise TypeError("Draw lines is on or off.")
+        self._draw_lines = enabled
+        self._stroke_label = None
+        self._stroke = []
+        if enabled:
+            self.setCursor(Qt.CursorShape.CrossCursor)
+        else:
+            self.unsetCursor()
+        self.update()
+
+    def set_line_half_height(self, half_height_mm: float) -> None:
+        """Half the strip around a baseline, in millimetres."""
+        if isinstance(half_height_mm, bool) or not isinstance(
+            half_height_mm, int | float
+        ):
+            raise TypeError(
+                "Line half-height is a positive finite number of millimetres."
+            )
+        number = float(half_height_mm)
+        if not math.isfinite(number) or number <= 0:
+            raise ValueError(
+                "Line half-height is a positive finite number of millimetres."
+            )
+        self._half_height_mm = number
+
+    def drawn_lines(self) -> tuple[HandDrawnLine, ...]:
+        """Finished strokes, in the order they were committed."""
+        return tuple(self._drawn)
+
+    def commit_stroke(self) -> HandDrawnLine | None:
+        """Store the in-progress baseline as one human line, or report why not."""
+        if not self._draw_lines:
+            return None
+        if self._stroke_label is None or len(self._stroke) < 2:
+            self.draw_notice.emit(SHORT_BASELINE)
+            return None
+        load = self._load
+        pixels_per_mm = None if load is None else load.pixels_per_mm
+        if load is None or load.frame != "fragment_local_mm" or pixels_per_mm is None:
+            self.draw_notice.emit(NEEDS_MEASURED_SCALE)
+            return None
+        outline = load.pixel_outline(self._stroke_label)
+        try:
+            line = hand_drawn_line(
+                label=self._stroke_label,
+                fragment_id=outline.fragment_id,
+                baseline_mm=tuple(self._stroke),
+                half_height_mm=self._half_height_mm,
+                translation=pixel_to_rank_translation(outline.polygon, pixels_per_mm),
+                pixels_per_mm=pixels_per_mm,
+            )
+        except (TypeError, ValueError) as exc:
+            self.draw_notice.emit(str(exc))
+            return None
+        self._drawn.append(line)
+        self._stroke_label = None
+        self._stroke = []
+        self.update()
+        self.line_drawn.emit(line)
+        return line
 
     def layers(self) -> tuple[str, ...]:
         """Layer names in inspector order."""
@@ -848,6 +960,9 @@ class FragmentCanvas(QWidget):
             if self._begin_placement_drag(event.position()):
                 event.accept()
                 return
+            if self._add_vertex_at(event.position()):
+                event.accept()
+                return
             self._drag_origin = event.position()
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             event.accept()
@@ -898,6 +1013,9 @@ class FragmentCanvas(QWidget):
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self._draw_lines:
+            event.accept()
+            return
         if event.button() == Qt.MouseButton.LeftButton:
             self.home_view()
             event.accept()
@@ -914,6 +1032,14 @@ class FragmentCanvas(QWidget):
             event.accept()
         elif key in (Qt.Key.Key_0, Qt.Key.Key_H):
             self.home_view()
+            event.accept()
+        elif self._draw_lines and key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.commit_stroke()
+            event.accept()
+        elif self._draw_lines and key == Qt.Key.Key_Escape:
+            self._stroke_label = None
+            self._stroke = []
+            self.update()
             event.accept()
         else:
             super().keyPressEvent(event)
@@ -942,6 +1068,7 @@ class FragmentCanvas(QWidget):
             self._paint_fragments(painter, load, colors)
             self._paint_outlines(painter, load, colors)
             self._paint_joins(painter, load, colors)
+            self._paint_drawn_lines(painter, load, colors)
         self._paint_assemblies(painter, colors)
         painter.restore()
         if load is not None:
@@ -1074,6 +1201,91 @@ class FragmentCanvas(QWidget):
         painter.setPen(QPen(QColor(colors.foreground), 1))
         painter.drawText(QPointF(0.0, -2.0), "page_global_mm · hypothesis")
         painter.setOpacity(1.0)
+
+    def _paint_drawn_lines(
+        self, painter: QPainter, load: WorkbenchLoad, colors: Palette
+    ) -> None:
+        painter.setPen(QPen(QColor(colors.accent), 1.5))
+        painter.setBrush(QColor(colors.accent + "22"))
+        for line in self._drawn:
+            cell = load.cell(line.label)
+            painter.drawPolygon(
+                QPolygonF(
+                    [
+                        QPointF(cell.origin_x + x_coord, cell.origin_y + y_coord)
+                        for x_coord, y_coord in line.region_mm
+                    ]
+                )
+            )
+            painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
+            painter.drawPolyline(
+                QPolygonF(
+                    [
+                        QPointF(cell.origin_x + x_coord, cell.origin_y + y_coord)
+                        for x_coord, y_coord in line.baseline_mm
+                    ]
+                )
+            )
+        if self._stroke_label is None or not self._stroke:
+            painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
+            return
+        cell = load.cell(self._stroke_label)
+        painter.setPen(QPen(QColor(colors.foreground), 1.5))
+        painter.drawPolyline(
+            QPolygonF(
+                [
+                    QPointF(cell.origin_x + x_coord, cell.origin_y + y_coord)
+                    for x_coord, y_coord in self._stroke
+                ]
+            )
+        )
+        painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
+
+    def _add_vertex_at(self, position: QPointF) -> bool:
+        """Add one millimetre vertex. False means the click may pan."""
+        if not self._draw_lines:
+            return False
+        load = self._load
+        if load is None:
+            self.draw_notice.emit(NO_POOL)
+            return True
+        if load.frame != "fragment_local_mm" or load.pixels_per_mm is None:
+            self.draw_notice.emit(NEEDS_MEASURED_SCALE)
+            return True
+        world = self.screen_to_world(position.x(), position.y())
+        label = self._cell_at(world)
+        if label is None:
+            return False
+        if self._stroke_label not in (None, label):
+            return True
+        cell = load.cell(label)
+        self._stroke_label = label
+        self._stroke.append((world[0] - cell.origin_x, world[1] - cell.origin_y))
+        self._drag_origin = None
+        self.setCursor(Qt.CursorShape.CrossCursor)
+        self.update()
+        return True
+
+    def _cell_at(self, world: Point) -> str | None:
+        load = self._load
+        if load is None:
+            return None
+        polygons: dict[str, tuple[Point, ...]] = {}
+        if self._session is not None:
+            polygons = {item.label: item.polygon for item in self._session.fragments()}
+        for cell in load.cells:
+            local = (world[0] - cell.origin_x, world[1] - cell.origin_y)
+            polygon = polygons.get(cell.label)
+            if polygon is not None:
+                if _point_in_polygon(local, polygon):
+                    return cell.label
+                continue
+            if (
+                cell.origin_x <= world[0] <= cell.origin_x + cell.width
+                and cell.origin_y <= world[1] <= cell.origin_y + cell.height
+            ):
+                return cell.label
+        return None
 
     def _begin_placement_drag(self, position: QPointF) -> bool:
         if not self._edit_placements or not self._layers["assemblies"].visible:

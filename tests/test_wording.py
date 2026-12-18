@@ -42,6 +42,7 @@ SCANNED_MODULES: tuple[str, ...] = (
     "prw.assembly_view",
     "prw.assembly_join_presence",
     "prw.character_error",
+    "prw.drawn_lines",
     "prw.cli",
     "prw.join_recall",
     "prw.outline_agreement",
@@ -71,6 +72,12 @@ STANDING_HYPOTHESIS = "Every join is a hypothesis. Rank 1 is not a mate."
 # module name -> phrases that module's user-visible strings must contain.
 REQUIRED_PHRASES: dict[str, tuple[str, ...]] = {
     "prw.assembly_view": ("Assembly hypothesis. Rank 1 is not the page.",),
+    "prw.drawn_lines": (
+        "Hand-drawn line, interpretation, producer human, fragment_local_mm.",
+        "No model in cache. Download PP-OCRv6 medium, 63.8 MB, Apache-2.0, "
+        "from zenodo.org. Only a file request is made; no project data leaves "
+        "the machine.",
+    ),
     "prw.readings_view": (
         "Machine reading, interpretation, not validated. "
         "No accuracy claim on real manuscripts.",

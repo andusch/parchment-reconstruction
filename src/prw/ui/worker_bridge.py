@@ -15,7 +15,7 @@ from typing import Any
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal
 
 from prw.review import RankRequest
-from prw.worker.jobs import AssembleJob, params_from_request
+from prw.worker.jobs import AssembleJob, RecognizeJob, params_from_request
 from prw.worker.protocol import (
     PROTOCOL_VERSION,
     WORKER_TERMINATED,
@@ -27,6 +27,7 @@ from prw.worker_client import (
     GRACE_PERIOD_S,
     WorkerResult,
     assemble_result_from_message,
+    recognize_result_from_message,
     result_from_message,
     terminated_run,
     worker_command,
@@ -37,6 +38,7 @@ class WorkerBridge(QObject):
     """One child process. ``finished`` carries a ``WorkerResult``."""
 
     finished = Signal(object)
+    progress = Signal(str)
 
     def __init__(
         self,
@@ -78,6 +80,12 @@ class WorkerBridge(QObject):
         self._request = None
         self._job = "assemble"
         self._begin("assemble", dict(params))
+
+    def start_recognize(self, params: Mapping[str, Any]) -> None:
+        """Spawn the worker and send one recognize job. Pixels stay on disk."""
+        self._request = None
+        self._job = "recognize"
+        self._begin("recognize", dict(params))
 
     def _begin(self, job: str, params: Mapping[str, Any]) -> None:
         if self.is_running():
@@ -142,6 +150,11 @@ class WorkerBridge(QObject):
             self._process.kill()
             return
         event = message.get("event")
+        if event == "progress":
+            stage = message.get("stage")
+            if isinstance(stage, str):
+                self.progress.emit(stage)
+            return
         if event not in {"result", "failure", "cancelled"}:
             return
         self._complete(self._result(message))
@@ -184,15 +197,19 @@ class WorkerBridge(QObject):
             return
         self._process.kill()
 
-    def _result(self, message: dict[str, Any]) -> WorkerResult | AssembleJob:
+    def _result(
+        self, message: dict[str, Any]
+    ) -> WorkerResult | AssembleJob | RecognizeJob:
         try:
             if self._job == "assemble":
                 return assemble_result_from_message(message, "".join(self._stderr))
+            if self._job == "recognize":
+                return recognize_result_from_message(message, "".join(self._stderr))
             return result_from_message(message, "".join(self._stderr))
         except ProtocolError as exc:
             return WorkerResult(event="failure", reason=str(exc))
 
-    def _complete(self, result: WorkerResult | AssembleJob) -> None:
+    def _complete(self, result: WorkerResult | AssembleJob | RecognizeJob) -> None:
         if self._done:
             return
         self._done = True

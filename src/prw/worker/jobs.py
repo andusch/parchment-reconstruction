@@ -669,7 +669,19 @@ def recognize_request_from_params(
         script=script,
         language=language,
         expected_hash=expected,
+        project_id=_optional_project_id(params.get("project_id")),
     )
+
+
+def _optional_project_id(value: object) -> uuid.UUID | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or value == "":
+        raise TypeError("project_id is omitted or a UUID.")
+    try:
+        return uuid.UUID(value)
+    except ValueError as exc:
+        raise ValueError("project_id is a UUID.") from exc
 
 
 def replace_runtime(request: LineHtrRequest, runtime_version: str) -> LineHtrRequest:
@@ -692,6 +704,7 @@ def replace_runtime(request: LineHtrRequest, runtime_version: str) -> LineHtrReq
         script=request.script,
         language=request.language,
         expected_hash=request.expected_hash,
+        project_id=request.project_id,
     )
 
 

@@ -30,6 +30,7 @@ from prw.review import (
 )
 from prw.worker.jobs import (
     AssembleJob,
+    RecognizeJob,
     assemble_job_from_view,
     params_from_request,
     rebuild_session,
@@ -441,6 +442,44 @@ def assemble_result_from_message(
         if not isinstance(reason, str):
             raise ProtocolError("A failure names its reason.")
         return AssembleJob(event="failure", reason=reason)
+    raise ProtocolError(
+        "A worker event is started, progress, result, failure, or cancelled."
+    )
+
+
+def recognize_result_from_message(
+    message: Mapping[str, Any], stderr: str = ""
+) -> RecognizeJob:
+    """Read one recognize protocol message. ``stderr`` is checked by the caller."""
+    del stderr
+    if message.get("job") != "recognize":
+        raise ProtocolError("A recognize result names its job.")
+    event = message.get("event")
+    if event == "result":
+        view = message.get("view")
+        if not isinstance(view, dict):
+            raise ProtocolError("A recognize result has a view.")
+        return RecognizeJob(
+            event="result",
+            records=decode_records(message.get("records")),
+            view=view,
+        )
+    if event == "cancelled":
+        stage = message.get("stage")
+        if not isinstance(stage, str):
+            raise ProtocolError("A cancelled recognize names its stage.")
+        return RecognizeJob(
+            event="cancelled",
+            records=decode_records(message.get("records")),
+            stage=stage,
+        )
+    if event == "failure":
+        reason = message.get("reason")
+        if not isinstance(reason, str):
+            raise ProtocolError("A failure names its reason.")
+        encoded = message.get("records")
+        records = () if encoded is None else decode_records(encoded)
+        return RecognizeJob(event="failure", records=records, reason=reason)
     raise ProtocolError(
         "A worker event is started, progress, result, failure, or cancelled."
     )

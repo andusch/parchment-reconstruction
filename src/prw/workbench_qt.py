@@ -386,7 +386,11 @@ class WorkbenchWindow(QMainWindow):
 
     def _register_readings_dock(self) -> None:
         """Register the readings dock. It stays hidden until the View menu."""
-        dock = ReadingsDock(self, session_id=self.session_id)
+        dock = ReadingsDock(self, session_id=self.session_id, executor=self._executor)
+        dock.bind_canvas(
+            self.canvas,
+            code_version=lambda: self.code_version.text().strip() or __version__,
+        )
         self.readings_dock = dock
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
         dock.setVisible(False)
@@ -629,6 +633,7 @@ class WorkbenchWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self.assemblies_dock.shutdown()
+        self.readings_dock.shutdown()
         bridge = self._bridge
         if bridge is not None:
             bridge.shutdown()
