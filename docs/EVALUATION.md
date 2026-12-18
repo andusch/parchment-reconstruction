@@ -5,7 +5,7 @@
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
-This document states how an algorithm change is claimed as an improvement. A benchmark is a local write under `benchmarks/`. It is not a network publication. Join recall, placement error, and character error write those local reports. [Q-SCI-15](#q-sci-15) still blocks an accuracy claim on a real manuscript.
+This document states how an algorithm change is claimed as an improvement. A benchmark is a local write under `benchmarks/`. It is not a network publication. Join recall, placement error, character error, and line region agreement write those local reports. [Q-SCI-15](#q-sci-15) still blocks an accuracy claim on a real manuscript.
 
 ## Principles
 
@@ -62,6 +62,12 @@ Each metric has a unit and a limit on what it means. No target threshold is set.
 - **Unit.** Intersection-over-union between a predicted polygon and a reference polygon, in a named frame.
 - **Reference.** The generator polygon on a synthetic fixture. A human outline is a reference only after [Q-SCI-17](#q-sci-17).
 - **Does not measure.** Whether two fragments join, or whether the reading is right.
+
+### Line region agreement
+
+- **Unit.** Intersection-over-union between a predicted line region and a generator region, both polygons in `fragment_local_mm`. Mixed frames are refused.
+- **Reference.** A frozen `kind: line_geometry` row from the synthetic page-of-lines fixture. The row stores a baseline and a region. It stores no transcription and no order index. `detect-lines` writes `line_detection/line-detection-0001.json`. Every reference region is listed. An unmatched reference is included at intersection-over-union 0. A predicted region with no reference is listed and kept. There is no pass threshold and no single best score.
+- **Does not measure.** Baseline distance, reading order, or accuracy on a real manuscript. [Q-SCI-15](#q-sci-15) stays open. The claim on that report is a synthetic-fixture result.
 
 ### Scale error
 

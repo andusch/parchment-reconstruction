@@ -1,8 +1,8 @@
 """Import graph of the solvers, not a source-text ban.
 
 ``segment``, ``edge_chord``, ``pairwise_join``, ``join_rank``,
-``assembly_rank``, ``assembly_search``, ``assembly_run``, ``scale``, and
-``language``
+``assembly_rank``, ``assembly_search``, ``assembly_run``, ``scale``,
+``language``, and ``line_detect``
 must not reach the benchmark generator, the recall writers, or
 ``prw.model_fetch``. ``recognize`` is under the same ban. The walk
 follows import opcodes, including an import nested in a function and an
@@ -26,15 +26,18 @@ _SOLVERS = (
     "prw.assembly_run",
     "prw.scale",
     "prw.language",
+    "prw.line_detect",
 )
 _BANNED = (
     "prw.synthetic_tear",
     "prw.synthetic_line",
+    "prw.synthetic_line_geometry",
     "prw.join_recall",
     "prw.outline_agreement",
     "prw.placement_error",
     "prw.assembly_join_presence",
     "prw.character_error",
+    "prw.line_detection_report",
     "prw.model_fetch",
 )
 _RECOGNIZE_BANNED = _BANNED
@@ -77,8 +80,29 @@ def _banned(names: set[str]) -> list[str]:
     )
 
 
+class _Finder(ModuleFinder):
+    """ModuleFinder that keeps walking when a namespace package has no loader.
+
+    Python 3.12's ModuleFinder crashes on a namespace package such as
+    ``setuptools._vendor``, which the optional ``htr`` extra installs.
+    The banned modules are ordinary packages, so the walk still records them.
+    """
+
+    def import_hook(
+        self,
+        name: str,
+        caller: object = None,
+        fromlist: object = None,
+        level: int = -1,
+    ) -> object:
+        try:
+            return super().import_hook(name, caller, fromlist, level)
+        except AttributeError:
+            return None
+
+
 def _import_graph(module_name: str) -> set[str]:
-    finder = ModuleFinder()
+    finder = _Finder()
     finder.import_hook(module_name)
     if module_name not in finder.modules:
         raise AssertionError(f"{module_name} was not loaded by the import walk.")
