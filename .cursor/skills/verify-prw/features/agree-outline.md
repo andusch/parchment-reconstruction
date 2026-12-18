@@ -1,7 +1,7 @@
 # Score an outline
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 Score an outline compares one segmented outline with a polygon you supply and writes a new report under the benchmarks directory. The report leaves `labels.json` unchanged. The polygon you pass is the reference for that report.
 

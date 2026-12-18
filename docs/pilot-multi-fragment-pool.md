@@ -1,7 +1,7 @@
 # Multi-fragment pool
 
 - Status: Working note. One operator run of `prw generate`, then `segment` and `rank` on two fragment files from that leaf, then the `prw-review` flags that load the same pair.
-- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
 - Run: 9 November 2026, checkout `7518379cb2d35171c6419241e6d8a8b6ce02648b` (merge of PR #16). Command names and flags are unfrozen.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 

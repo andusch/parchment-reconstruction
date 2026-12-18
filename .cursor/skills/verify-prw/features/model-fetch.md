@@ -1,7 +1,7 @@
 # Fetch model weights
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 `prw model status` reports the pinned PP-OCRv6 medium cache. `prw model fetch` is the one user-initiated HTTPS GET of `medium.safetensors` from zenodo.org, approved by [ADR-0019](../../../../docs/adr/0019-htr-weight-fetch.md). This feature does not run that GET. CI and tests do not run it either. `recognize`, `character-error`, and `language` still do not download weights.
 

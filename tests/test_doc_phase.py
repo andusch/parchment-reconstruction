@@ -5,9 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 PHASE = (
-    "- Phase: P6 is in progress. P0 through P5 are Done. "
-    "P7 has a review window and a workbench window and does not meet "
-    "its exit criteria. P8 is not started."
+    "- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started."
 )
 
 ACTIVE = (
@@ -54,6 +52,8 @@ STALE = (
     "P0 mitigations are documentary",
     "P0 describes the structure",
     "P7 and P8 stay later",
+    "does not meet its exit criteria",
+    "P7's exit criteria are not met",
     "P0 does not generate them",
     "P0 adds no dependencies",
     "headless path through assembly reports",
@@ -98,7 +98,7 @@ def test_notes_name_the_same_phase() -> None:
 def test_phase_index_matches_the_tree() -> None:
     assert _status_line("tasks/P5.md") == "- Status: Done"
     assert _status_line("tasks/P6.md") == "- Status: In progress"
-    assert _status_line("tasks/P7.md") == "- Status: In progress"
+    assert _status_line("tasks/P7.md") == "- Status: Done"
     assert _status_line("tasks/P8.md") == "- Status: Stub"
 
 
@@ -125,7 +125,18 @@ def test_adr_decision_status_stays_put() -> None:
 def test_risk_residuals_do_not_wait_on_finished_phases() -> None:
     text = _text("docs/RISK_REGISTER.md")
     assert "Open until P1" not in text
+    assert "Open until P7" not in text
     assert "benchmark harness exists" not in text
+    assert "P7's official exit criteria are met." in text
+
+
+def test_p7_exit_is_recorded() -> None:
+    for rel in ("docs/ROADMAP.md", "docs/USAGE.md", "tasks/P7.md"):
+        text = _text(rel)
+        assert "P7's official exit criteria are met." in text, rel
+        assert "P7's exit criteria are not met" not in text, rel
+    assert "P8 is not started." in _text("docs/ROADMAP.md")
+    assert "P6 is not Done." in _text("tasks/P7.md")
 
 
 def _has_long_hex(text: str, width: int) -> bool:

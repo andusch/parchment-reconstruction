@@ -19,7 +19,7 @@ This record does not implement the canvas, does not add a project-format field, 
 
 - [Q-PRD-09](../OPEN_QUESTIONS.md#q-prd-09) is closed.
 - Pilot-05 still records validation decisions only and does not edit a placement.
-- P7's working canvas is not implemented by this record. P7's exit criteria are not met.
+- P7's working canvas is not implemented by this record. The workbench records a canvas move as a new assembly hypothesis. P7's official exit criteria are met.
 - A stored pose is replaced only by writing a new revision beside it.
 
 ## Related

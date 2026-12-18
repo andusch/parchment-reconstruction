@@ -1,10 +1,10 @@
 # Risk register
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 
-Each entry stays open while its residual status says open. Some controls are already in the tree. Residual risk stays until that entry's control is checked.
+Each entry stays open while its residual status says open. Some controls are already in the tree. Residual risk stays until that entry's control is checked. P7's official exit criteria are met. P6 is not Done. P8 is not started.
 
 ## R-01
 
@@ -12,7 +12,7 @@ Each entry stays open while its residual status says open. Some controls are alr
 - **What can go wrong.** The UI or an export collapses an HTR reading or a join into "the text" or "the reconstruction".
 - **Consequence.** A scholar or a later reader treats a hypothesis as the original.
 - **Current mitigation.** [ADR-0003](adr/0003-evidence-classes-and-ranked-hypotheses.md), FR-2 and FR-4 in the [PRD](PRD.md), and forbidden field names in the [data model](DATA_MODEL.md#forbidden-fields).
-- **Residual status.** Open until P7 and P8 enforce the labels.
+- **Residual status.** The workbench labels each join as a hypothesis and shows a reading's class beside its text status. Rank 1 is not a mate. Open until P8 export enforces the same labels.
 
 ## R-02
 
@@ -84,15 +84,15 @@ Each entry stays open while its residual status says open. Some controls are alr
 - **What can go wrong.** A run draws random numbers and does not record the seed.
 - **Consequence.** A ranked list cannot be tied back to source hashes and parameters.
 - **Current mitigation.** A deterministic algorithm omits `random_seed` and records that absence in the reproducibility key. An algorithm that uses randomness must store the seed. Calling an unseeded random generator is a defect. [ADR-0004](adr/0004-immutable-sources-and-provenance.md).
-- **Residual status.** Open until a rank or another algorithm writes its envelope into a project. The store can record an envelope. Rank still keeps its session in memory. The project format is accepted by [ADR-0007](adr/0007-project-persistence.md), which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01). Schema version 1 is `prw.store`.
+- **Residual status.** `prw rank --project` writes the rank envelope into the project. A rank without `--project` stays in memory. Open for every path that still keeps the envelope only in memory. The project format is accepted by [ADR-0007](adr/0007-project-persistence.md), which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01). Schema version 2 is the current store. Schema version 1 opens through `migrate_1_to_2`.
 
 ## R-11
 
 - **Class.** Engineering
 - **What can go wrong.** Expensive work blocks the Qt thread.
 - **Consequence.** The UI stalls during detection, search, or HTR.
-- **Current mitigation.** [ADR-0005](adr/0005-qt-shell-and-headless-core.md) and FR-5. [Q-ENG-06](ARCHITECTURE.md#q-eng-06) is closed: P7 uses a worker process that calls the same use-case entry points as the CLI. The review window still runs rank on a Qt thread. The process is `python -m prw.worker`. The workbench default executor stays `thread`.
-- **Residual status.** Open until P7 runs that process.
+- **Current mitigation.** [ADR-0005](adr/0005-qt-shell-and-headless-core.md) and FR-5. [Q-ENG-06](ARCHITECTURE.md#q-eng-06) is closed: the workbench can run rank, assemble, and recognize in `python -m prw.worker`. The review window still runs rank on a Qt thread. The workbench default executor stays `thread`, a Qt worker thread, not the UI thread.
+- **Residual status.** Open while that default stays `thread`. The process runs only when the operator passes `--executor process`.
 
 ## R-12
 
@@ -124,4 +124,4 @@ Each entry stays open while its residual status says open. Some controls are alr
 - **What can go wrong.** `human_validated` is mistaken for observed fact.
 - **Consequence.** An accepted HTR reading or an accepted join is quoted as what the parchment shows.
 - **Current mitigation.** The [data model](DATA_MODEL.md#text-status-and-epistemic-class) keeps validation as a decision and keeps the underlying text status and epistemic class.
-- **Residual status.** Open until the UI and export show the decision and the class together.
+- **Residual status.** The readings dock shows a validation word beside the class and the text status. Open until export shows the decision and the class together.

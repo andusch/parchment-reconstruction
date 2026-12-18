@@ -1,7 +1,7 @@
 # Security and privacy
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 has a review window and a workbench window and does not meet its exit criteria. P8 is not started.
+- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
 - This file is the privacy policy
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
@@ -26,7 +26,7 @@ The workbench is a local application. It has no telemetry endpoint and no accoun
 - **Agent ingestion.** An assistant session reads `data/`, `scans/`, `real_data/`, a TIFF, or a model-weight file and copies content into a transcript or a commit.
 - **Cloud-sync folders.** A project directory placed under a synced desktop or drive uploads unpublished images. The app warns when the path is under a known sync root ([Q-PRI-01](#q-pri-01), [ADR-0018](adr/0018-sync-root-warning.md)). `prw sync-check` reports a known root and does not refuse. `prw project init` and opening a project with `info` or `verify` run the same check. An export directory or a model-cache path is checked when that path is passed. The check does not refuse. This build does not write an export and does not build a model cache.
 - **Logs.** A log line includes a full path, pixel values, or a reading presented without its epistemic class.
-- **Implicit or unpinned downloads.** An HTR library checks a license server, or a process fetches weights without a user request, from a host other than `zenodo.org`, or without the pin [ADR-0019](adr/0019-htr-weight-fetch.md) requires. [ADR-0001](adr/0001-local-only-processing.md) still forbids every other network call. The one approved action is a user-initiated HTTPS GET of the pinned file. It is not implemented in this checkout. See [ADR-0010](adr/0010-local-greek-htr-runtime.md).
+- **Implicit or unpinned downloads.** An HTR library checks a license server, or a process fetches weights without a user request, from a host other than `zenodo.org`, or without the pin [ADR-0019](adr/0019-htr-weight-fetch.md) requires. [ADR-0001](adr/0001-local-only-processing.md) still forbids every other network call. The one approved action is a user-initiated HTTPS GET of the pinned file. The command is `prw model fetch`. CI and tests do not run it. See [ADR-0010](adr/0010-local-greek-htr-runtime.md).
 - **Export.** A bundle leaves the machine with unpublished images or with hypotheses labeled as the original text.
 
 ## Controls
