@@ -34,7 +34,18 @@ def install_hard_exit() -> None:
             current(code)
             return
         kernel32 = windll_type("kernel32", use_last_error=True)
-        kernel32.TerminateProcess(kernel32.GetCurrentProcess(), code & 0xFFFFFFFF)
+        terminate = kernel32.TerminateProcess
+        terminate.argtypes = (ctypes.c_void_p, ctypes.c_uint)
+        terminate.restype = ctypes.c_int
+        # GetCurrentProcess is the pseudohandle -1. An untyped ctypes
+        # return truncates that pointer on 64-bit Windows, TerminateProcess
+        # fails, and the original os._exit then hits the access violation.
+        status = code & 0xFFFFFFFF
+        if terminate(ctypes.c_void_p(-1), status):
+            return
+        last_error = getattr(ctypes, "get_last_error", lambda: 0)
+        sys.stderr.write(f"TerminateProcess failed: {last_error()}\n")
+        sys.stderr.flush()
         current(code)
 
     os._exit = _exit  # type: ignore[assignment]
