@@ -38,6 +38,28 @@ from prw.provenance import AlgorithmRun, ProvenanceEnvelope, StatusEvent, run_id
 from prw.readings import GraphemeHypothesis, ReadingHypothesis
 from prw.review import ValidationDecision
 
+
+class _Finder(ModuleFinder):
+    """Keep walking when a namespace package has no loader.
+
+    Python 3.12's ModuleFinder crashes on ``setuptools._vendor``, which the
+    optional ``htr`` extra installs. The modules this test bans are ordinary
+    packages, so the walk still records them.
+    """
+
+    def import_hook(
+        self,
+        name: str,
+        caller: object = None,
+        fromlist: object = None,
+        level: int = -1,
+    ) -> object:
+        try:
+            return super().import_hook(name, caller, fromlist, level)
+        except AttributeError:
+            return None
+
+
 _UNHASHED = (StatusEvent, ValidationDecision, IntegrityFailure)
 _SKIPPED_MODULES = (
     "prw.codec",
@@ -207,7 +229,7 @@ def test_every_stored_record_type_has_a_codec_entry() -> None:
 
 
 def test_codec_imports_no_qt_and_no_benchmark_generator() -> None:
-    finder = ModuleFinder()
+    finder = _Finder()
     finder.import_hook("prw.codec")
     names = set(finder.modules)
     assert "PySide6" not in names

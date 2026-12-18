@@ -661,12 +661,48 @@ Exit `0` when the `htr` group is installed and `--model` is a local `medium.safe
 
 The workbench Readings dock, hidden until the View menu shows it, can draw those lines. Draw lines is off until the operator checks it. A click on a fragment with a measured scale adds a vertex in `fragment_local_mm`. Finish line stores that stroke. Recognize lines crops it with the same line reader as `recognize-lines` and appends a machine reading. The line stays an interpretation with producer `human`. The reading stays an interpretation with producer `machine` and text status `ocr_inferred`. The dock says `Machine reading, interpretation, not validated. No accuracy claim on real manuscripts.` Rank joins, Reject hypothesis, Keep as hypothesis, and Defer stay on the joins dock. Download model asks first. Declining leaves the cache unchanged. The download does not run on launch, in tests, or in CI. Recognition and a confirmed download run off the Qt UI thread. Cancel recognition stops between lines.
 
+## 22. Detect text lines
+
+`detect-lines` writes a synthetic page and one fragment, then scores region intersection-over-union. It is unfrozen and is not a stable interface. The images are drawn strokes, not a manuscript. Ground truth is `kind: line_geometry` in `labels.json`, in `fragment_local_mm`. The command does not write a project database, does not download a segmenter, and does not call HTR.
+
+The page is 40 mm by 24 mm at 4 pixels per millimetre. The uncertainty paired with that scale is 0.25. Three horizontal strokes are 1.5 mm wide. Each baseline has two vertices and each region has four. Those quantities are the synthetic geometry for this fixture.
+
+Use a second disposable directory so this fixture does not share the leaf's `labels.json`:
+
+```bash
+LINES="$DEMO/line-geometry"
+LINE_IMAGES="$LINES/images"
+LINE_BENCHMARKS="$LINES/benchmarks"
+uv run prw detect-lines \
+  --generate-fixture \
+  --benchmarks "$LINE_BENCHMARKS" \
+  --images "$LINE_IMAGES" \
+  --code-version "$CODE"
+```
+
+Exit `0`. `provenance.algorithm_name` is `synthetic_line_geometry`. The provenance object omits `random_seed`. `$LINE_IMAGES/page.tif`, `$LINE_IMAGES/fragment.tif`, `$LINE_IMAGES/image_manifest.json`, `$LINE_IMAGES/fragment_outline.json`, `$LINE_BENCHMARKS/labels.json`, and `$LINE_BENCHMARKS/provenance.json` exist. `$LINE_BENCHMARKS/manifest.json` does not exist.
+
+Score that fragment. This invocation needs the `htr` group. It reads `blla.mlmodel` from the installed Kraken 7.1.1 wheel and does not download it:
+
+```bash
+uv run prw detect-lines \
+  --benchmarks "$LINE_BENCHMARKS" \
+  --images "$LINE_IMAGES" \
+  --code-version "$CODE"
+```
+
+Exit `0` when Kraken 7.1.1 is installed. `metric` is `region_intersection_over_union`. `algorithm_name` is `bundled_kraken_segmenter`. `algorithm_version` is `1`. `frame` is `fragment_local_mm`. `model_hash` starts with `sha256:` and is the digest of `blla.mlmodel`. `random_seed` is `absent`. `claim` is `synthetic-fixture result`. `pass_threshold` is `absent`. `htr_called` is false. `limiting_questions` is `Q-SCI-15`. `previous_report` is `absent` on the first report. `reference_regions` has three entries. The new file is `$LINE_BENCHMARKS/line_detection/line-detection-0001.json`. `labels.json` and the TIFF files stay byte-identical.
+
+That intersection-over-union is a synthetic-fixture result. It does not measure accuracy on a real manuscript. Without the `htr` group the score exits `2`, stdout is empty, and stderr names `uv sync --group htr`. A second `--generate-fixture` into the same directories exits `2`.
+
+The workbench does not gain a dock or a default-on control for this command. Rank joins, Reject hypothesis, Keep as hypothesis, and Defer stay on the joins dock. Draw lines and Recognize lines stay the human-line path.
+
 ## What this build leaves for later
 
 [Roadmap](ROADMAP.md) phases after the current CLI are still ahead:
 
-- A line detector. `recognize-lines` crops lines you supply. It does not detect lines. Line detection, when it arrives, uses the segmenter bundled with locked Kraken 7.1.1. That choice adds no second download. `recognize` stores a machine reading and does not score it. `language` scores graphemes you already have. It does not detect lines and it does not report language-score quality. `character-error` reports the synthetic-fixture rate under the frozen abbreviation policy. That rate is not a handwriting measurement and it is not the language-score quality metric.
-- Machine line detection. The readings dock draws lines the operator supplies. It does not detect lines. Line detection, when it arrives, uses the segmenter bundled with locked Kraken 7.1.1. That choice adds no second download. The review window shows ranked joins only. The workbench can rank in a worker process with `--executor process`. The default launch still uses the Qt thread.
+- `recognize` stores a machine reading and does not score it. `language` scores graphemes you already have. It does not detect lines and it does not report language-score quality. `character-error` reports the synthetic-fixture rate under the frozen abbreviation policy. That rate is not a handwriting measurement and it is not the language-score quality metric. `detect-lines` scores region intersection-over-union on a synthetic page. That score is not an accuracy claim on a real manuscript.
+- The readings dock draws lines the operator supplies. It does not detect lines. `detect-lines` is headless. The review window shows ranked joins only. The workbench can rank in a worker process with `--executor process`. The default launch still uses the Qt thread.
 - Scholarly export. Supplied text stays on a scholarly restoration. `prw readings` does not write one.
 - An export writer. `prw model status` and `prw model fetch` are the weight cache. The workbench does not fetch on launch. `prw rank --project` writes a rank and its validation decisions. `prw readings add` writes a human reading. Passing `--export-dir` or `--model-cache` to `project` only runs the sync-folder check.
 

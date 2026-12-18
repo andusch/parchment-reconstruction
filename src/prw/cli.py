@@ -6,7 +6,8 @@ The use cases are ``prw.ingest``, ``prw.frames``, ``prw.provenance``,
 ``prw.join_rank``, ``prw.join_recall``, ``prw.assembly_run``,
 ``prw.assembly_search``, ``prw.assembly_rank``, ``prw.placement_error``,
 ``prw.assembly_join_presence``, ``prw.recognize``, ``prw.htr_lines``,
-``prw.synthetic_line``, ``prw.character_error``, ``prw.language``,
+``prw.synthetic_line``, ``prw.synthetic_line_geometry``, ``prw.character_error``,
+``prw.line_detect``, ``prw.line_detection_report``, ``prw.language``,
 ``prw.syncroot``, ``prw.store``, ``prw.validation``, and ``prw.model_cache``.
 Command names and flags are unfrozen. They are not a stable interface.
 The project format is ADR-0007 option 3. ``project init`` writes
@@ -27,7 +28,10 @@ weights. ``recognize-lines`` crops each supplied line from a source
 image into a hashed derivative and recognizes that derivative. It does
 not download weights and it does not detect lines. ``character-error``
 reports character error rate for a line fixture. It does not download
-weights. The synthetic reader uses no model.
+weights. The synthetic reader uses no model. ``detect-lines`` writes a
+synthetic page of lines and scores region intersection-over-union with
+the segmenter bundled in Kraken 7.1.1. It does not download that file
+and it does not call HTR.
 ``language`` scores hypotheses a physical gate already admitted. It does
 not download weights and it does not create a join. ``sync-check`` warns
 when a path is under a known cloud-sync root (``prw.syncroot``). It reads
@@ -88,6 +92,13 @@ from prw.language import (
     load_language_input,
     one_hypothesis_request,
 )
+from prw.line_detect import (
+    LineDetection,
+    LineDetectionFailed,
+    LineDetectionUnavailable,
+    detect_text_lines,
+)
+from prw.line_detection_report import write_line_detection
 from prw.lossless_tiff import TiffDecodeFailure
 from prw.model_cache import (
     PINNED_MODEL,
@@ -183,6 +194,10 @@ from prw.synthetic_line import (
     read_synthetic_line,
     reader_envelope,
 )
+from prw.synthetic_line_geometry import (
+    generate_line_geometry,
+    load_fragment_outline,
+)
 from prw.synthetic_tear import generate_synthetic_leaf, require_fixture_destination
 from prw.validation import (
     HYPOTHESIS_BANNER,
@@ -212,7 +227,7 @@ def _parser() -> argparse.ArgumentParser:
             "agreement, chord edges, pairwise joins, join recall, assembly "
             "search, assembly rank, placement error, end-to-end join "
             "presence, line recognition, recognition of supplied lines, "
-            "character error, language "
+            "character error, machine line detection, language "
             "scoring, the sync-folder check, project init, info, and "
             "verify, validation decisions on stored hypotheses, and the "
             "pinned model cache. "
@@ -429,6 +444,23 @@ def _parser() -> argparse.ArgumentParser:
             "Omit to score the synthetic line reader. Weights are not downloaded."
         ),
     )
+
+    detect_lines = commands.add_parser(
+        "detect-lines",
+        help=(
+            "Detect lines on a synthetic fragment and write region "
+            "intersection-over-union. Unfrozen; not a stable interface."
+        ),
+    )
+    detect_lines.add_argument("--benchmarks", type=Path, required=True)
+    detect_lines.add_argument("--images", type=Path, required=True)
+    detect_lines.add_argument("--code-version", required=True)
+    detect_lines.add_argument(
+        "--generate-fixture",
+        action="store_true",
+        help="Write the synthetic page-of-lines fixture and do not detect.",
+    )
+    detect_lines.add_argument("--expected", default=None)
 
     language = commands.add_parser(
         "language",
@@ -825,6 +857,72 @@ def _cmd_character_error(args: argparse.Namespace) -> int:
         images_dir=args.images,
         envelope=envelope,
         hypotheses=hypotheses,
+    )
+    _print_record(json.loads(report.read_text(encoding="utf-8")))
+    return 0
+
+
+def _cmd_detect_lines(args: argparse.Namespace) -> int:
+    require_fixture_destination(args.benchmarks)
+    require_fixture_destination(args.images)
+    if args.generate_fixture:
+        fixture = generate_line_geometry(
+            args.benchmarks,
+            images_dir=args.images,
+            code_version=args.code_version,
+        )
+        provenance = fixture.envelope.content_mapping()
+        provenance["id"] = fixture.envelope.id
+        _print_record(
+            {
+                "provenance": provenance,
+                "images": [
+                    {
+                        "name": image.name,
+                        "role": image.role,
+                        "content_hash": image.content_hash,
+                        "byte_length": image.byte_length,
+                    }
+                    for image in fixture.images
+                ],
+            }
+        )
+        return 0
+    outline = load_fragment_outline(args.images / "fragment_outline.json")
+    image_path = args.images / outline.image_name
+    try:
+        presented = image_path.read_bytes()
+    except OSError as exc:
+        raise ValueError("The fragment image is missing.") from exc
+    if len(presented) > MAX_INPUT_BYTES:
+        raise ValueError(
+            f"The image path exceeds the {MAX_INPUT_BYTES}-byte input cap."
+        )
+    try:
+        detected = detect_text_lines(
+            presented,
+            outline_source_pixels=outline.polygon,
+            fragment_id=outline.fragment_id,
+            outline_revision_id=outline.outline_revision_id,
+            pixels_per_mm=outline.pixels_per_mm,
+            uncertainty=outline.uncertainty,
+            code_version=args.code_version,
+            recorded_at=_utc_now(),
+            expected_hash=args.expected,
+        )
+    except LineDetectionUnavailable as exc:
+        raise ValueError(str(exc)) from exc
+    if isinstance(detected, LineDetectionFailed):
+        print(detected.detail, file=sys.stderr)
+        return 1
+    if not isinstance(detected, LineDetection):
+        raise ValueError("detect-lines did not finish.")
+    report = write_line_detection(
+        args.benchmarks,
+        images_dir=args.images,
+        envelope=detected.envelope,
+        predicted_regions=tuple(line.region for line in detected.lines),
+        frame="fragment_local_mm",
     )
     _print_record(json.loads(report.read_text(encoding="utf-8")))
     return 0
@@ -2837,6 +2935,7 @@ _COMMANDS = {
     "project": _cmd_project,
     "sync-check": _cmd_sync_check,
     "decide": _cmd_decide,
+    "detect-lines": _cmd_detect_lines,
     "readings": _cmd_readings,
 }
 

@@ -26,6 +26,28 @@ from prw.review import (
 )
 from prw.synthetic_tear import generate_synthetic_leaf
 
+
+class _Finder(ModuleFinder):
+    """Keep walking when a namespace package has no loader.
+
+    Python 3.12's ModuleFinder crashes on ``setuptools._vendor``, which the
+    optional ``htr`` extra installs. The modules this test bans are ordinary
+    packages, so the walk still records them.
+    """
+
+    def import_hook(
+        self,
+        name: str,
+        caller: object = None,
+        fromlist: object = None,
+        level: int = -1,
+    ) -> object:
+        try:
+            return super().import_hook(name, caller, fromlist, level)
+        except AttributeError:
+            return None
+
+
 _RECORDED = "2026-11-09T00:00:00Z"
 _LATER = "2026-11-09T00:00:01Z"
 
@@ -82,7 +104,7 @@ def _midpoint(edge: tuple[tuple[float, float], ...]) -> tuple[float, float]:
 
 
 def test_review_does_not_import_qt_or_benchmark_writers() -> None:
-    finder = ModuleFinder()
+    finder = _Finder()
     finder.import_hook("prw.review")
     names = set(finder.modules)
     assert "prw.synthetic_tear" not in names

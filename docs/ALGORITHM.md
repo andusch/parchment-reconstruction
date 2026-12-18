@@ -72,6 +72,8 @@ Page size is [Q-SCI-02](#q-sci-02). Gaps, shrinkage, and cockling are [Q-SCI-03]
 - **Outputs.** `TextLineHypothesis` rows: a baseline and a region in `fragment_local_mm`, epistemic class `interpretation`, producer `machine`. Order is a `TextLineOrder`: a ranked list of alternative sequences of those line ids. A line row has no order index.
 - **Failure.** No line yields no HTR call for that fragment. The physical hypotheses remain.
 
+The implemented algorithm `bundled_kraken_segmenter` version `1` calls the segmenter file `blla.mlmodel` shipped inside Kraken 7.1.1. The envelope's `model_hash` is the SHA-256 of that file. The file is not downloaded. `random_seed` is omitted. Kraken's container ids are discarded and are not stored. A boundary with no area is omitted, because a stored region is a polygon. A completed run with no line stores no `TextLineOrder` and does not call `greek_line_htr`. The first comparison is region intersection-over-union in `fragment_local_mm` on the synthetic page-of-lines fixture, written by `detect-lines`. The claim is a synthetic-fixture result. [Q-SCI-15](EVALUATION.md#q-sci-15) still blocks an accuracy claim on a real manuscript. The command adds no dock.
+
 
 
 ### 8. Local Ancient Greek HTR
