@@ -1,7 +1,7 @@
 # Name a millimetre frame
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 Name a millimetre frame prints a `fragment_local_mm` frame for a polygon. The command reads no image. The origin of the square below is the centroid of those four vertices.
 

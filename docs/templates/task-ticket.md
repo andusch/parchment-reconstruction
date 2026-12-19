@@ -1,7 +1,7 @@
 # Task ticket
 
 - Status: Template
-- Phase: Tickets use a roadmap phase. The current phase is P6 in progress.
+- Phase: Tickets use a roadmap phase. The current phase is P6 Done.
 
 Copy this file for one implementation ticket. A **yes** on any stop-and-ask field means the ticket waits until an ADR and an explicit decision exist. Open questions are indexed in [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md). The glossary is in [DATA_MODEL.md](../DATA_MODEL.md#glossary).
 

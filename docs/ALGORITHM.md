@@ -1,7 +1,7 @@
 # Algorithms
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Geometry proposal: [ADR-0008](adr/0008-rigid-rectangular-page.md)
 - Score channels: [ADR-0009](adr/0009-separate-score-channels.md), accepted as option 2 by [P6-01](../tasks/P6-01.md)

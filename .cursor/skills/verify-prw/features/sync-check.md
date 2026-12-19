@@ -1,7 +1,7 @@
 # Check a sync folder
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 `prw sync-check` warns when a path is under a known cloud-sync folder. It does not refuse the path and it writes nothing. A path under no known root is reported as undetected, and that report does not call the folder safe.
 

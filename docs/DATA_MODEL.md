@@ -1,7 +1,7 @@
 # Data model
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 - Schema version: `2` (described; stored in `manifest.json` when a project exists)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 

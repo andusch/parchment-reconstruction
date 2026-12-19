@@ -4,9 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-PHASE = (
-    "- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started."
-)
+PHASE = "- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started."
 
 ACTIVE = (
     "README.md",
@@ -54,6 +52,9 @@ STALE = (
     "P7 and P8 stay later",
     "does not meet its exit criteria",
     "P7's exit criteria are not met",
+    "P6 is not Done",
+    "P6 is not complete",
+    "P6 stays in progress",
     "P0 does not generate them",
     "P0 adds no dependencies",
     "headless path through assembly reports",
@@ -97,7 +98,7 @@ def test_notes_name_the_same_phase() -> None:
 
 def test_phase_index_matches_the_tree() -> None:
     assert _status_line("tasks/P5.md") == "- Status: Done"
-    assert _status_line("tasks/P6.md") == "- Status: In progress"
+    assert _status_line("tasks/P6.md") == "- Status: Done"
     assert _status_line("tasks/P7.md") == "- Status: Done"
     assert _status_line("tasks/P8.md") == "- Status: Stub"
 
@@ -106,7 +107,7 @@ def test_template_is_not_stuck_on_p0() -> None:
     text = _text("docs/templates/task-ticket.md")
     assert text.splitlines()[2] == "- Status: Template"
     assert "- Phase: P0" not in text
-    assert "The current phase is P6 in progress." in text
+    assert "The current phase is P6 Done." in text
 
 
 def test_adr_decision_status_stays_put() -> None:
@@ -137,6 +138,16 @@ def test_p7_exit_is_recorded() -> None:
         assert "P7's exit criteria are not met" not in text, rel
     assert "P8 is not started." in _text("docs/ROADMAP.md")
     assert "P6 is not Done." in _text("tasks/P7.md")
+
+
+def test_p6_exit_is_recorded() -> None:
+    for rel in ("docs/ROADMAP.md", "tasks/P6.md"):
+        text = _text(rel)
+        assert "P6's official exit criteria are met." in text, rel
+        assert "P6 is not Done." not in text, rel
+    assert "P6 is Done." in _text("docs/USAGE.md")
+    assert "P8 is not started." in _text("docs/USAGE.md")
+    assert "P8 is not started." in _text("tasks/P6.md")
 
 
 def _has_long_hex(text: str, width: int) -> bool:

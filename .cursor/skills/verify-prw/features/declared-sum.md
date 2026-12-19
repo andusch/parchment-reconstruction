@@ -1,7 +1,7 @@
 # Print the declared weighted sum
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 Print the declared weighted sum writes a fused sort of joins that have both a physical score and a language score. A join with only a physical score stays out of that list. The comparison writes one report on the frozen language-quality pair and cites the ragged tear freeze. Rank joins stays on the physical channel.
 

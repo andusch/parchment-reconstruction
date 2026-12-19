@@ -1,7 +1,7 @@
 # Record a human reading
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 `prw readings add` appends a human reading in a project. `prw readings list` prints the readings that project stores. The class is `interpretation`. The producer is `human`. There is no run. Text status is `human_read` or `unclear`. Accepting the reading appends a validation decision and does not rewrite the row. Readings are unranked. No accuracy claim is made on real manuscripts.
 

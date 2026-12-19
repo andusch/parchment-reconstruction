@@ -1,7 +1,7 @@
 # Recognize a line
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 Recognize a line reads one operator-supplied line image with a local `medium.safetensors` file. The checks below refuse a missing weight path and a missing `htr` group. They do not download weights and they do not print a reading.
 

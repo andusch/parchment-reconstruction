@@ -1,7 +1,7 @@
 # Open questions
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 
 This index lists every question that is still open, and it records questions that have been closed. The owning document holds the same decision or the same options; if the two diverge, the owning document is the one to amend in the same change as this index.

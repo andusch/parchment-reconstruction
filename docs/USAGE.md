@@ -1,7 +1,7 @@
 # Using the workbench
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 This guide runs the commands that exist in version `0.0.0`. The headless console is `prw`. The review window is `prw-review`. The workbench window is `prw-workbench`. Command names and flags are unfrozen. They are not a stable interface. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3: SQLite records and content-addressed originals. `prw project init` writes that directory. `prw rank --project` writes that rank and its validation decisions into an existing project. `prw decide` appends one decision on a hypothesis that project already stores. `prw readings add` appends a human reading in that project. `prw readings list` prints the readings it stores. Without `--project`, rank and the other commands stay in memory.
 
@@ -773,7 +773,7 @@ Rank joins, Reject hypothesis, Keep as hypothesis, and Defer stay on the joins d
 
 ## What this build leaves for later
 
-P7's official exit criteria are met. P6 is not Done. P8 is not started. [Q-SCI-15](EVALUATION.md#q-sci-15) still blocks an accuracy claim on a real manuscript.
+P7's official exit criteria are met. P6 is Done. P8 is not started. [Q-SCI-15](EVALUATION.md#q-sci-15) still blocks an accuracy claim on a real manuscript.
 
 [Roadmap](ROADMAP.md) still leaves this work:
 
