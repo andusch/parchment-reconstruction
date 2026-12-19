@@ -37,7 +37,7 @@ Stdout of each command below is one JSON object, with sorted keys and no insigni
 uv run prw --help
 ```
 
-The help text names these twenty-four commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `decide`, `detect-lines`, `edge`, `frame`, `generate`, `join-presence`, `language`, `language-quality`, `model`, `placement-error`, `project`, `provenance`, `rank`, `readings`, `recall`, `recognize`, `recognize-lines`, `segment`, `sync-check`, `verify`.
+The help text names these twenty-five commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `decide`, `declared-sum`, `detect-lines`, `edge`, `frame`, `generate`, `join-presence`, `language`, `language-quality`, `model`, `placement-error`, `project`, `provenance`, `rank`, `readings`, `recall`, `recognize`, `recognize-lines`, `segment`, `sync-check`, `verify`.
 
 ## 2. Generate a synthetic leaf
 
@@ -727,6 +727,49 @@ uv run prw language-quality \
 Exit `0`. `metric` is `language_score_quality`. `algorithm_name` is `admitted_reading_language`. `algorithm_version` is `1`. `model_hash` is `absent`. `random_seed` is `absent`. `claim` is `synthetic-fixture result`. `evaluation_item_count` is `1`. `success_count` is `1`. `language_score_quality` is `1`. The known-reading join scores `5`. The alternative join scores `4`. A tie would count as a miss. `does_not_measure` names character error rate and perplexity. `limiting_questions` is `Q-SCI-15`. `previous_report` is `absent` on the first report. The new file is `$QUALITY_BENCHMARKS/language_quality/language-quality-0001.json`. `labels.json` and `provenance.json` stay byte-identical.
 
 A later report writes `language-quality-0002.json` and leaves `language-quality-0001.json` in place. A second `--generate-fixture` into the same directory exits `2`.
+
+## 24. Print the declared weighted sum
+
+`declared-sum` prints the fused sort of the `physical` and `language` channels. It is unfrozen and is not a stable interface. Algorithm `declared_weighted_sum` version `1` uses `weight_physical` `1.0` and `weight_language` `0.25`. The blob omits `htr`. The fused value is a presentation sort key. The join row keeps its stored `physical` score. `prw rank` stays on the physical channel.
+
+A hypothesis enters the fused list only when it has both scores. Write a JSON request:
+
+```bash
+SUM="$DEMO/declared-sum"
+mkdir -p "$SUM"
+cat > "$SUM/fused.json" <<'EOF'
+{"hypotheses":[{"hypothesis_id":"00000000-0000-4000-8000-000000000011","language_score":5,"physical_score":0.0},{"hypothesis_id":"00000000-0000-4000-8000-000000000012","language_score":4,"physical_score":0.0},{"hypothesis_id":"00000000-0000-4000-8000-000000000013","physical_score":-0.4}],"hypothesis_type":"join","run_id":"00000000-0000-4000-8000-000000000002","source_hashes":["sha256:4398e645c2b2c267bd45ffb7b311675733cad13046538fc0ee9e767ace05b51f"]}
+EOF
+uv run prw declared-sum \
+  --input "$SUM/fused.json" \
+  --code-version "$CODE" \
+  --recorded-at 2020-01-01T00:00:00Z
+```
+
+Exit `0`. `record` is `declared_weighted_sum`. `l_max` is `5`. `joins` has two rows. The known-reading id ranks first. The join that has only a physical score is absent. `envelope.algorithm_name` is `declared_weighted_sum`. `envelope.algorithm_version` is `1`. The envelope omits `random_seed`. The parameter blob records `weight_physical` `1.0` and `weight_language` `0.25`. It omits `htr`.
+
+Write the frozen-fixture comparison after the language-quality fixture and a ragged leaf exist:
+
+```bash
+RAGGED="$DEMO/ragged"
+uv run prw generate \
+  --benchmarks "$RAGGED/benchmarks" \
+  --images "$RAGGED/images" \
+  --missing-fragment-percentage 0 \
+  --edge-erosion 0.15 \
+  --rotation 0.3 \
+  --lighting-variation 0.25 \
+  --random-seed 3 \
+  --code-version "$CODE"
+uv run prw declared-sum \
+  --benchmarks "$QUALITY_BENCHMARKS" \
+  --ragged-benchmarks "$RAGGED/benchmarks" \
+  --code-version "$CODE"
+```
+
+Exit `0`. `metric` is `declared_weighted_sum_order`. `weight_physical` is `1.0`. `weight_language` is `0.25`. `comparison_physical_score` is `0.0`. `l_max` is `5`. `fused_order` lists the known-reading join, then the alternative. `rank_joins_channel` is `physical`. `claim` is `synthetic-fixture result`. `previous_report` is `absent` on the first report. The new file is `$QUALITY_BENCHMARKS/declared_sum/declared-sum-0001.json`. Both `labels.json` files stay byte-identical.
+
+Rank joins, Reject hypothesis, Keep as hypothesis, and Defer stay on the joins dock.
 
 ## What this build leaves for later
 

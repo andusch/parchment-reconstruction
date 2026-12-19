@@ -128,7 +128,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Status.** Closed by [P6-01](../tasks/P6-01.md). No ADR: the question does not touch evidence semantics, project format, a public API, or privacy policy. Supplied text already has epistemic class `hypothesis` on a scholarly restoration. This scoring treatment does not re-type a grapheme. Andu approved the policy on 2026-11-15 (Asia/Hong_Kong), in the Elon · Coding chat, after [P5-04](../tasks/P5-04.md) (PR #28) merged to master.
 - **Owning document.** [ALGORITHM.md](ALGORITHM.md#q-sci-05)
 - **Decision.** Yes, include supplied text with an explicit label and a recorded treatment. Language scoring may use supplied letters only with that label and treatment. Language still does not create a join that geometry rejected. Training on scholarly restoration stays out of scope. [P6-02](../tasks/P6-02.md) implements `admitted_reading_language` version `1`. Supplied letters enter a score only with the label and treatment recorded in that run's parameter blob. The stage still does not train on scholarly restoration and does not create a join.
-- **Blocks.** Nothing further for this policy. The declared weighted sum remains unimplemented. Calibration-uncertainty propagation is implemented by [P6-04](../tasks/P6-04.md).
+- **Blocks.** Nothing further for this policy. Calibration-uncertainty propagation is implemented by [P6-04](../tasks/P6-04.md). The declared weighted sum is implemented by [P6-05](../tasks/P6-05.md).
 
 ### Q-SCI-06
 
@@ -159,7 +159,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Status.** Closed by [ADR-0009](adr/0009-separate-score-channels.md), accepted as option 2, and by [P6-01](../tasks/P6-01.md). Andu accepted the ADR on 2026-11-15 (Asia/Hong_Kong), in the Elon · Coding chat, after [P5-04](../tasks/P5-04.md) (PR #28) merged to master.
 - **Owning document.** [ALGORITHM.md](ALGORITHM.md#q-sci-09)
 - **Decision.** Store `physical`, `htr`, and `language` as separate channels, and also allow a declared weighted sum in the parameter blob as the default sort. This close-out does not pick weight values and does not write a fused value. Accepting option 2 is an algorithm change. The later implementation needs a benchmark comparison on the frozen fixture. This close-out does not write that comparison. Language scoring may annotate only hypotheses the physical search already admitted. It does not create joins. Scores remain uncalibrated ranking features. They are not probabilities.
-- **Blocks.** Nothing further for the fusion policy. The declared weighted sum remains unimplemented.
+- **Blocks.** Nothing further for the fusion policy. [P6-05](../tasks/P6-05.md) implements `declared_weighted_sum` version `1`. Rank joins stays on the `physical` channel.
 
 ### Q-SCI-10
 

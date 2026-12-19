@@ -25,6 +25,7 @@ Option 2. Store `physical`, `htr`, and `language` as separate channels, and also
 - Accepting option 2 is an algorithm change and needs a benchmark comparison on the frozen fixture when that fusion is implemented. This close-out does not write the comparison and does not pick weights.
 - Supplied text may enter the `language` channel only with an explicit label and a recorded treatment ([Q-SCI-05](../ALGORITHM.md#q-sci-05), closed by [P6-01](../../tasks/P6-01.md)). Training on scholarly restoration stays out of scope.
 - Scores remain uncalibrated ranking features. They are not stored as probabilities.
+- [P6-05](../../tasks/P6-05.md) implements `declared_weighted_sum` version `1`. `weight_physical` is `1.0`. `weight_language` is `0.25`. The blob omits `htr`. The fused value is a presentation sort key. Rank joins stays on the `physical` channel.
 
 ## Related
 

@@ -9,6 +9,7 @@ The use cases are ``prw.ingest``, ``prw.frames``, ``prw.provenance``,
 ``prw.synthetic_line``, ``prw.synthetic_line_geometry``, ``prw.character_error``,
 ``prw.line_detect``, ``prw.line_detection_report``, ``prw.language``,
 ``prw.synthetic_language_quality``, ``prw.language_quality``,
+``prw.declared_weighted_sum``, ``prw.declared_sum_comparison``,
 ``prw.syncroot``, ``prw.store``, ``prw.validation``, and ``prw.model_cache``.
 Command names and flags are unfrozen. They are not a stable interface.
 The project format is ADR-0007 option 3. ``project init`` writes
@@ -36,7 +37,10 @@ and it does not call HTR.
 ``language`` scores hypotheses a physical gate already admitted. It does
 not download weights and it does not create a join. ``language-quality``
 writes the language-score quality report on the frozen synthetic reading
-pair. It does not write character error rate. ``sync-check`` warns
+pair. It does not write character error rate. ``declared-sum`` prints
+the declared weighted sum of the ``physical`` and ``language`` channels.
+It writes no ``htr`` score. Rank joins stays on the physical channel.
+``sync-check`` warns
 when a path is under a known cloud-sync root (``prw.syncroot``). It reads
 this machine's home directory and environment, never refuses, and writes
 nothing. ``model status`` reads the weight cache and does not fetch.
@@ -67,6 +71,12 @@ from prw.assembly_run import (
 )
 from prw.assembly_search import AssemblySearch, FailedAssemblySearch
 from prw.character_error import write_character_error
+from prw.declared_sum_comparison import write_declared_sum_comparison
+from prw.declared_weighted_sum import (
+    fused_record_payload,
+    load_fused_input,
+    run_declared_weighted_sum,
+)
 from prw.edge_chord import ChordEdges, EdgeChordLog, FailedEdgeChord
 from prw.frames import CoordinateFrame
 from prw.htr_lines import (
@@ -233,7 +243,8 @@ def _parser() -> argparse.ArgumentParser:
             "search, assembly rank, placement error, end-to-end join "
             "presence, line recognition, recognition of supplied lines, "
             "character error, machine line detection, language "
-            "scoring, language-score quality, the sync-folder check, "
+            "scoring, language-score quality, the declared weighted "
+            "sum, the sync-folder check, "
             "project init, info, and "
             "verify, validation decisions on stored hypotheses, and the "
             "pinned model cache. "
@@ -505,6 +516,19 @@ def _parser() -> argparse.ArgumentParser:
             "Write the frozen synthetic language-quality fixture and do not score it."
         ),
     )
+
+    declared_sum = commands.add_parser(
+        "declared-sum",
+        help=(
+            "Print the declared weighted sum of physical and language. "
+            "Unfrozen; not a stable interface."
+        ),
+    )
+    declared_sum.add_argument("--input", type=Path, default=None)
+    declared_sum.add_argument("--code-version", required=True)
+    declared_sum.add_argument("--recorded-at", default=None)
+    declared_sum.add_argument("--benchmarks", type=Path, default=None)
+    declared_sum.add_argument("--ragged-benchmarks", type=Path, default=None)
 
     decide = commands.add_parser(
         "decide",
@@ -2235,6 +2259,38 @@ def _parse_point(text: str) -> tuple[float, float]:
         raise ValueError("A polygon vertex is x,y.") from exc
 
 
+def _cmd_declared_sum(args: argparse.Namespace) -> int:
+    if args.benchmarks is not None or args.ragged_benchmarks is not None:
+        if args.input is not None or args.recorded_at is not None:
+            raise ValueError(
+                "A declared-sum comparison uses benchmarks, not a fused-sort input."
+            )
+        if args.benchmarks is None or args.ragged_benchmarks is None:
+            raise ValueError(
+                "A declared-sum comparison cites the language-quality fixture "
+                "and the ragged fixture."
+            )
+        report = write_declared_sum_comparison(
+            args.benchmarks,
+            args.ragged_benchmarks,
+            code_version=args.code_version,
+        )
+        _print_record(json.loads(report.read_text(encoding="utf-8")))
+        return 0
+    if args.input is None:
+        raise ValueError("The fused-sort input is a JSON file.")
+    if args.recorded_at is None:
+        raise ValueError("recorded_at is required.")
+    request = load_fused_input(args.input)
+    result = run_declared_weighted_sum(
+        request,
+        code_version=args.code_version,
+        recorded_at=args.recorded_at,
+    )
+    _print_record(fused_record_payload(result))
+    return 0
+
+
 def _cmd_language_quality(args: argparse.Namespace) -> int:
     require_fixture_destination(args.benchmarks)
     if args.generate_fixture:
@@ -2973,6 +3029,7 @@ _COMMANDS = {
     "character-error": _cmd_character_error,
     "language": _cmd_language,
     "language-quality": _cmd_language_quality,
+    "declared-sum": _cmd_declared_sum,
     "model": _cmd_model,
     "project": _cmd_project,
     "sync-check": _cmd_sync_check,
