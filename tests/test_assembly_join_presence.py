@@ -22,7 +22,7 @@ def _envelope() -> ProvenanceEnvelope:
             "score": "join_score_sum_minus_range_penalty",
         },
         algorithm_name="rigid_assembly_search",
-        algorithm_version="1",
+        algorithm_version="2",
         code_version=_CODE,
         decoder_name="tiff",
         decoder_version="1",
@@ -186,7 +186,7 @@ def test_predeclared_n_counts_each_fixture_and_each_known_join_once(
     body = json.loads(first_bytes)
     assert body["n"] == 2
     assert body["algorithm_name"] == "rigid_assembly_search"
-    assert body["algorithm_version"] == "1"
+    assert body["algorithm_version"] == "2"
     assert body["parameter_hash"] == envelope.parameter_hash
     assert body["code_version"] == envelope.code_version
     assert body["model_hash"] == ABSENT

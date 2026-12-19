@@ -2,12 +2,19 @@
 
 Stage 6 in ``docs/ALGORITHM.md`` places admitted pairwise joins in the one
 shared ``page_global_mm`` frame. The implemented algorithm is
-``rigid_assembly_search`` version ``1``. A kept assembly's ``physical``
-score is ``join_score_sum_minus_range_penalty``: the sum of the member
-joins' ``physical`` scores minus the millimetres by which the shifted
-width or height falls outside the caller-supplied page ranges. That
-penalty is a known limitation of the rigid model. The score does not
-recover a historical page size.
+``rigid_assembly_search`` version ``2``. A kept assembly's geometric
+``physical`` score is ``join_score_sum_minus_range_penalty``: the sum of
+the member joins' stored ``physical`` scores minus the millimetres by
+which the shifted width or height falls outside the caller-supplied page
+ranges. Those join scores have already taken the calibration-uncertainty
+formula. That geometric result is ``s_raw``. Each cited source image
+contributes ``r_i = uncertainty_i / pixels_per_mm_i``. The assembly uses
+``r = max(r_i)`` over the fragments it cites. The stored score is
+``s_raw * (1 + r)`` when ``s_raw`` is negative, and ``0`` when ``s_raw``
+is ``0``. The blob records ``uncertainty_propagation``
+``relative_scale_penalty``, each cited ``pixels_per_mm``, each cited
+``uncertainty``, and ``r``. The range penalty is a known limitation of
+the rigid model. The score does not recover a historical page size.
 
 The anchor fragment is the one with the least id bytes. Before the final
 shift its page rotation is 0 and its translation is ``(0, 0)``. The join
@@ -48,10 +55,17 @@ from prw.provenance import (
     StatusStream,
     run_id_inputs,
 )
+from prw.scale import (
+    UNCERTAINTY_PROPAGATION,
+    CalibrationObservation,
+    cited_calibration_rows,
+    cited_relative_uncertainty,
+    propagate_physical_score,
+)
 from prw.screening import ScreeningEvent, ScreeningLog
 
 ALGORITHM_NAME = "rigid_assembly_search"
-ALGORITHM_VERSION = "1"
+ALGORITHM_VERSION = "2"
 SCORE_NAME = "join_score_sum_minus_range_penalty"
 _POSITIVE_AREA_MM2 = 1e-8
 _ADMITTED_STATUS = frozenset({"catalogued", "confirmed"})
@@ -71,6 +85,7 @@ class FragmentOutline:
     fragment: Fragment
     frame: CoordinateFrame
     outline: FragmentOutlineRevision
+    observation: CalibrationObservation
 
     def __post_init__(self) -> None:
         if not isinstance(self.fragment, Fragment):
@@ -79,6 +94,8 @@ class FragmentOutline:
             raise TypeError("The outline frame is a CoordinateFrame.")
         if not isinstance(self.outline, FragmentOutlineRevision):
             raise TypeError("The outline is a FragmentOutlineRevision.")
+        if not isinstance(self.observation, CalibrationObservation):
+            raise TypeError("The calibration observation is a CalibrationObservation.")
         if self.outline.fragment_id != self.fragment.id:
             raise ValueError("The outline cites that fragment.")
         if self.frame.owner_id != self.fragment.id:
@@ -111,7 +128,7 @@ class AssemblySearch:
         if provenance.algorithm_name != ALGORITHM_NAME:
             raise ValueError("The assembly algorithm is rigid_assembly_search.")
         if provenance.algorithm_version != ALGORITHM_VERSION:
-            raise ValueError("The assembly algorithm version is 1.")
+            raise ValueError("The assembly algorithm version is 2.")
         if provenance.model_hash != ABSENT or provenance.random_seed is not None:
             raise ValueError("An assembly search omits a model and a random seed.")
         parameters = _blob(provenance)
@@ -566,6 +583,16 @@ def _envelope(
         "page_origin": "minimum_corner",
         "score": SCORE_NAME,
     }
+    if outlines:
+        cited = tuple(
+            (str(item.fragment.id), item.observation)
+            for item in sorted(outlines.values(), key=lambda row: row.fragment.id.bytes)
+        )
+        parameters["uncertainty_propagation"] = UNCERTAINTY_PROPAGATION
+        parameters["cited_calibration"] = cited_calibration_rows(cited)
+        parameters["r"] = cited_relative_uncertainty(
+            tuple(observation for _fragment_id, observation in cited)
+        )
     if n is not None:
         parameters["n"] = n
     if translation is not None:
@@ -1028,6 +1055,15 @@ def _assembly(
         fragment_id
         for fragment_id in admitted_fragments
         if fragment_id not in placed_ids
+    )
+    cited_ids = tuple(
+        sorted({*placed_ids, *unplaced}, key=lambda fragment_id: fragment_id.bytes)
+    )
+    observations = tuple(
+        prepared.outlines[fragment_id].observation for fragment_id in cited_ids
+    )
+    score_value = propagate_physical_score(
+        score_value, cited_relative_uncertainty(observations)
     )
     assembly = AssemblyContent.create(
         page_frame_id=prepared.page.id,

@@ -248,6 +248,7 @@ def _fragment_outline(fragment: Fragment, scaled: ScaledOutline) -> FragmentOutl
         fragment=fragment,
         frame=scaled.frame,
         outline=scaled.outline,
+        observation=scaled.observation,
     )
 
 

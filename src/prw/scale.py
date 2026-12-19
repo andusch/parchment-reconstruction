@@ -273,6 +273,71 @@ class CalibrationObservation:
             raise ValueError("CalibrationObservation.id does not match its content.")
 
 
+UNCERTAINTY_PROPAGATION = "relative_scale_penalty"
+
+
+def relative_uncertainty(observation: CalibrationObservation) -> float:
+    """Return ``uncertainty / pixels_per_mm`` for one cited source image."""
+    if not isinstance(observation, CalibrationObservation):
+        raise TypeError("Relative uncertainty cites a CalibrationObservation.")
+    return observation.uncertainty / observation.pixels_per_mm
+
+
+def cited_relative_uncertainty(
+    observations: Sequence[CalibrationObservation],
+) -> float:
+    """Return ``max(r_i)`` over the cited source images."""
+    if isinstance(observations, str | bytes) or not isinstance(observations, Sequence):
+        raise TypeError("Cited calibrations are CalibrationObservation rows.")
+    stored = tuple(observations)
+    if not stored:
+        raise ValueError("A calibrated score cites at least one source image.")
+    return max(relative_uncertainty(item) for item in stored)
+
+
+def propagate_physical_score(s_raw: float, r: float) -> float:
+    """Apply ``relative_scale_penalty`` to one geometric physical score.
+
+    ``s_raw`` is the current geometric term. A negative score becomes
+    ``s_raw * (1 + r)``. Zero stays zero. The result stays a ranking
+    feature. It is not a probability.
+    """
+    if isinstance(s_raw, bool) or not isinstance(s_raw, int | float):
+        raise TypeError("s_raw is a finite number.")
+    if isinstance(r, bool) or not isinstance(r, int | float):
+        raise TypeError("r is a finite number.")
+    raw = float(s_raw)
+    scale = float(r)
+    if not math.isfinite(raw) or not math.isfinite(scale):
+        raise ValueError("s_raw and r are finite numbers.")
+    if scale < 0.0:
+        raise ValueError("r is zero or a positive finite number.")
+    if raw == 0.0:
+        return 0.0
+    if raw < 0.0:
+        return raw * (1.0 + scale)
+    return raw
+
+
+def cited_calibration_rows(
+    rows: Sequence[tuple[str, CalibrationObservation]],
+) -> list[dict[str, object]]:
+    """Canonical cited ``pixels_per_mm`` and ``uncertainty`` rows."""
+    stored = []
+    for fragment_id, observation in rows:
+        if not isinstance(observation, CalibrationObservation):
+            raise TypeError("Cited calibrations are CalibrationObservation rows.")
+        stored.append(
+            {
+                "fragment_id": fragment_id,
+                "pixels_per_mm": observation.pixels_per_mm,
+                "uncertainty": observation.uncertainty,
+            }
+        )
+    stored.sort(key=lambda item: str(item["fragment_id"]))
+    return stored
+
+
 def _observation_content(
     *,
     source_image_id: uuid.UUID,

@@ -25,6 +25,7 @@ from prw.provenance import (
     Score,
     StatusStream,
 )
+from prw.scale import CalibrationObservation, CalibrationTransform
 
 _RECORDED = "2020-01-01T00:00:00Z"
 _LATER = "2020-01-01T00:00:01Z"
@@ -72,7 +73,32 @@ def _outline(
         run_id=run.id,
         provenance_id=envelope.id,
     )
-    return FragmentOutline(fragment=fragment, frame=frame, outline=outline)
+    source_id = uuid.uuid4()
+    pixels = CoordinateFrame.source_pixels(owner_id=source_id)
+    transform = CalibrationTransform.create(
+        source_image_id=source_id,
+        from_frame_id=pixels.id,
+        to_frame_id=frame.id,
+        translation_x=0.0,
+        translation_y=0.0,
+        uniform_scale=10.0,
+        producer="human",
+    )
+    observation = CalibrationObservation.create(
+        source_image_id=source_id,
+        producer="human",
+        pixels_per_mm=10.0,
+        uncertainty=0.0,
+        frame_id=pixels.id,
+        transform_id=transform.id,
+        provenance_id=None,
+    )
+    return FragmentOutline(
+        fragment=fragment,
+        frame=frame,
+        outline=outline,
+        observation=observation,
+    )
 
 
 def _join(
@@ -199,6 +225,9 @@ def test_parameter_blob_records_the_score_n_tolerances_and_page_ranges() -> None
     assert isinstance(result, AssemblySearch)
     parameters = json.loads(result.run.provenance.parameter_blob)
     assert parameters["score"] == SCORE_NAME
+    assert parameters["uncertainty_propagation"] == "relative_scale_penalty"
+    assert parameters["r"] == 0.0
+    assert len(parameters["cited_calibration"]) == 3
     assert parameters["n"] == 2
     assert parameters["translation_tolerance_mm"] == 0.0
     assert parameters["rotation_tolerance_radians"] == 0.0
@@ -522,3 +551,66 @@ def test_a_missing_n_or_a_join_without_status_fails_without_screening() -> None:
     assert isinstance(failed, FailedAssemblySearch)
     assert log.screening == ()
     assert log.assemblies == ()
+
+
+def test_assembly_score_applies_relative_scale_penalty() -> None:
+    project = uuid.uuid4()
+    envelope = _envelope()
+    run = _run(envelope)
+    left = _outline(Fragment.catalogued(project_id=project, label="a"), envelope)
+    right = _outline(Fragment.catalogued(project_id=project, label="b"), envelope)
+    left = _with_uncertainty(left, 0.1)
+    right = _with_uncertainty(right, 0.2)
+    join, pose = _join(left, right, run, envelope, value=-0.5, translation_x=-2.0)
+    events = StatusStream()
+    _mark(events, join)
+    page, frame = _page()
+    result = AssemblySearchLog().search(
+        (join,),
+        (pose,),
+        (run,),
+        events,
+        (left, right),
+        page,
+        frame,
+        n=1,
+        translation_tolerance_mm=0.0,
+        rotation_tolerance_radians=0.0,
+        code_version="abc123",
+        recorded_at=_RECORDED,
+    )
+    assert isinstance(result, AssemblySearch)
+    blob = json.loads(result.run.provenance.parameter_blob)
+    assert blob["uncertainty_propagation"] == "relative_scale_penalty"
+    assert blob["r"] == 0.02
+    assert result.assemblies[0].scores[0].value == -0.5 * 1.02
+    assert result.run.provenance.algorithm_version == "2"
+
+
+def _with_uncertainty(outline: FragmentOutline, uncertainty: float) -> FragmentOutline:
+    source_id = outline.observation.source_image_id
+    pixels = CoordinateFrame.source_pixels(owner_id=source_id)
+    transform = CalibrationTransform.create(
+        source_image_id=source_id,
+        from_frame_id=pixels.id,
+        to_frame_id=outline.frame.id,
+        translation_x=0.0,
+        translation_y=0.0,
+        uniform_scale=10.0,
+        producer="human",
+    )
+    observation = CalibrationObservation.create(
+        source_image_id=source_id,
+        producer="human",
+        pixels_per_mm=10.0,
+        uncertainty=uncertainty,
+        frame_id=pixels.id,
+        transform_id=transform.id,
+        provenance_id=None,
+    )
+    return FragmentOutline(
+        fragment=outline.fragment,
+        frame=outline.frame,
+        outline=outline.outline,
+        observation=observation,
+    )

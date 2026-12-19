@@ -192,7 +192,10 @@ def harvest(workdir: Path) -> Harvest:
         )
         outlines.append(
             FragmentOutline(
-                fragment=fragment, frame=scaled.frame, outline=scaled.outline
+                fragment=fragment,
+                frame=scaled.frame,
+                outline=scaled.outline,
+                observation=scaled.observation,
             )
         )
         keep(

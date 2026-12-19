@@ -102,7 +102,7 @@ Scores are incomparable across runs, across algorithms, and across hypothesis ty
 
 Rank is not a stored column. It is derived when a list is read. Inside one triple, consider only hypotheses that have a score in that channel, that either have no run or whose run status is `completed`, and whose current status is not `invalidated`. A higher score ranks first. Equal scores are ordered by the content-derived hypothesis id, ascending bytewise. A contested assembly stays in that order. An invalidated row is omitted. Filling a rank never writes the hypothesis row, and rank is not an input to its id.
 
-[P6-01](../tasks/P6-01.md) closed [Q-SCI-09](ALGORITHM.md#q-sci-09) and accepted [ADR-0009](adr/0009-separate-score-channels.md) option 2: a declared weighted sum in the parameter blob, with the channels still stored separately. This close-out does not implement the sum and does not add schema fields. Propagating calibration uncertainty into `physical` scores remains a Phase 6 requirement. P0 recorded that requirement and did not implement it. [P6-02](../tasks/P6-02.md) writes the `language` channel in memory. The `Score` cites the language run and the existing join or assembly id. The join row is not rewritten, because that row's id includes its `physical` score. No schema field is added. The language-score quality report writes a local file under `benchmarks/`. Ground truth for that report stays in the BenchmarkLabel store. The declared weighted sum stays unimplemented.
+[P6-01](../tasks/P6-01.md) closed [Q-SCI-09](ALGORITHM.md#q-sci-09) and accepted [ADR-0009](adr/0009-separate-score-channels.md) option 2: a declared weighted sum in the parameter blob, with the channels still stored separately. This close-out does not implement the sum and does not add schema fields. [P6-04](../tasks/P6-04.md) propagates stored calibration uncertainty into `physical` scores. On a calibrated run, `r_i = uncertainty_i / pixels_per_mm_i` and `r = max(r_i)` over the cited source images. A negative geometric score becomes `s_raw * (1 + r)`. A zero score stays `0`. The score stays an uncalibrated ranking feature. It is not a probability. Pixel-space rank stays unchanged when calibration is absent. A claimed resolution does not populate calibration. No schema field is added. A join id includes its `physical` score, so a changed score mints a new id. Existing rows stay. [P6-02](../tasks/P6-02.md) writes the `language` channel in memory. The `Score` cites the language run and the existing join or assembly id. The join row is not rewritten, because that row's id includes its `physical` score. The language-score quality report writes a local file under `benchmarks/`. Ground truth for that report stays in the BenchmarkLabel store. The declared weighted sum stays unimplemented.
 
 ## Forbidden fields
 
@@ -168,7 +168,7 @@ Scale evidence for one source image: pixels per millimetre, an uncertainty, and 
 | `producer` | `human`, `machine`, or `imported` |
 | `epistemic_class` | `observed` |
 | `pixels_per_mm` | Scale value. Never copied from `claimed_resolution_ppi` |
-| `uncertainty` | Stated uncertainty, in the same scale units |
+| `uncertainty` | Stated uncertainty, in the same scale units. A calibrated `physical` score uses `uncertainty / pixels_per_mm` |
 | `evidence_description` | Which target or measurement the value comes from |
 | `frame_id` | The `source_pixels` frame the pixels refer to |
 | `transform_id` | The `CalibrationTransform` for this source image |

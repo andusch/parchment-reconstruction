@@ -257,7 +257,7 @@ def test_one_edge_pair_yields_two_poses_and_one_length_score() -> None:
     assert result.run.join_ids == tuple(join.id for join in result.joins)
     assert [event.status for event in result.proposed] == ["proposed", "proposed"]
     scores = [join.scores[0] for join in result.joins]
-    assert scores[0].value == scores[1].value == -2.0
+    assert scores[0].value == scores[1].value == -2.02
     assert scores[0].channel == "physical"
     assert scores[0].hypothesis_type == "join"
     assert scores[0].run_id == result.run.id
@@ -409,7 +409,7 @@ def test_same_inputs_keep_the_join_ids_and_a_long_residual_stays_proposed() -> N
     assert [join.id for join in first_run.joins] == [
         join.id for join in second_run.joins
     ]
-    assert [join.scores[0].value for join in first_run.joins] == [-99.0, -99.0]
+    assert [join.scores[0].value for join in first_run.joins] == [-99.99, -99.99]
     assert [event.status for event in first_run.proposed] == ["proposed", "proposed"]
 
 
@@ -612,3 +612,147 @@ def test_agreeing_flats_seat_the_same_end_on_either_page_edge() -> None:
     left_y = _lesser_bottom_on_greater_top(left_edge)
     assert right_y < -40.0
     assert left_y < -40.0
+
+
+def test_calibrated_score_applies_relative_scale_penalty() -> None:
+    project_id = uuid.uuid4()
+    first = _fragment(project_id, "alpha", "catalogued")
+    second = _fragment(project_id, "beta", "confirmed")
+    left = _chords(
+        first,
+        _edge_envelope(b"alpha"),
+        (((0.0, 0.0), (4.0, 0.0)),),
+        calibrate=True,
+    )
+    right = _chords(
+        second,
+        _edge_envelope(b"beta"),
+        (((0.0, 0.0), (0.0, 2.0)),),
+        calibrate=True,
+    )
+    result = _propose(PairwiseJoinLog(), (left, right))
+    assert isinstance(result, PairwiseJoins)
+    blob = json.loads(result.run.provenance.parameter_blob)
+    assert blob["uncertainty_propagation"] == "relative_scale_penalty"
+    assert blob["r"] == 0.01
+    assert len(blob["cited_calibration"]) == 2
+    assert {row["pixels_per_mm"] for row in blob["cited_calibration"]} == {10.0}
+    assert {row["uncertainty"] for row in blob["cited_calibration"]} == {0.1}
+    assert [join.scores[0].value for join in result.joins] == [-2.02, -2.02]
+    assert result.run.provenance.algorithm_version == "2"
+
+
+def test_zero_uncertainty_keeps_the_geometric_score() -> None:
+    project_id = uuid.uuid4()
+    first = _fragment(project_id, "alpha", "catalogued")
+    second = _fragment(project_id, "beta", "confirmed")
+    left = _chords(
+        first,
+        _edge_envelope(b"alpha"),
+        (((0.0, 0.0), (4.0, 0.0)),),
+        calibrate=True,
+    )
+    right = _chords(
+        second,
+        _edge_envelope(b"beta"),
+        (((0.0, 0.0), (0.0, 2.0)),),
+        calibrate=True,
+    )
+    left_observation, left_transform = _calibration_with(left.frame, 10.0, 0.0)
+    right_observation, right_transform = _calibration_with(right.frame, 10.0, 0.0)
+    left = FragmentChords(
+        fragment=left.fragment,
+        frame=left.frame,
+        edges=left.edges,
+        envelope=left.envelope,
+        observation=left_observation,
+        transform=left_transform,
+    )
+    right = FragmentChords(
+        fragment=right.fragment,
+        frame=right.frame,
+        edges=right.edges,
+        envelope=right.envelope,
+        observation=right_observation,
+        transform=right_transform,
+    )
+    result = _propose(PairwiseJoinLog(), (left, right))
+    assert isinstance(result, PairwiseJoins)
+    blob = json.loads(result.run.provenance.parameter_blob)
+    assert blob["r"] == 0.0
+    assert [join.scores[0].value for join in result.joins] == [-2.0, -2.0]
+
+
+def test_pixel_rank_leaves_the_pixel_score_unchanged() -> None:
+    project_id = uuid.uuid4()
+    first = _fragment(project_id, "alpha", "catalogued")
+    second = _fragment(project_id, "beta", "confirmed")
+    left = _pixel_chords(first, _edge_envelope(b"alpha"), ((0.0, 0.0), (4.0, 0.0)))
+    right = _pixel_chords(second, _edge_envelope(b"beta"), ((0.0, 0.0), (0.0, 2.0)))
+    result = _propose(PairwiseJoinLog(), (left, right))
+    assert isinstance(result, PairwiseJoins)
+    blob = json.loads(result.run.provenance.parameter_blob)
+    assert blob["length_unit"] == "px"
+    assert "uncertainty_propagation" not in blob
+    assert "r" not in blob
+    assert [join.scores[0].value for join in result.joins] == [-2.0, -2.0]
+
+
+def _calibration_with(
+    frame: CoordinateFrame,
+    pixels_per_mm: float,
+    uncertainty: float,
+) -> tuple[CalibrationObservation, CalibrationTransform]:
+    source_id = uuid.uuid4()
+    pixels = CoordinateFrame.source_pixels(owner_id=source_id)
+    transform = CalibrationTransform.create(
+        source_image_id=source_id,
+        from_frame_id=pixels.id,
+        to_frame_id=frame.id,
+        translation_x=0.0,
+        translation_y=0.0,
+        uniform_scale=pixels_per_mm,
+        producer="human",
+    )
+    observation = CalibrationObservation.create(
+        source_image_id=source_id,
+        producer="human",
+        pixels_per_mm=pixels_per_mm,
+        uncertainty=uncertainty,
+        frame_id=pixels.id,
+        transform_id=transform.id,
+        provenance_id=None,
+    )
+    return observation, transform
+
+
+def _pixel_chords(
+    fragment: Fragment,
+    envelope: ProvenanceEnvelope,
+    chord: Chord,
+) -> FragmentChords:
+    frame = CoordinateFrame.source_pixels(owner_id=uuid.uuid4())
+    outline_run = AlgorithmRun.create(
+        envelope, status="completed", started_at=_RECORDED
+    )
+    outline = FragmentOutlineRevision.create(
+        fragment_id=fragment.id,
+        frame_id=frame.id,
+        polygon=(chord[0], chord[1], (chord[0][0], chord[1][1] + 1.0)),
+        run_id=outline_run.id,
+        provenance_id=envelope.id,
+    )
+    edge_run = AlgorithmRun.create(envelope, status="completed", started_at=_RECORDED)
+    edge = EdgeArc.create(
+        outline_revision_id=outline.id,
+        frame=frame,
+        geometry=chord,
+        run_id=edge_run.id,
+        provenance_id=envelope.id,
+    )
+    return FragmentChords(
+        fragment=fragment,
+        frame=frame,
+        edges=(edge,),
+        envelope=envelope,
+    )

@@ -25,6 +25,7 @@ from prw.scale import (
     ScaledOutline,
     ScaleLog,
     UnscaledOutline,
+    propagate_physical_score,
     record_claimed_resolution,
 )
 from prw.segment import SegmentationLog, SegmentedOutline
@@ -281,6 +282,12 @@ def test_claimed_resolution_is_not_a_calibration() -> None:
         recorded_at="2024-06-01T12:00:00Z",
     )
     assert repeated.run.id == claimed.run.id
+
+
+def test_relative_scale_penalty_keeps_zero_and_scales_a_negative_score() -> None:
+    assert propagate_physical_score(-2.0, 0.01) == -2.02
+    assert propagate_physical_score(0.0, 0.1) == 0.0
+    assert propagate_physical_score(-2.0, 0.0) == -2.0
 
 
 def test_claimed_resolution_rejects_a_non_positive_claim() -> None:

@@ -1723,7 +1723,9 @@ def test_rank_finishes_on_a_dense_outline(tmp_path: Path) -> None:
     assert "calibration" not in body
     join_blob = json.loads(body["envelope"]["parameter_blob"])
     assert "length_unit" not in join_blob
-    assert "pixels_per_mm" not in ranked.stdout
+    assert join_blob["uncertainty_propagation"] == "relative_scale_penalty"
+    assert join_blob["r"] == 0.1
+    assert {row["pixels_per_mm"] for row in join_blob["cited_calibration"]} == {1.0}
 
     claimed = _run(
         "rank",

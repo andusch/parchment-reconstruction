@@ -242,7 +242,7 @@ uv run prw rank \
   --uncertainty 0.1
 ```
 
-Exit `0`. `record` is `physical_join_order`. `slice` is `top_n`. `n` is `10`. `hypothesis_count` is `32`. `joins` has the first 10 rows of that order. Each `score` is less than or equal to the previous score. Every `epistemic_class` is `hypothesis`. Every `channel` is `physical`. `envelope.algorithm_name` is `pairwise_rigid_join`. The envelope omits `random_seed`, and the parameter blob does not store `n`. The first row is the highest physical score in the census. It is a hypothesis. `--n 32` prints all 32 rows in the same order. The score and the parameter hash stay the same. `--n 0` exits `2`. Stdout is empty. Stderr is `N is an integer greater than or equal to 1.`
+Exit `0`. `record` is `physical_join_order`. `slice` is `top_n`. `n` is `10`. `hypothesis_count` is `32`. `joins` has the first 10 rows of that order. Each `score` is less than or equal to the previous score. Every `epistemic_class` is `hypothesis`. Every `channel` is `physical`. `envelope.algorithm_name` is `pairwise_rigid_join`. `envelope.algorithm_version` is `2`. The envelope omits `random_seed`, and the parameter blob does not store `n`. On this calibrated run the blob records `uncertainty_propagation` `relative_scale_penalty`, each cited `pixels_per_mm`, each cited `uncertainty`, and `r`. A negative geometric score is multiplied by `1 + r`. A zero score stays `0`. The first row is the highest physical score in the census. It is a hypothesis. `--n 32` prints all 32 rows in the same order. The score and the parameter hash stay the same. `--n 0` exits `2`. Stdout is empty. Stderr is `N is an integer greater than or equal to 1.`
 
 `--project PATH` writes that rank into an existing project from `prw project init`. Stdout stays the same physical join order, including the same join ids. stderr is the sync-folder check. A match warns and does not refuse. The command does not copy TIFF bytes into `originals/`. `--decision 1=reject` records a validation decision on rank 1 of the full physical order. That row stays a hypothesis. Repeat the flag for another rank. The words are `accept`, `reject`, and `defer`. `--decision` without `--project` exits `2` and prints no JSON. `prw project info PATH --decisions` reads the stored join ids and validation decisions back.
 
@@ -250,7 +250,7 @@ The pair is the first and third fragment names in sorted order. With lighting va
 
 `$BENCHMARKS/labels.json` is byte-identical to the file `generate` wrote.
 
-Omit the scale pair and the process still exits `0`. `record` is `physical_join_order`. `frame` is `source_pixels`. `length_unit` is `px`. `calibration` is `absent`. `joins` is non-empty for this leaf. The object has no `pixels_per_mm`. The pose translation is in pixels. It is not an object-millimetre length. `--claimed-ppi 400` is the same pixel ranking, with `claimed_resolution.calibration` `absent` and `claimed_resolution.evidence_description` `claimed resolution`. The claim's parameter blob stores `claimed_resolution_ppi` and `populates_calibration` false. It does not store `pixels_per_mm`. A claimed resolution is still not a measured scale.
+Omit the scale pair and the process still exits `0`. `record` is `physical_join_order`. `frame` is `source_pixels`. `length_unit` is `px`. `calibration` is `absent`. `joins` is non-empty for this leaf. The object has no `pixels_per_mm`. The pose translation is in pixels. It is not an object-millimetre length. The pixel scores stay the geometric scores. `--claimed-ppi 400` is the same pixel ranking, with `claimed_resolution.calibration` `absent` and `claimed_resolution.evidence_description` `claimed resolution`. The claim's parameter blob stores `claimed_resolution_ppi` and `populates_calibration` false. It does not store `pixels_per_mm`. A claimed resolution is still not a measured scale.
 
 A measured `--pixels-per-mm` ranks in `fragment_local_mm`. The default `--minimum-edge-length-mm 0` keeps every positive-length side. When that trace has more than 48 chords, rank samples the outline at equal arc length and keeps at most 48 vertices. The chord run records `contour_vertex_budget` and `contour_spacing`. `prw edge` does not apply that budget, so a zero minimum there still lists every side. `--minimum-edge-length-mm` other than `0` without a measured scale exits `2`. Stdout is empty. Stderr contains `minimum_edge_length_mm applies only when pixels_per_mm is measured.`
 
@@ -341,7 +341,7 @@ uv run prw assembly-rank \
   --max-height-mm 1000
 ```
 
-Exit `0`. `record` is `physical_assembly_order`. `assemblies` has the same two rows, in physical order. Scores do not increase as you go down the list. Every `epistemic_class` is `hypothesis`. `envelope.algorithm_name` is `rigid_assembly_search`.
+Exit `0`. `record` is `physical_assembly_order`. `assemblies` has the same two rows, in physical order. Scores do not increase as you go down the list. Every `epistemic_class` is `hypothesis`. `envelope.algorithm_name` is `rigid_assembly_search`. `envelope.algorithm_version` is `2`. The parameter blob records `uncertainty_propagation` `relative_scale_penalty`, each cited `pixels_per_mm`, each cited `uncertainty`, and `r`.
 
 ## 10. Write assembly reports
 
