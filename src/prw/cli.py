@@ -8,6 +8,7 @@ The use cases are ``prw.ingest``, ``prw.frames``, ``prw.provenance``,
 ``prw.assembly_join_presence``, ``prw.recognize``, ``prw.htr_lines``,
 ``prw.synthetic_line``, ``prw.synthetic_line_geometry``, ``prw.character_error``,
 ``prw.line_detect``, ``prw.line_detection_report``, ``prw.language``,
+``prw.synthetic_language_quality``, ``prw.language_quality``,
 ``prw.syncroot``, ``prw.store``, ``prw.validation``, and ``prw.model_cache``.
 Command names and flags are unfrozen. They are not a stable interface.
 The project format is ADR-0007 option 3. ``project init`` writes
@@ -33,7 +34,9 @@ synthetic page of lines and scores region intersection-over-union with
 the segmenter bundled in Kraken 7.1.1. It does not download that file
 and it does not call HTR.
 ``language`` scores hypotheses a physical gate already admitted. It does
-not download weights and it does not create a join. ``sync-check`` warns
+not download weights and it does not create a join. ``language-quality``
+writes the language-score quality report on the frozen synthetic reading
+pair. It does not write character error rate. ``sync-check`` warns
 when a path is under a known cloud-sync root (``prw.syncroot``). It reads
 this machine's home directory and environment, never refuses, and writes
 nothing. ``model status`` reads the weight cache and does not fetch.
@@ -92,6 +95,7 @@ from prw.language import (
     load_language_input,
     one_hypothesis_request,
 )
+from prw.language_quality import write_language_quality
 from prw.line_detect import (
     LineDetection,
     LineDetectionFailed,
@@ -188,6 +192,7 @@ from prw.syncroot import (
     detect,
     warning_message,
 )
+from prw.synthetic_language_quality import generate_language_quality
 from prw.synthetic_line import (
     generate_synthetic_lines,
     load_image_manifest,
@@ -228,7 +233,8 @@ def _parser() -> argparse.ArgumentParser:
             "search, assembly rank, placement error, end-to-end join "
             "presence, line recognition, recognition of supplied lines, "
             "character error, machine line detection, language "
-            "scoring, the sync-folder check, project init, info, and "
+            "scoring, language-score quality, the sync-folder check, "
+            "project init, info, and "
             "verify, validation decisions on stored hypotheses, and the "
             "pinned model cache. "
             "Command names are unfrozen and are not a stable "
@@ -483,6 +489,22 @@ def _parser() -> argparse.ArgumentParser:
     language.add_argument("--supplied-text", default=None)
     language.add_argument("--supplied-label", default=None)
     language.add_argument("--supplied-treatment", default=None)
+
+    language_quality = commands.add_parser(
+        "language-quality",
+        help=(
+            "Write a language-score quality report. Unfrozen; not a stable interface."
+        ),
+    )
+    language_quality.add_argument("--benchmarks", type=Path, required=True)
+    language_quality.add_argument("--code-version", required=True)
+    language_quality.add_argument(
+        "--generate-fixture",
+        action="store_true",
+        help=(
+            "Write the frozen synthetic language-quality fixture and do not score it."
+        ),
+    )
 
     decide = commands.add_parser(
         "decide",
@@ -2213,6 +2235,25 @@ def _parse_point(text: str) -> tuple[float, float]:
         raise ValueError("A polygon vertex is x,y.") from exc
 
 
+def _cmd_language_quality(args: argparse.Namespace) -> int:
+    require_fixture_destination(args.benchmarks)
+    if args.generate_fixture:
+        fixture = generate_language_quality(
+            args.benchmarks,
+            code_version=args.code_version,
+        )
+        provenance = fixture.envelope.content_mapping()
+        provenance["id"] = fixture.envelope.id
+        _print_record({"provenance": provenance})
+        return 0
+    report = write_language_quality(
+        args.benchmarks,
+        code_version=args.code_version,
+    )
+    _print_record(json.loads(report.read_text(encoding="utf-8")))
+    return 0
+
+
 def _cmd_language(args: argparse.Namespace) -> int:
     if args.input is not None and _language_flags_present(args):
         raise ValueError("Language input is a JSON file or flags, not both.")
@@ -2931,6 +2972,7 @@ _COMMANDS = {
     "recognize-lines": _cmd_recognize_lines,
     "character-error": _cmd_character_error,
     "language": _cmd_language,
+    "language-quality": _cmd_language_quality,
     "model": _cmd_model,
     "project": _cmd_project,
     "sync-check": _cmd_sync_check,

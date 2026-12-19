@@ -100,13 +100,13 @@ Ticket [P5-01](../tasks/P5-01.md) is Done. It records the runtime decision. Tick
 
 **Goal.** Add the `language` score channel on hypotheses the physical search already admitted.
 
-**Exit criteria.** Supplied-text inclusion is accepted. Language scoring may use supplied letters only with an explicit label and a recorded treatment ([Q-SCI-05](ALGORITHM.md#q-sci-05), closed by [P6-01](../tasks/P6-01.md)). The fusion policy is accepted. The accepted default sort is a declared weighted sum in the parameter blob ([Q-SCI-09](ALGORITHM.md#q-sci-09), [ADR-0009](adr/0009-separate-score-channels.md) option 2). [P6-02](../tasks/P6-02.md) implements the `language` channel. Remaining exit: report language-score quality with the metric in [EVALUATION.md](EVALUATION.md), not as character error rate; implement the declared weighted sum, with the frozen-fixture comparison; propagate calibration uncertainty into `physical` scores. P0 recorded that requirement and did not implement it.
+**Exit criteria.** Supplied-text inclusion is accepted. Language scoring may use supplied letters only with an explicit label and a recorded treatment ([Q-SCI-05](ALGORITHM.md#q-sci-05), closed by [P6-01](../tasks/P6-01.md)). The fusion policy is accepted. The accepted default sort is a declared weighted sum in the parameter blob ([Q-SCI-09](ALGORITHM.md#q-sci-09), [ADR-0009](adr/0009-separate-score-channels.md) option 2). [P6-02](../tasks/P6-02.md) implements the `language` channel. [P6-03](../tasks/P6-03.md) reports language-score quality with the metric in [EVALUATION.md](EVALUATION.md), not as character error rate. Remaining exit: implement the declared weighted sum, with the frozen-fixture comparison; propagate calibration uncertainty into `physical` scores. P0 recorded that requirement and did not implement it.
 
 **Non-goals.** Creating joins from language scores. Training on scholarly restoration.
 
 **Blocked by.** Nothing further from [Q-SCI-05](ALGORITHM.md#q-sci-05) or [Q-SCI-09](ALGORITHM.md#q-sci-09). Remaining P6 work is implementation, not an open policy question.
 
-Ticket [P6-01](../tasks/P6-01.md) is Done. It writes the two approved decisions and accepts ADR-0009 option 2. Ticket [P6-02](../tasks/P6-02.md) is Done. It implements the `language` channel. It does not implement the declared sum, a language-score quality report, or calibration-uncertainty propagation. P6 is not Done.
+Ticket [P6-01](../tasks/P6-01.md) is Done. It writes the two approved decisions and accepts ADR-0009 option 2. Ticket [P6-02](../tasks/P6-02.md) is Done. It implements the `language` channel. Ticket [P6-03](../tasks/P6-03.md) is Done. It reports language-score quality on fixture `synthetic_language_quality` version `1`. It does not implement the declared sum or calibration-uncertainty propagation. P6 is not Done.
 
 ## P7
 

@@ -32,12 +32,14 @@ _BANNED = (
     "prw.synthetic_tear",
     "prw.synthetic_line",
     "prw.synthetic_line_geometry",
+    "prw.synthetic_language_quality",
     "prw.join_recall",
     "prw.outline_agreement",
     "prw.placement_error",
     "prw.assembly_join_presence",
     "prw.character_error",
     "prw.line_detection_report",
+    "prw.language_quality",
     "prw.model_fetch",
 )
 _RECOGNIZE_BANNED = _BANNED

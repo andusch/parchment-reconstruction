@@ -37,7 +37,7 @@ Stdout of each command below is one JSON object, with sorted keys and no insigni
 uv run prw --help
 ```
 
-The help text names these twenty-one commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `decide`, `edge`, `frame`, `generate`, `join-presence`, `language`, `model`, `placement-error`, `project`, `provenance`, `rank`, `readings`, `recall`, `recognize`, `segment`, `sync-check`, `verify`.
+The help text names these twenty-four commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `decide`, `detect-lines`, `edge`, `frame`, `generate`, `join-presence`, `language`, `language-quality`, `model`, `placement-error`, `project`, `provenance`, `rank`, `readings`, `recall`, `recognize`, `recognize-lines`, `segment`, `sync-check`, `verify`.
 
 ## 2. Generate a synthetic leaf
 
@@ -697,13 +697,44 @@ That intersection-over-union is a synthetic-fixture result. It does not measure 
 
 The workbench does not gain a dock or a default-on control for this command. Rank joins, Reject hypothesis, Keep as hypothesis, and Defer stay on the joins dock. Draw lines and Recognize lines stay the human-line path.
 
+## 23. Report language-score quality
+
+`language-quality` writes the language-score quality report. It is unfrozen and is not a stable interface. The metric is the fraction of evaluation items on which the `language` channel ranks a known reading above a stated alternative. The command writes no character error rate, no edit distance, and no perplexity. `eligible_nfc_code_point_count` is the language score. It is not this fraction. The claim is `synthetic-fixture result`. [Q-SCI-15](EVALUATION.md#q-sci-15) still blocks an accuracy claim on a real manuscript.
+
+The fixture is `synthetic_language_quality` version `1`. The known reading is `λογος`. The stated alternative is `λογο`. Ground truth is `kind: language_reading_pair` in `labels.json`. The generator writes no TIFF. The language scorer reads `language_request.json` and does not open `labels.json`. The report writer reads `labels.json` after scoring.
+
+Use a second disposable directory so this fixture does not share the leaf's `labels.json`:
+
+```bash
+QUALITY="$DEMO/language-quality"
+QUALITY_BENCHMARKS="$QUALITY/benchmarks"
+uv run prw language-quality \
+  --generate-fixture \
+  --benchmarks "$QUALITY_BENCHMARKS" \
+  --code-version "$CODE"
+```
+
+Exit `0`. `provenance.algorithm_name` is `synthetic_language_quality`. `provenance.algorithm_version` is `1`. `provenance.model_hash` is `absent`. Decoder name and version are `absent`. The provenance object omits `random_seed`. `$QUALITY_BENCHMARKS/labels.json`, `$QUALITY_BENCHMARKS/provenance.json`, `$QUALITY_BENCHMARKS/language_request.json`, and `$QUALITY_BENCHMARKS/source.txt` exist. `$QUALITY_BENCHMARKS/manifest.json` does not exist. No TIFF is written.
+
+Score that fixture:
+
+```bash
+uv run prw language-quality \
+  --benchmarks "$QUALITY_BENCHMARKS" \
+  --code-version "$CODE"
+```
+
+Exit `0`. `metric` is `language_score_quality`. `algorithm_name` is `admitted_reading_language`. `algorithm_version` is `1`. `model_hash` is `absent`. `random_seed` is `absent`. `claim` is `synthetic-fixture result`. `evaluation_item_count` is `1`. `success_count` is `1`. `language_score_quality` is `1`. The known-reading join scores `5`. The alternative join scores `4`. A tie would count as a miss. `does_not_measure` names character error rate and perplexity. `limiting_questions` is `Q-SCI-15`. `previous_report` is `absent` on the first report. The new file is `$QUALITY_BENCHMARKS/language_quality/language-quality-0001.json`. `labels.json` and `provenance.json` stay byte-identical.
+
+A later report writes `language-quality-0002.json` and leaves `language-quality-0001.json` in place. A second `--generate-fixture` into the same directory exits `2`.
+
 ## What this build leaves for later
 
 P7's official exit criteria are met. P6 is not Done. P8 is not started. [Q-SCI-15](EVALUATION.md#q-sci-15) still blocks an accuracy claim on a real manuscript.
 
 [Roadmap](ROADMAP.md) still leaves this work:
 
-- `recognize` stores a machine reading and does not score it. `language` scores graphemes you already have. It does not detect lines and it does not report language-score quality. `character-error` reports the synthetic-fixture rate under the frozen abbreviation policy. That rate is not a handwriting measurement and it is not the language-score quality metric. `detect-lines` scores region intersection-over-union on a synthetic page. That score is not an accuracy claim on a real manuscript.
+- `recognize` stores a machine reading and does not score it. `language` scores graphemes you already have. It does not detect lines. `language-quality` reports the synthetic-fixture fraction in [EVALUATION.md](EVALUATION.md). That fraction is not character error rate. `character-error` reports the synthetic-fixture rate under the frozen abbreviation policy. That rate is not a handwriting measurement and it is not the language-score quality metric. `detect-lines` scores region intersection-over-union on a synthetic page. That score is not an accuracy claim on a real manuscript.
 - The readings dock draws lines the operator supplies. It does not detect lines. `detect-lines` is headless. The review window shows ranked joins only. The workbench can rank in a worker process with `--executor process`. The default launch still uses the Qt thread.
 - Scholarly export. Supplied text stays on a scholarly restoration. `prw readings` does not write one.
 - An export writer. `prw model status` and `prw model fetch` are the weight cache. The workbench does not fetch on launch. `prw rank --project` writes a rank and its validation decisions. `prw readings add` writes a human reading. Passing `--export-dir` or `--model-cache` to `project` only runs the sync-folder check.

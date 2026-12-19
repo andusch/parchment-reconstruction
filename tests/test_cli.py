@@ -55,6 +55,7 @@ def test_help_names_the_commands() -> None:
         "generate",
         "join-presence",
         "language",
+        "language-quality",
         "model",
         "placement-error",
         "project",

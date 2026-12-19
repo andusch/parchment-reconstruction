@@ -42,6 +42,7 @@ SCANNED_MODULES: tuple[str, ...] = (
     "prw.assembly_view",
     "prw.assembly_join_presence",
     "prw.character_error",
+    "prw.language_quality",
     "prw.drawn_lines",
     "prw.cli",
     "prw.join_recall",

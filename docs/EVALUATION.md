@@ -5,7 +5,7 @@
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
-This document states how an algorithm change is claimed as an improvement. A benchmark is a local write under `benchmarks/`. It is not a network publication. Join recall, placement error, character error, and line region agreement write those local reports. [Q-SCI-15](#q-sci-15) still blocks an accuracy claim on a real manuscript.
+This document states how an algorithm change is claimed as an improvement. A benchmark is a local write under `benchmarks/`. It is not a network publication. Join recall, placement error, character error, line region agreement, and language-score quality write those local reports. [Q-SCI-15](#q-sci-15) still blocks an accuracy claim on a real manuscript.
 
 ## Principles
 
@@ -94,7 +94,8 @@ Each metric has a unit and a limit on what it means. No target threshold is set.
 ### Language-score quality
 
 - **Unit.** The fraction of evaluation items on which the `language` channel ranks a known reading above a stated alternative. The known reading and the alternative are frozen with the fixture.
-- **Does not measure.** Character error rate. Perplexity is not this metric and is not reported as accuracy. [P6-02](../tasks/P6-02.md) writes `eligible_nfc_code_point_count` and does not write this report. That count is not this fraction.
+- **Reference.** A frozen `kind: language_reading_pair` row from fixture `synthetic_language_quality` version `1`. The known reading is `λογος`. The stated alternative is `λογο`. One evaluation item is two join hypotheses of the same type, both already admitted by a physical `ScreeningEvent`. `admitted_reading_language` version `1` scores both joins. The item counts as a success when the known-reading join has the strictly higher `language` score. A tie counts as a miss. `language-quality` writes `language_quality/language-quality-0001.json`. The claim on that report is a synthetic-fixture result.
+- **Does not measure.** Character error rate. Perplexity is not this metric and is not reported as accuracy. [P6-02](../tasks/P6-02.md) writes `eligible_nfc_code_point_count`. That count is not this fraction. [Q-SCI-15](#q-sci-15) still blocks an accuracy claim on a real manuscript.
 
 ### End-to-end join presence
 
