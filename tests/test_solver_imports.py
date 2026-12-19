@@ -2,7 +2,7 @@
 
 ``segment``, ``edge_chord``, ``pairwise_join``, ``join_rank``,
 ``assembly_rank``, ``assembly_search``, ``assembly_run``, ``scale``,
-``language``, and ``line_detect``
+``language``, ``declared_weighted_sum``, and ``line_detect``
 must not reach the benchmark generator, the recall writers, or
 ``prw.model_fetch``. ``recognize`` is under the same ban. The walk
 follows import opcodes, including an import nested in a function and an
@@ -27,6 +27,7 @@ _SOLVERS = (
     "prw.scale",
     "prw.language",
     "prw.line_detect",
+    "prw.declared_weighted_sum",
 )
 _BANNED = (
     "prw.synthetic_tear",
@@ -40,6 +41,7 @@ _BANNED = (
     "prw.character_error",
     "prw.line_detection_report",
     "prw.language_quality",
+    "prw.declared_sum_comparison",
     "prw.model_fetch",
 )
 _RECOGNIZE_BANNED = _BANNED

@@ -49,6 +49,7 @@ def test_help_names_the_commands() -> None:
         "assembly-rank",
         "character-error",
         "decide",
+        "declared-sum",
         "detect-lines",
         "edge",
         "frame",

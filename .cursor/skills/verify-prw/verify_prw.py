@@ -44,6 +44,7 @@ EXPECTED_COMMANDS = (
     "assembly-rank",
     "character-error",
     "decide",
+    "declared-sum",
     "detect-lines",
     "edge",
     "frame",
