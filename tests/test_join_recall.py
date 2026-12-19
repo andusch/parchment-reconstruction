@@ -31,7 +31,7 @@ def _edge_envelope(digest: bytes) -> ProvenanceEnvelope:
         source_hashes=(hash_value(digest),),
         parameters={"descriptor": "chord", "minimum_edge_length_mm": 0.0},
         algorithm_name="edge_chord",
-        algorithm_version="1",
+        algorithm_version="2",
         code_version="edge123",
         decoder_name="tiff",
         decoder_version="1",
@@ -198,7 +198,7 @@ def test_predeclared_k_lists_every_known_join_and_counts_a_pair_once(
     body = json.loads(first_bytes)
     assert body["k"] == 6
     assert body["algorithm_name"] == "pairwise_rigid_join"
-    assert body["algorithm_version"] == "1"
+    assert body["algorithm_version"] == "2"
     assert body["parameter_hash"] == envelope.parameter_hash
     assert body["code_version"] == envelope.code_version
     assert body["model_hash"] == ABSENT
@@ -302,7 +302,7 @@ def test_label_file_with_no_join_row_writes_no_recall(tmp_path: Path) -> None:
         source_hashes=(hash_value(b"fixture"),),
         parameters={"score": "negative_absolute_length_difference"},
         algorithm_name="pairwise_rigid_join",
-        algorithm_version="1",
+        algorithm_version="2",
         code_version=_CODE,
         decoder_name="tiff",
         decoder_version="1",
@@ -345,7 +345,7 @@ def test_overwriting_labels_json_is_refused(tmp_path: Path) -> None:
         source_hashes=(hash_value(b"fixture"),),
         parameters={"score": "negative_absolute_length_difference"},
         algorithm_name="pairwise_rigid_join",
-        algorithm_version="1",
+        algorithm_version="2",
         code_version=_CODE,
         decoder_name="tiff",
         decoder_version="1",
@@ -374,7 +374,7 @@ def test_k_is_fixed_before_a_label_file_is_read(tmp_path: Path) -> None:
         source_hashes=(hash_value(b"fixture"),),
         parameters={"score": "negative_absolute_length_difference"},
         algorithm_name="pairwise_rigid_join",
-        algorithm_version="1",
+        algorithm_version="2",
         code_version=_CODE,
         decoder_name="tiff",
         decoder_version="1",

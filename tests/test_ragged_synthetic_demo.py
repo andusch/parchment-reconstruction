@@ -13,10 +13,10 @@ PIN = "5b668f1ffdb78d4fbe5781c09a006038db29ecae"
 PREVIOUS_PIN = "8a6c2e569ed8107cd47848e29005e528ec397a8e"
 # git rev-parse 5b668f1ffdb78d4fbe5781c09a006038db29ecae:src/prw
 # CI checks out with fetch-depth 1, so that commit object may be absent.
-# The script still passes PIN as code_version. A later src/prw tree was
-# remeasured with that same string and the record object did not change.
+# The script still passes PIN as code_version. The current src/prw tree
+# was remeasured with that same string.
 MEASURED_SRC_PRW_TREE = "b4cc2267b83594f68b9ec884669c0ba57cdfd2c7"
-CURRENT_SRC_PRW_TREE = "ea70c6f0005983daae7df49a61ee89616080d30f"
+CURRENT_SRC_PRW_TREE = "5f96c83f77c6be523e86f646f1cb61331ee8062e"
 
 
 def _measured_record() -> dict[str, object]:

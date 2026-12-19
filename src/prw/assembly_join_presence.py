@@ -25,7 +25,7 @@ A caller-supplied correspondence maps a project fragment id to a fixture
 fragment id. That correspondence is recorded in the report and is not
 written into ``labels.json``. Placement rows and page rows are not scored.
 
-The report copies algorithm name ``rigid_assembly_search``, version ``1``,
+The report copies algorithm name ``rigid_assembly_search``, version ``2``,
 the parameter hash, ``code_version``, ``model_hash`` ``absent``, the source
 hashes, and the absence of ``random_seed`` from the cited assembly envelope.
 It records the ``sha256:`` digest of each label file. It does not invent a
@@ -54,7 +54,7 @@ from prw.provenance import AssemblyContent, ProvenanceEnvelope
 from prw.synthetic_tear import require_fixture_destination
 
 _ALGORITHM_NAME = "rigid_assembly_search"
-_ALGORITHM_VERSION = "1"
+_ALGORITHM_VERSION = "2"
 _NO_PREVIOUS = "No previous end-to-end join-presence report exists."
 _REPORT_DIRECTORY = "assembly_join_presence"
 _REPORT_PREFIX = "assembly-join-presence-"

@@ -2,14 +2,20 @@
 
 Stage 5 in ``docs/ALGORITHM.md`` proposes ``JoinHypothesis`` rows with a
 rigid relative pose and a ``physical`` score. The implemented algorithm is
-``pairwise_rigid_join`` version ``1``. The parameter blob records the score
+``pairwise_rigid_join`` version ``2``. The parameter blob records the score
 ``negative_chord_gap_plus_curve_and_overlap``. The chord term is the absolute
 length difference of the admitted chords. When both fragments carry an
 outline, the curve term is the best rigid match of their minimum-area
 rectangle sides, sampled at ``curve_samples`` equal steps, and the overlap
 term is the intersection thickness of those rectangles under the stored
-pose. The score is the negative of the sum. It is not a probability and does
-not mean the edges meet.
+pose. The geometric result is the negative of the sum. On a calibrated run
+that geometric result is ``s_raw``. Each cited source image contributes
+``r_i = uncertainty_i / pixels_per_mm_i``. The join uses ``r = max(r_i)``
+over its two fragments. The stored ``physical`` score is ``s_raw * (1 + r)``
+when ``s_raw`` is negative, and ``0`` when ``s_raw`` is ``0``. The blob
+records ``uncertainty_propagation`` ``relative_scale_penalty``, each cited
+``pixels_per_mm``, each cited ``uncertainty``, and ``r``. The score is not a
+probability and does not mean the edges meet.
 
 ``detected`` fragments are skipped. Fewer than two admitted fragments
 (``catalogued`` or ``confirmed``) completes with an empty join list and no
@@ -66,10 +72,17 @@ from prw.provenance import (
     StatusStream,
     run_id_inputs,
 )
-from prw.scale import CalibrationObservation, CalibrationTransform
+from prw.scale import (
+    UNCERTAINTY_PROPAGATION,
+    CalibrationObservation,
+    CalibrationTransform,
+    cited_calibration_rows,
+    cited_relative_uncertainty,
+    propagate_physical_score,
+)
 
 ALGORITHM_NAME = "pairwise_rigid_join"
-ALGORITHM_VERSION = "1"
+ALGORITHM_VERSION = "2"
 SCORE_NAME = "negative_chord_gap_plus_curve_and_overlap"
 POSE_NAME = "exterior_side"
 CURVE_SAMPLES = 8
@@ -221,6 +234,17 @@ def _parameters(
     )
     if outline_ids:
         parameters["outline_ids"] = outline_ids
+    cited: list[tuple[str, CalibrationObservation]] = []
+    for item in admitted:
+        if item.observation is None:
+            cited = []
+            break
+        cited.append((str(item.fragment.id), item.observation))
+    if cited and length_unit is None:
+        observations = tuple(observation for _fragment_id, observation in cited)
+        parameters["uncertainty_propagation"] = UNCERTAINTY_PROPAGATION
+        parameters["cited_calibration"] = cited_calibration_rows(cited)
+        parameters["r"] = cited_relative_uncertainty(observations)
     return parameters
 
 
@@ -438,7 +462,7 @@ class PairwiseJoins:
         if provenance.algorithm_name != ALGORITHM_NAME:
             raise ValueError("The join algorithm is pairwise_rigid_join.")
         if provenance.algorithm_version != ALGORITHM_VERSION:
-            raise ValueError("The join algorithm version is 1.")
+            raise ValueError("The join algorithm version is 2.")
         if provenance.model_hash != ABSENT or provenance.random_seed is not None:
             raise ValueError("A join run omits a model and a random seed.")
         parameters = json.loads(provenance.parameter_blob)
@@ -864,6 +888,16 @@ def _physical_value(
     return _rank_value(chord_gap + curve_penalty + thickness)
 
 
+def _stored_physical(
+    left: FragmentChords, right: FragmentChords, s_raw: float
+) -> float:
+    """Return the stored score. Pixel ranks keep ``s_raw`` unchanged."""
+    if left.observation is None or right.observation is None:
+        return s_raw
+    relative = cited_relative_uncertainty((left.observation, right.observation))
+    return propagate_physical_score(s_raw, relative)
+
+
 def _unit(translation: Point) -> Point:
     length = math.hypot(translation[0], translation[1])
     if length == 0.0:
@@ -1025,8 +1059,9 @@ def _candidates(
                             translation,
                             envelope.id,
                         )
+                        raw = _physical_value(chord_gap, curve_penalty, thickness)
                         score = Score(
-                            value=_physical_value(chord_gap, curve_penalty, thickness),
+                            value=_stored_physical(left, right, raw),
                             run_id=run_id,
                             channel="physical",
                             hypothesis_type="join",
