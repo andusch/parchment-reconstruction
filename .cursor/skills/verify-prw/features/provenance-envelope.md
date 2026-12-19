@@ -1,7 +1,7 @@
 # Record provenance
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 Record provenance prints one provenance envelope. A deterministic call omits `random_seed`. The same arguments print the same envelope, including its id.
 

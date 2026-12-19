@@ -1,7 +1,7 @@
 # Trace chord edges
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 Trace chord edges prints chord edges for one seeded TIFF once a caller-supplied scale is present. Without that scale the command prints `FailedEdgeChord` and no geometry.
 

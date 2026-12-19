@@ -2,7 +2,7 @@
 
 ADRs record decisions for the Parchment Reconstruction Workbench. The glossary is in [DATA_MODEL.md](../DATA_MODEL.md#glossary). Open questions stay in [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md).
 
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 The phase line above is the project phase. Each ADR status below is the decision status.
 

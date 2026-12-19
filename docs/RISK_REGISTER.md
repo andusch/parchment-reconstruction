@@ -1,10 +1,10 @@
 # Risk register
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 
-Each entry stays open while its residual status says open. Some controls are already in the tree. Residual risk stays until that entry's control is checked. P7's official exit criteria are met. P6 is not Done. P8 is not started.
+Each entry stays open while its residual status says open. Some controls are already in the tree. Residual risk stays until that entry's control is checked. P7's official exit criteria are met. P6 is Done. P8 is not started.
 
 ## R-01
 
@@ -27,8 +27,8 @@ Each entry stays open while its residual status says open. Some controls are alr
 - **Class.** Scientific
 - **What can go wrong.** Fused scores hide a contradiction between geometry and language.
 - **Consequence.** A sort key prefers a reading that the edges do not support, or hides a sound join with a weak language score.
-- **Current mitigation.** [ADR-0009](adr/0009-separate-score-channels.md) is accepted as option 2. `physical`, `htr`, and `language` stay stored separately. The accepted default sort is a declared weighted sum in the parameter blob. [P6-01](../tasks/P6-01.md) closed [Q-SCI-09](ALGORITHM.md#q-sci-09) and does not write a fused value. Until a later ticket implements the sum, presentation does not invent a fused key.
-- **Residual status.** Open until that declared sum is implemented and the frozen-fixture comparison is written. A fused key can still hide a contradiction between geometry and language.
+- **Current mitigation.** [ADR-0009](adr/0009-separate-score-channels.md) is accepted as option 2. `physical`, `htr`, and `language` stay stored separately. [P6-05](../tasks/P6-05.md) implements `declared_weighted_sum` version `1` with `weight_physical` `1.0` and `weight_language` `0.25`. The fused value is a presentation sort key. Rank joins stays on the `physical` channel.
+- **Residual status.** Open. A fused key can still hide a contradiction between geometry and language. Rank joins stays on the `physical` channel.
 
 ## R-04
 

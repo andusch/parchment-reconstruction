@@ -1,7 +1,7 @@
 # Public-corpus pilot
 
 - Status: Working note. License review for the three named sources under the permitted-corpus rule in [Q-SCI-15](EVALUATION.md#q-sci-15).
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 - Reviewed: 8 November 2026, from the terms pages linked in each section.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)

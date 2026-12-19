@@ -1,7 +1,7 @@
 # Write placement error
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 Write placement error writes a new placement-error report under the benchmarks directory. The first report on this seed records N `2` and states that no previous placement-error report exists. `labels.json` stays unchanged.
 

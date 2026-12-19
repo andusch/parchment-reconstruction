@@ -1,7 +1,7 @@
 # Report language-score quality
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 Report language-score quality writes a frozen synthetic reading pair under scratch, then a language-score quality report beside that fixture's labels. The first report states that no previous language-score quality report exists. The seeded leaf's `labels.json` stays unchanged. The command writes no character error rate.
 

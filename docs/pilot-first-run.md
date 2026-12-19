@@ -1,7 +1,7 @@
 # First public-leaf run
 
 - Status: Working note. One operator run of the path in [Public import path](pilot-import-path.md).
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 - Run: 9 November 2026, checkout `febbabaa105bdc19a06c4d74e28fb2c17d5ee96f` (merge of PR #14). Command names and flags are unfrozen.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 

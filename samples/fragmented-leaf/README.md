@@ -1,7 +1,7 @@
 # Sample fragmented leaf
 
 - Status: Active
-- Phase: P6 is in progress. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 
 A newcomer can materialize one synthetic leaf, rank two of its fragment files, and open that pair in `prw-review`. The TIFF bytes are not in Git. `*.tif` is gitignored, and this leaf is not a scan.
 
