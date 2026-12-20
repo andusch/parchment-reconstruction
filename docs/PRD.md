@@ -1,7 +1,7 @@
 # Product requirements
 
 - Status: Active
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
@@ -70,7 +70,7 @@ Step 11 of the workflow writes one of the two bundles in [ADR-0012](adr/0012-exp
 
 The first product does not claim a recovered original, host cloud collaboration, or publish an edition by itself. Non-Greek HTR, rolls, 3D geometry, and multispectral capture are outside the first product. Multispectral capture is [Q-SCI-18](SCAN_PROTOCOL.md#q-sci-18). Rolls and irregular sheets are [Q-SCI-01](ALGORITHM.md#q-sci-01).
 
-The checkout's software is checksum verification, coordinate frames, provenance envelopes, synthetic fixtures, segmentation, outline agreement, chord edges, pairwise join ranking, join recall, assembly search, assembly rank, placement error, end-to-end join presence, a thin window that lists ranked joins, line recognition on an operator-supplied image when the optional `htr` group and a local `medium.safetensors` are present, a synthetic-fixture character-error report, the `language` channel from [P6-02](../tasks/P6-02.md), the language-score quality report from [P6-03](../tasks/P6-03.md), calibration-uncertainty propagation into `physical` scores from [P6-04](../tasks/P6-04.md), and the declared weighted sum from [P6-05](../tasks/P6-05.md). The workbench lists readings and assemblies, records a canvas move as a new hypothesis, and can open a project. `prw decide` records a validation decision. Scholarly export, packaging for macOS, Linux, and Windows, and a CLI command that writes a human outline stay later. Rank joins stays on the `physical` channel. P7's official exit criteria are met. [Q-SCI-16](EVALUATION.md#q-sci-16) is closed. [P5-04](../tasks/P5-04.md) reports character error rate on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. FR-1 through FR-6 remain the full workflow above. Scholarly export is not in this tree.
+The checkout's software is checksum verification, coordinate frames, provenance envelopes, synthetic fixtures, segmentation, outline agreement, chord edges, pairwise join ranking, join recall, assembly search, assembly rank, placement error, end-to-end join presence, a thin window that lists ranked joins, line recognition on an operator-supplied image when the optional `htr` group and a local `medium.safetensors` are present, a synthetic-fixture character-error report, the `language` channel from [P6-02](../tasks/P6-02.md), the language-score quality report from [P6-03](../tasks/P6-03.md), calibration-uncertainty propagation into `physical` scores from [P6-04](../tasks/P6-04.md), and the declared weighted sum from [P6-05](../tasks/P6-05.md). The workbench lists readings and assemblies, records a canvas move as a new hypothesis, and can open a project. `prw decide` records a validation decision. `prw export` writes a scholarly bundle. Packaging for macOS, Linux, and Windows, and a CLI command that writes a human outline stay later. Rank joins stays on the `physical` channel. P7's official exit criteria are met. P8's official exit criteria are met. [Q-SCI-16](EVALUATION.md#q-sci-16) is closed. [P5-04](../tasks/P5-04.md) reports character error rate on a frozen synthetic line fixture. The scored total is edit distance 1 over reference length 22. That number does not measure Ancient Greek handwriting, scholarly acceptability, or the model card. FR-1 through FR-6 remain the full workflow above. The bundle keeps hashes, hypothesis labels, epistemic class, and text status.
 
 ## Success criteria
 
@@ -130,7 +130,7 @@ Which export is required for a scholarly handoff?
 
 Closed by [ADR-0012](adr/0012-export-types.md). An audit export carries master bytes or rendered composites and recomputable hashes. A metadata-only export is labeled non-auditable. Both state whether they contain every hypothesis or a top-N cut of one type and one channel. Leiden-style markers are the editorial convention; the marker text is filled at export time.
 
-- Blocks: nothing further for the export type. [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02) is closed by [ADR-0021](adr/0021-export-omits-actor-strings.md). [Q-PRI-03](SECURITY_AND_PRIVACY.md#q-pri-03) is closed by [ADR-0022](adr/0022-free-text-restriction-note.md). P8 is not started. `prw export` writes a metadata-only bundle labeled non-auditable, or an audit bundle with master bytes.
+- Blocks: nothing further for the export type. [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02) is closed by [ADR-0021](adr/0021-export-omits-actor-strings.md). [Q-PRI-03](SECURITY_AND_PRIVACY.md#q-pri-03) is closed by [ADR-0022](adr/0022-free-text-restriction-note.md). P8's official exit criteria are met. `prw export` writes a metadata-only bundle labeled non-auditable, or an audit bundle with master bytes.
 
 ### Q-PRD-06
 

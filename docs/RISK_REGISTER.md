@@ -1,10 +1,10 @@
 # Risk register
 
 - Status: Active
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 
-Each entry stays open while its residual status says open. Some controls are already in the tree. Residual risk stays until that entry's control is checked. P7's official exit criteria are met. P6 is Done. P8 is not started.
+Each entry stays open while its residual status says open. Some controls are already in the tree. Residual risk stays until that entry's control is checked. P7's official exit criteria are met. P6 is Done. P8's official exit criteria are met.
 
 ## R-01
 
@@ -12,7 +12,7 @@ Each entry stays open while its residual status says open. Some controls are alr
 - **What can go wrong.** The UI or an export collapses an HTR reading or a join into "the text" or "the reconstruction".
 - **Consequence.** A scholar or a later reader treats a hypothesis as the original.
 - **Current mitigation.** [ADR-0003](adr/0003-evidence-classes-and-ranked-hypotheses.md), FR-2 and FR-4 in the [PRD](PRD.md), and forbidden field names in the [data model](DATA_MODEL.md#forbidden-fields).
-- **Residual status.** The workbench labels each join as a hypothesis and shows a reading's class beside its text status. Rank 1 is not a mate. Open until P8 export enforces the same labels.
+- **Residual status.** The workbench labels each join as a hypothesis and shows a reading's class beside its text status. Rank 1 is not a mate. Export keeps each join as a hypothesis, a reading's class, and each grapheme's text status. Open. A later reader can still collapse those labels.
 
 ## R-02
 
@@ -124,4 +124,4 @@ Each entry stays open while its residual status says open. Some controls are alr
 - **What can go wrong.** `human_validated` is mistaken for observed fact.
 - **Consequence.** An accepted HTR reading or an accepted join is quoted as what the parchment shows.
 - **Current mitigation.** The [data model](DATA_MODEL.md#text-status-and-epistemic-class) keeps validation as a decision and keeps the underlying text status and epistemic class.
-- **Residual status.** The readings dock shows a validation word beside the class and the text status. Open until export shows the decision and the class together.
+- **Residual status.** The readings dock shows a validation word beside the class and the text status. Export writes the validation decision and keeps the class and the text status. Open. An accepted reading can still be quoted as what the parchment shows.

@@ -1,7 +1,7 @@
 # Mission
 
 - Status: Active
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 
 Build a local-first, expert-in-the-loop desktop application that ranks
 physical and textual reconstruction hypotheses for fragmented parchment.

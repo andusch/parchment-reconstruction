@@ -6,7 +6,7 @@ description: Drive the parchment-workbench headless CLI (prw), the review window
 # Verify parchment-workbench
 
 - Status: Active
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 
 The surfaces this skill drives are the headless CLI, the review window, and the workbench window. `prw` and `python -m prw.cli` both call `prw.cli:main`. `prw-review` and `python -m prw.review_window` both call `prw.review_window:main`. That window blocks in the Qt event loop and prints nothing. The review-window feature launches the same entry on `QT_QPA_PLATFORM=offscreen` through `drive_review.py`, which calls `main`, reads the widgets, and exits. `prw-workbench` and `python -m prw.workbench_window` both call `prw.workbench_window:main`. The workbench-window feature launches that entry the same way through `drive_workbench.py`. There is no URL and no port. Do not report a library call or a pytest as this proof.
 

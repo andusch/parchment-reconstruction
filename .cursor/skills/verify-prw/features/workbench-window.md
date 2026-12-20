@@ -1,7 +1,7 @@
 # Open the workbench window
 
 - Status: Active
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 
 Open the workbench window opens `prw-workbench`, the dock-layout window: a Fragments dock, a Ranked joins dock, an Inspector dock, and one pixel canvas. It ranks a pool of fragment images and lists the top 10 join hypotheses. Rank joins starts the load. Reject hypothesis, Keep as hypothesis, and Defer append a validation decision and leave the other hypotheses in place. Every row is a hypothesis and rank 1 is never a mate. The window blocks in the Qt event loop and prints nothing. This drive reads that window on the offscreen platform.
 

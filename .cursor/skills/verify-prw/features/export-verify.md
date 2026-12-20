@@ -1,7 +1,7 @@
 # Verify a written bundle
 
 - Status: Active
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 
 `prw export-verify BUNDLE` recomputes every hash recorded in `bundle_manifest.json`. The manifest does not hash itself. A mismatch names the file. Every join is a hypothesis. Rank 1 is not a mate.
 

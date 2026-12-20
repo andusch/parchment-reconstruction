@@ -1,7 +1,7 @@
 # Segment a fragment
 
 - Status: Active
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 
 Segment a fragment prints one machine outline for a seeded TIFF. Without a scale the outline is in `source_pixels`. With a caller-supplied scale it is in `fragment_local_mm`. A bad checksum prints `IntegrityFailure` and no polygon.
 

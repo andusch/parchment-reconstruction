@@ -1,7 +1,7 @@
 # Store a rank
 
 - Status: Active
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 
 `prw rank --project` writes the rank and its validation decisions into an existing project. A schema version 1 or 2 project is migrated to schema version 3 when opened. Stdout stays the physical join order. A sync-folder warning does not refuse the path. Each cited source is read, checked against the recorded hash, and stored under `originals/` by content hash. Without `--project`, the rank stays in memory.
 
