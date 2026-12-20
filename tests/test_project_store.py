@@ -1,4 +1,4 @@
-"""Schema version 2: frozen version 1 DDL, one migration, append-only rows."""
+"""Schema version 3: frozen earlier DDL, migrations, append-only rows."""
 
 import hashlib
 import json
@@ -13,9 +13,11 @@ from prw.migrate import (
     application_tables,
     expected_schema_sql,
     expected_v1_schema_sql,
+    expected_v2_schema_sql,
     migrate,
     migrate_0_to_1,
     migrate_1_to_2,
+    migrate_2_to_3,
     schema_sql,
     user_version,
 )
@@ -31,7 +33,8 @@ from prw.schema import (
     StoreError,
 )
 from prw.schema_v1 import V1_STATEMENTS
-from prw.store import init_project, open_project
+from prw.schema_v2 import V2_STATEMENTS
+from prw.store import NO_RESTRICTION_NOTE, init_project, open_project
 
 _HOME_ENV: dict[str, str] = {}
 _ROW_ID = "00000000-0000-4000-8000-000000000001"
@@ -89,6 +92,7 @@ def _sample_value(table_name: str, column: Column) -> object:
 
 
 _V1_DDL_SHA256 = "1e6f7d59c0f6d320ad3971807dd0b7a804f00cfc54474c6713f8836e00da01ef"
+_V2_DDL_SHA256 = "c230f1df01b9048d881c744c2c65b5c3d66b36d399aa69632b5a5eabedc360c4"
 
 
 def _create_sql(statements: tuple[str, ...], name: str) -> str:
@@ -101,10 +105,13 @@ def _create_sql(statements: tuple[str, ...], name: str) -> str:
 def test_schema_version_2_adds_the_accepted_fields_and_keeps_version_1_frozen() -> None:
     digest = hashlib.sha256("\n".join(V1_STATEMENTS).encode()).hexdigest()
     assert digest == _V1_DDL_SHA256
-    assert SCHEMA_VERSION == 2
-    assert len(ENTITY_TABLES) == 27
+    assert SCHEMA_VERSION == 3
+    assert len(ENTITY_TABLES) == 28
     assert "working_reconstruction" in ENTITY_TABLES
     assert "working_reconstruction" not in "\n".join(V1_STATEMENTS)
+    assert "restriction_note" in ENTITY_TABLES
+    assert "restriction_note" not in "\n".join(V1_STATEMENTS)
+    assert "restriction_note" not in "\n".join(V2_STATEMENTS)
     reading = {column.name for column in TABLES_BY_NAME["reading_hypothesis"].columns}
     assembly = {column.name for column in TABLES_BY_NAME["assembly_hypothesis"].columns}
     outline = {
@@ -165,7 +172,7 @@ def test_migrate_0_to_1_from_a_frozen_empty_database_matches_a_built_project(
     try:
         assert user_version(connection) == 1
         assert schema_sql(connection) == expected_v1_schema_sql()
-        assert user_version(built.connection) == 2
+        assert user_version(built.connection) == 3
         assert schema_sql(built.connection) == expected_schema_sql()
         migrated = connection.execute(
             'SELECT "version", "name" FROM "schema_migration"'
@@ -177,13 +184,14 @@ def test_migrate_0_to_1_from_a_frozen_empty_database_matches_a_built_project(
         assert [tuple(row) for row in built_rows] == [
             (1, "migrate_0_to_1"),
             (2, "migrate_1_to_2"),
+            (3, "migrate_2_to_3"),
         ]
-        assert migrate(built.connection) == 2
+        assert migrate(built.connection) == 3
         count = built.connection.execute(
             'SELECT COUNT(*) FROM "schema_migration"'
         ).fetchone()
         assert count is not None
-        assert tuple(count) == (2,)
+        assert tuple(count) == (3,)
     finally:
         built.close()
         connection.close()
@@ -399,8 +407,9 @@ def test_migrate_1_to_2_from_frozen_v1_ddl_keeps_rows_and_rejects_rewrites(
     migrate_1_to_2(connection)
     try:
         assert user_version(connection) == 2
-        assert schema_sql(connection) == expected_schema_sql()
+        assert schema_sql(connection) == expected_v2_schema_sql()
         assert "working_reconstruction" in application_tables(connection)
+        assert "restriction_note" not in application_tables(connection)
         for name, rows in before.items():
             current = connection.execute(f'SELECT * FROM "{name}"').fetchall()
             assert len(current) == 1
@@ -432,10 +441,10 @@ def test_open_migrates_a_frozen_v1_project_and_a_revision_is_a_new_row(
     connection.close()
     project = open_project(root, **_open_kwargs(home))
     try:
-        assert user_version(project.connection) == 2
+        assert user_version(project.connection) == 3
         assert project.verify() == ()
         stored = json.loads((root / MANIFEST_NAME).read_text(encoding="utf-8"))
-        assert stored["schema_version"] == 2
+        assert stored["schema_version"] == 3
         assert stored["project_id"] == _ROW_ID
         reading = project.fetch("reading_hypothesis", _ROW_ID)
         assert reading is not None
@@ -489,5 +498,158 @@ def test_open_migrates_a_frozen_v1_project_and_a_revision_is_a_new_row(
         bad_ids["chosen_reading_ids"] = ["not-a-uuid"]
         with pytest.raises(StoreError, match="UUID"):
             project.insert("working_reconstruction", bad_ids)
+    finally:
+        project.close()
+
+
+def _v2_project(root: Path) -> sqlite3.Connection:
+    """Build a schema version 2 directory from the frozen DDL, not from init."""
+    root.mkdir()
+    for name in LAYOUT_DIRECTORIES:
+        (root / name).mkdir()
+    manifest = {"project_id": _ROW_ID, "schema_version": 2}
+    (root / MANIFEST_NAME).write_bytes(canonical_json_bytes(manifest) + b"\n")
+    connection = sqlite3.connect(root / RECORDS_DB, isolation_level=None)
+    for statement in V2_STATEMENTS:
+        connection.execute(statement)
+    connection.execute("PRAGMA user_version = 2")
+    connection.execute(
+        'INSERT INTO "schema_migration" ("version", "name") VALUES (1, ?)',
+        ("migrate_0_to_1",),
+    )
+    connection.execute(
+        'INSERT INTO "schema_migration" ("version", "name") VALUES (2, ?)',
+        ("migrate_1_to_2",),
+    )
+    return connection
+
+
+def test_schema_version_3_adds_restriction_note_and_keeps_version_2_frozen() -> None:
+    digest = hashlib.sha256("\n".join(V2_STATEMENTS).encode()).hexdigest()
+    assert digest == _V2_DDL_SHA256
+    assert expected_v2_schema_sql() == tuple(sorted(V2_STATEMENTS))
+    columns = {column.name for column in TABLES_BY_NAME["restriction_note"].columns}
+    assert columns == {"note", "recorded_at"}
+    assert TABLES_BY_NAME["restriction_note"].hypothesis is False
+
+
+def test_migrate_2_to_3_from_frozen_v2_ddl_keeps_rows_and_rejects_rewrites(
+    tmp_path: Path,
+) -> None:
+    connection = _v2_project(tmp_path / "v2")
+    connection.row_factory = sqlite3.Row
+    row = _sample("reading_hypothesis")
+    names = list(row)
+    columns = ", ".join(f'"{name}"' for name in names)
+    marks = ", ".join("?" for _ in names)
+    connection.execute(
+        f'INSERT INTO "reading_hypothesis" ({columns}) VALUES ({marks})',
+        tuple(_sql_value("reading_hypothesis", name, row[name]) for name in names),
+    )
+    before = connection.execute('SELECT * FROM "reading_hypothesis"').fetchall()
+    migrate_2_to_3(connection)
+    try:
+        assert user_version(connection) == 3
+        assert schema_sql(connection) == expected_schema_sql()
+        assert "restriction_note" in application_tables(connection)
+        current = connection.execute('SELECT * FROM "reading_hypothesis"').fetchall()
+        assert len(current) == 1
+        assert tuple(current[0]) == tuple(before[0])
+        empty = connection.execute('SELECT COUNT(*) FROM "restriction_note"').fetchone()
+        assert empty is not None
+        assert tuple(empty) == (0,)
+        connection.execute(
+            'INSERT INTO "restriction_note" ("id", "note", "recorded_at") '
+            "VALUES (?, ?, ?)",
+            (_ROW_ID, "Museum loan. Do not circulate.", "2020-01-01T00:00:00Z"),
+        )
+        with pytest.raises(sqlite3.IntegrityError, match="rejects UPDATE"):
+            connection.execute('UPDATE "restriction_note" SET "note" = "note"')
+        with pytest.raises(sqlite3.IntegrityError, match="rejects DELETE"):
+            connection.execute('DELETE FROM "restriction_note"')
+        names = connection.execute(
+            'SELECT "version", "name" FROM "schema_migration" ORDER BY "version"'
+        ).fetchall()
+        assert [tuple(row) for row in names] == [
+            (1, "migrate_0_to_1"),
+            (2, "migrate_1_to_2"),
+            (3, "migrate_2_to_3"),
+        ]
+        with pytest.raises(StoreError, match="schema version 2"):
+            migrate_2_to_3(connection)
+    finally:
+        connection.close()
+
+
+def test_open_migrates_a_frozen_v2_project_and_rewrites_schema_version(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    root = tmp_path / "v2"
+    connection = _v2_project(root)
+    connection.close()
+    project = open_project(root, **_open_kwargs(home))
+    try:
+        assert user_version(project.connection) == 3
+        assert project.verify() == ()
+        stored = json.loads((root / MANIFEST_NAME).read_text(encoding="utf-8"))
+        assert stored == {"project_id": _ROW_ID, "schema_version": 3}
+        assert project.current_restriction_note() is None
+        first = project.append_restriction_note("First restriction.")
+        second = project.append_restriction_note("Second restriction.")
+        current = project.current_restriction_note()
+        assert current is not None
+        expected = max(
+            (first, second),
+            key=lambda row: (str(row["recorded_at"]), str(row["id"])),
+        )
+        assert current["id"] == expected["id"]
+        assert current["note"] == expected["note"]
+        assert first["id"] != second["id"]
+        with pytest.raises(StoreError, match="empty restriction note"):
+            project.append_restriction_note("")
+        with pytest.raises(sqlite3.IntegrityError, match="rejects UPDATE"):
+            project.connection.execute(
+                'UPDATE "restriction_note" SET "note" = \'other\''
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="rejects DELETE"):
+            project.connection.execute('DELETE FROM "restriction_note"')
+        assert NO_RESTRICTION_NOTE == "No restriction note is stored."
+    finally:
+        project.close()
+
+
+def test_current_restriction_note_is_latest_recorded_at_then_id(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    project = init_project(tmp_path / "project", **_open_kwargs(home))
+    try:
+        assert project.current_restriction_note() is None
+        older = {
+            "id": "00000000-0000-4000-8000-000000000010",
+            "note": "Older note.",
+            "recorded_at": "2020-01-01T00:00:00Z",
+        }
+        same_time_low = {
+            "id": "00000000-0000-4000-8000-000000000011",
+            "note": "Same time, lower id.",
+            "recorded_at": "2021-01-01T00:00:00Z",
+        }
+        same_time_high = {
+            "id": "00000000-0000-4000-8000-000000000012",
+            "note": "Same time, higher id.",
+            "recorded_at": "2021-01-01T00:00:00Z",
+        }
+        project.insert("restriction_note", older)
+        project.insert("restriction_note", same_time_high)
+        project.insert("restriction_note", same_time_low)
+        current = project.current_restriction_note()
+        assert current is not None
+        assert current["id"] == same_time_high["id"]
+        assert current["note"] == "Same time, higher id."
+        assert project.verify() == ()
     finally:
         project.close()

@@ -269,7 +269,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Owning document.** [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md#q-pri-03)
 - **Question.** Do museum or archive agreements need an access-restriction field on a project?
 - **Decision.** A project may store a free-text restriction note. Every export displays that note. When no note is stored, every export states that no restriction note is stored. The note does not block export. There is no structured flag that refuses export until the operator confirms. The storage shape of the note is a later project-format choice. This close-out does not add the field and does not write an export.
-- **Blocks.** Nothing further for the access-restriction policy. No restriction field is stored on this checkout. A later ticket that stores the note is a project-format change.
+- **Blocks.** Nothing further for the access-restriction policy. The note is stored on the project. This checkout still writes no export.
 
 ## Engineering
 

@@ -84,7 +84,7 @@ Each entry stays open while its residual status says open. Some controls are alr
 - **What can go wrong.** A run draws random numbers and does not record the seed.
 - **Consequence.** A ranked list cannot be tied back to source hashes and parameters.
 - **Current mitigation.** A deterministic algorithm omits `random_seed` and records that absence in the reproducibility key. An algorithm that uses randomness must store the seed. Calling an unseeded random generator is a defect. [ADR-0004](adr/0004-immutable-sources-and-provenance.md).
-- **Residual status.** `prw rank --project` writes the rank envelope into the project. A rank without `--project` stays in memory. Open for every path that still keeps the envelope only in memory. The project format is accepted by [ADR-0007](adr/0007-project-persistence.md), which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01). Schema version 2 is the current store. Schema version 1 opens through `migrate_1_to_2`.
+- **Residual status.** `prw rank --project` writes the rank envelope into the project. A rank without `--project` stays in memory. Open for every path that still keeps the envelope only in memory. The project format is accepted by [ADR-0007](adr/0007-project-persistence.md), which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01). Schema version 3 is the current store. Schema version 1 opens through `migrate_1_to_2` and `migrate_2_to_3`. Schema version 2 opens through `migrate_2_to_3`.
 
 ## R-11
 
@@ -99,7 +99,7 @@ Each entry stays open while its residual status says open. Some controls are alr
 - **Class.** Integrity
 - **What can go wrong.** A schema or evidence-semantics change lands without a migration and a review.
 - **Consequence.** Old projects become unreadable, or a status silently changes meaning.
-- **Current mitigation.** Agent rules 12 and 14. A stored project uses `schema_version: 2`. Schema version 1 opens through `migrate_1_to_2`. Open questions that would change semantics stay indexed until an ADR closes them.
+- **Current mitigation.** Agent rules 12 and 14. A stored project uses `schema_version: 3`. Schema version 1 opens through `migrate_1_to_2` and `migrate_2_to_3`. Schema version 2 opens through `migrate_2_to_3`. Open questions that would change semantics stay indexed until an ADR closes them.
 - **Residual status.** Open as a process risk on every later change.
 
 ## R-13

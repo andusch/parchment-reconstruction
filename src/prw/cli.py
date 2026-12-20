@@ -18,7 +18,8 @@ The project format is ADR-0007 option 3. ``project init`` writes
 existing project. ``decide`` records accept, reject, or defer on a
 hypothesis already stored in that project. ``readings add`` appends a
 human reading in that project, and ``readings list`` prints the readings
-it stores. Without ``--project``, rank and
+it stores. ``project restriction`` prints the current free-text restriction
+note, or appends one row. Without ``--project``, rank and
 the other commands stay in memory. This module does not import Qt and does
 not start a worker. ``model fetch`` is the only command that opens a
 network connection.
@@ -191,6 +192,7 @@ from prw.segment import (
     pool_project_id,
 )
 from prw.store import (
+    NO_RESTRICTION_NOTE,
     ProjectStore,
     SyncNotice,
     init_project,
@@ -245,8 +247,8 @@ def _parser() -> argparse.ArgumentParser:
             "character error, machine line detection, language "
             "scoring, language-score quality, the declared weighted "
             "sum, the sync-folder check, "
-            "project init, info, and "
-            "verify, validation decisions on stored hypotheses, and the "
+            "project init, info, verify, and restriction, "
+            "validation decisions on stored hypotheses, and the "
             "pinned model cache. "
             "Command names are unfrozen and are not a stable "
             "interface. The project format is ADR-0007 option 3. "
@@ -347,8 +349,8 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "Write this rank and its validation decisions into an existing "
-            "project. A schema version 1 project is migrated to schema "
-            "version 2 when opened. Omit it and the rank stays in memory."
+            "project. A schema version 1 or 2 project is migrated to schema "
+            "version 3 when opened. Omit it and the rank stays in memory."
         ),
     )
     rank.add_argument(
@@ -543,7 +545,7 @@ def _parser() -> argparse.ArgumentParser:
         required=True,
         help=(
             "Existing project that already stores the hypothesis. "
-            "A schema version 1 project is migrated to schema version 2 "
+            "A schema version 1 or 2 project is migrated to schema version 3 "
             "when opened."
         ),
     )
@@ -582,8 +584,8 @@ def _parser() -> argparse.ArgumentParser:
             type=Path,
             required=True,
             help=(
-                "Existing project. A schema version 1 project is migrated "
-                "to schema version 2 when opened."
+                "Existing project. A schema version 1 or 2 project is migrated "
+                "to schema version 3 when opened."
             ),
         )
     readings_add.add_argument(
@@ -670,7 +672,7 @@ def _parser() -> argparse.ArgumentParser:
     project = commands.add_parser(
         "project",
         help=(
-            "Create, describe, or check a project directory. "
+            "Create, describe, check, or note a project directory. "
             "Unfrozen; not a stable interface."
         ),
     )
@@ -687,10 +689,29 @@ def _parser() -> argparse.ArgumentParser:
         "verify",
         help="Check the manifest, the schema, and original bytes.",
     )
-    for subcommand in (project_init, project_info, project_verify):
+    project_restriction = project_commands.add_parser(
+        "restriction",
+        help=(
+            "Print the current restriction note, or append one. "
+            "An empty --note is refused. Clearing a note is out of scope."
+        ),
+    )
+    for subcommand in (
+        project_init,
+        project_info,
+        project_verify,
+        project_restriction,
+    ):
         subcommand.add_argument("path", type=Path)
         subcommand.add_argument("--export-dir", type=Path, default=None)
         subcommand.add_argument("--model-cache", type=Path, default=None)
+    project_restriction.add_argument(
+        "--note",
+        default=None,
+        help=(
+            "Append this free-text restriction note. Omit it to print the current note."
+        ),
+    )
     project_init.add_argument("--project-id", default=None)
     project_info.add_argument(
         "--decisions",
@@ -2788,7 +2809,13 @@ def _parse_uuid_arg(value: str, label: str) -> uuid.UUID:
 
 
 def _cmd_project(args: argparse.Namespace) -> int:
-    """Run ``project init``, ``info``, or ``verify``. A sync warning does not refuse."""
+    """Run ``project init``, ``info``, ``verify``, or ``restriction``.
+
+    A sync warning does not refuse.
+    """
+    if args.project_command == "restriction" and args.note == "":
+        print("An empty restriction note is refused.", file=sys.stderr)
+        return 2
     try:
         if args.project_command == "init":
             store = init_project(
@@ -2799,15 +2826,20 @@ def _cmd_project(args: argparse.Namespace) -> int:
             record = "ProjectInit"
         else:
             store = open_project(args.path, **_project_check_arguments(args))
-            record = (
-                "ProjectInfo" if args.project_command == "info" else "ProjectVerify"
-            )
+            if args.project_command == "info":
+                record = "ProjectInfo"
+            elif args.project_command == "restriction":
+                record = "ProjectRestriction"
+            else:
+                record = "ProjectVerify"
     except StoreError as exc:
         _emit_sync_notices(_notices_from(exc))
         print(str(exc), file=sys.stderr)
         return 2
     try:
         _emit_sync_notices(store.notices)
+        if args.project_command == "restriction":
+            return _print_restriction(store, args, record)
         if args.project_command == "verify":
             problems = store.verify()
             originals = store.root / "originals"
@@ -2847,6 +2879,40 @@ def _cmd_project(args: argparse.Namespace) -> int:
         return 0
     finally:
         store.close()
+
+
+def _print_restriction(
+    store: ProjectStore, args: argparse.Namespace, record: str
+) -> int:
+    """Print the current restriction note, after appending ``--note`` when set."""
+    try:
+        if args.note is not None:
+            store.append_restriction_note(args.note)
+        current = store.current_restriction_note()
+    except StoreError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    payload: dict[str, Any] = {
+        "record": record,
+        "path": str(store.root),
+        "project_id": store.project_id,
+        "schema_version": SCHEMA_VERSION,
+        "sync": _sync_payload(store.notices),
+    }
+    if current is None:
+        payload["stored"] = False
+        payload["message"] = NO_RESTRICTION_NOTE
+    else:
+        note = current["note"]
+        if not isinstance(note, str):
+            raise StoreError("restriction_note.note is text.")
+        payload["stored"] = True
+        payload["id"] = current["id"]
+        payload["note"] = note
+        payload["recorded_at"] = current["recorded_at"]
+        payload["message"] = note
+    _print_record(payload)
+    return 0
 
 
 def _rank_project_arguments() -> dict[str, Any]:
