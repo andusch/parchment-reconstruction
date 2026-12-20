@@ -177,6 +177,7 @@ class WorkbenchWindow(QMainWindow):
         self._demo: tempfile.TemporaryDirectory[str] | None = None
         self._review_count = HUMAN_REVIEW_COUNT
         self._project: ProjectStore | None = None
+        self._ranked_sources: tuple[Path, ...] = ()
 
         self.banner = BannerCard(REVIEW_BANNER)
         self.canvas = FragmentCanvas()
@@ -503,7 +504,7 @@ class WorkbenchWindow(QMainWindow):
         if project is None:
             return True
         try:
-            write_review_session(project, session)
+            write_review_session(project, session, self._ranked_sources)
         except StoreError as exc:
             self.status_label.setText(str(exc))
             return False
@@ -586,6 +587,7 @@ class WorkbenchWindow(QMainWindow):
             self.status_label.setText(str(exc))
             self.settled.emit()
             return
+        self._ranked_sources = tuple(image.path for image in request.images)
         self._set_busy(True)
         self.status_label.setText("Loading the pool off the UI thread.")
         if self._executor == "process":

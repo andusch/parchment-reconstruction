@@ -5,6 +5,8 @@ exists. Nothing here ranks, opens a project, or imports Qt. A repeated
 write of the same content-derived row keeps the first row. ``started_at``
 is not part of a run id, so a later rank with the same inputs does not
 replace that timestamp. Validation decisions and status events append.
+Each cited source is read, checked against the recorded hash, and stored
+under ``originals/`` by content hash. A checksum mismatch is refused.
 """
 
 from __future__ import annotations
@@ -12,8 +14,11 @@ from __future__ import annotations
 import re
 import uuid
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 from prw.frames import CoordinateFrame
+from prw.identity import hash_value
+from prw.ingest import MAX_INPUT_BYTES
 from prw.joins import EdgeArc, JoinHypothesis, RigidTransform
 from prw.outlines import Fragment, FragmentOutlineRevision
 from prw.pairwise_join import FragmentChords
@@ -27,6 +32,7 @@ from prw.review import (
     ValidationDecision,
 )
 from prw.scale import CalibrationObservation, CalibrationTransform
+from prw.schema import StoreError
 from prw.store import ProjectStore
 
 _DECISION = re.compile(r"\A([1-9][0-9]*)=(accept|reject|defer)\Z")
@@ -114,12 +120,24 @@ def apply_rank_decisions(
         )
 
 
-def write_review_session(store: ProjectStore, session: ReviewSession) -> None:
-    """Insert the session's rows. The same content-derived row stays put."""
+def write_review_session(
+    store: ProjectStore,
+    session: ReviewSession,
+    sources: Sequence[Path],
+) -> None:
+    """Insert the session's rows. The same content-derived row stays put.
+
+    Each cited source is read from ``sources``, its SHA-256 is checked
+    against the recorded hash, and the bytes are stored with
+    ``store_original``. A checksum mismatch raises ``StoreError``.
+    """
     if not isinstance(store, ProjectStore):
         raise TypeError("A rank is written into a ProjectStore.")
     if not isinstance(session, ReviewSession):
         raise TypeError("A stored rank is a ReviewSession.")
+    if isinstance(sources, str | bytes) or not isinstance(sources, Sequence):
+        raise TypeError("Cited sources are paths.")
+    _store_cited_originals(store, session, sources)
     for item in session.materials:
         _insert_material(store, item)
     _insert_run(store, session.algorithm_run())
@@ -159,6 +177,60 @@ def read_decisions(store: ProjectStore) -> tuple[ValidationDecision, ...]:
             )
         )
     return tuple(records)
+
+
+def _cited_hashes(session: ReviewSession) -> frozenset[str]:
+    hashes: set[str] = set(session.algorithm_run().provenance.source_hashes)
+    for item in session.materials:
+        hashes.update(item.envelope.source_hashes)
+        records = item.records
+        if records is None:
+            continue
+        hashes.update(records.edge_run.provenance.source_hashes)
+        if records.source_run is not None:
+            hashes.update(records.source_run.provenance.source_hashes)
+        if records.scale_run is not None:
+            hashes.update(records.scale_run.provenance.source_hashes)
+    hashes.discard("absent")
+    return frozenset(hashes)
+
+
+def _read_cited_source(path: Path) -> bytes:
+    try:
+        with path.open("rb") as handle:
+            data = handle.read(MAX_INPUT_BYTES + 1)
+    except OSError as exc:
+        raise StoreError(f"{path} is not a cited source.") from exc
+    if len(data) > MAX_INPUT_BYTES:
+        raise StoreError(
+            f"The image path exceeds the {MAX_INPUT_BYTES}-byte input cap."
+        )
+    return data
+
+
+def _store_cited_originals(
+    store: ProjectStore,
+    session: ReviewSession,
+    sources: Sequence[Path],
+) -> None:
+    cited = _cited_hashes(session)
+    if not cited:
+        raise StoreError("A stored rank cites at least one source hash.")
+    seen: set[str] = set()
+    for raw in sources:
+        path = Path(raw)
+        data = _read_cited_source(path)
+        presented = hash_value(data)
+        if presented not in cited:
+            raise StoreError(
+                f"{path} does not match a recorded source hash. Presented {presented}."
+            )
+        store.store_original(data)
+        seen.add(presented)
+    missing = cited - seen
+    if missing:
+        listed = ", ".join(sorted(missing))
+        raise StoreError(f"A cited source was not read: {listed}.")
 
 
 def _decision_word(value: str) -> DecisionWord:

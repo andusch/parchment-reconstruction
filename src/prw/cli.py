@@ -1495,7 +1495,8 @@ def _cmd_rank(args: argparse.Namespace) -> int:
         )
         if decisions:
             apply_rank_decisions(session, decisions, decided_at=_utc_now())
-        write_review_session(store, session)
+        sources = tuple(path for path, _label in _image_pairs(args.images))
+        write_review_session(store, session, sources)
         _emit_sync_notices(store.notices)
         _print_ranked(result, ordered, claim, review_count=review_count)
         return 0
