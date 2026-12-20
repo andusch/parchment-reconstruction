@@ -12,7 +12,7 @@ Later changes to this policy require stop-and-ask under the agent rules in [AGEN
 
 The sensitive assets are unpublished source images and the integrity of the evidence chain built from them. Images may be uncatalogued, under a museum or archive agreement, or culturally restricted. Derived hypotheses matter because a silent edit can be mistaken for observation.
 
-Operator names typed into validation records and sidecars are personal data. How exports treat them is [Q-PRI-02](#q-pri-02).
+Operator names typed into validation records and sidecars are personal data. Exports omit actor strings by default, with an opt-in switch to include them ([ADR-0021](adr/0021-export-omits-actor-strings.md), which closes [Q-PRI-02](#q-pri-02)). Actor strings stay stored. This checkout still writes no export.
 
 ## Scope of the threat model
 
@@ -40,7 +40,7 @@ The workbench is a local application. It has no telemetry endpoint and no accoun
 - Exports are labeled as hypotheses and carry epistemic class, text status, and hashes. The scholar chooses what leaves the machine.
 - Source bytes stay immutable. Validation decisions do not overwrite hypotheses. Checksums are verified before use.
 - A project path under a known sync root draws a warning. The app does not refuse to create the project. `prw sync-check PATH` reports a known root ([ADR-0018](adr/0018-sync-root-warning.md)). `prw project init`, `info`, and `verify` run the same check on the project path, and on an export directory or a model-cache path when that path is passed.
-- A museum or archive restriction, if the project must store one, is [Q-PRI-03](#q-pri-03). No such field is defined.
+- A project may store a free-text restriction note. Every export displays that note. The note does not block export ([ADR-0022](adr/0022-free-text-restriction-note.md), which closes [Q-PRI-03](#q-pri-03)). No restriction field is stored on this checkout. This checkout still writes no export.
 
 ## What the local user controls
 
@@ -60,16 +60,14 @@ Closed by [ADR-0018](adr/0018-sync-root-warning.md). Andu decided on 9 December 
 
 Must exports be able to omit operator names?
 
-Names in decisions and sidecars identify who recorded evidence. They are also personal data in a bundle that may be shared.
+Closed by [ADR-0021](adr/0021-export-omits-actor-strings.md). Andu accepted D12 on 2026-12-16 and confirmed the ADR text on 2026-12-20. Exports omit actor strings by default. An opt-in switch includes them. The omitted fields are `ValidationDecision.actor`, `StatusEvent.actor`, `ScholarlyRestoration.actor`, `operator_id`, `session_id`, and `ProtocolException.recorded_by`. Omission drops those fields from the exported records. Stored project rows stay unchanged. The default bundle states that actor strings are omitted. The opt-in bundle states that actor strings are included. The switch name is a later public-API choice. Actor strings stay stored. This close-out does not add an operator name field and does not write an export.
 
-- Options: exports include actor strings; exports have a switch that omits them; actor strings are never stored.
-- Blocks: P8. Until it closes, the data model allows an actor field and this policy treats the name as optional personal data.
+- Blocks: nothing further for the export rule on actor strings. Until an export writer exists, this checkout still writes no bundle.
 
 ### Q-PRI-03
 
 Do museum or archive agreements need an access-restriction field on a project?
 
-Some captures may be stored locally and still be contractually barred from export or from being shown to a wider group.
+Closed by [ADR-0022](adr/0022-free-text-restriction-note.md). Andu accepted D12 on 2026-12-16 and confirmed the ADR text on 2026-12-20. A project may store a free-text restriction note. Every export displays that note. When no note is stored, every export states that no restriction note is stored. The note does not block export. There is no structured flag that refuses export until the operator confirms. The operator remains responsible for the agreement. Displaying the note is the control. The storage shape of the note is a later project-format choice. This close-out does not add the field and does not write an export.
 
-- Options: no field, with restrictions handled outside the tool; a free-text restriction note that export must display; a structured flag that blocks export until the operator confirms.
-- Blocks: any P8 access-control behavior. No restriction field is stored.
+- Blocks: nothing further for the access-restriction policy. No restriction field is stored on this checkout. A later ticket that stores the note is a project-format change.

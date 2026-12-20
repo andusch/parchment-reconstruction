@@ -19,7 +19,7 @@ Neither type collapses epistemic class, text status, or hypothesis labels into o
 ## Consequences
 
 - Q-PRD-05 is closed.
-- P8 still depends on the privacy questions for operator names and access restrictions.
+- [Q-PRI-02](../OPEN_QUESTIONS.md#q-pri-02) is closed by [ADR 0021](0021-export-omits-actor-strings.md). [Q-PRI-03](../OPEN_QUESTIONS.md#q-pri-03) is closed by [ADR 0022](0022-free-text-restriction-note.md). This record stays Accepted. Export types are unchanged.
 - A metadata-only bundle is not evidence that the bytes were checked.
 
 ## Related

@@ -121,6 +121,17 @@ def test_adr_decision_status_stays_put() -> None:
             assert status == "- Status: Proposed", rel
         else:
             assert status == "- Status: Accepted", rel
+    for rel in (
+        "docs/adr/0021-export-omits-actor-strings.md",
+        "docs/adr/0022-free-text-restriction-note.md",
+        "docs/adr/0023-unlabeled-gap-markers.md",
+        "docs/adr/0024-restoration-authoring-out-of-p8-v1.md",
+    ):
+        assert _status_line(rel) == "- Status: Accepted", rel
+    assert "| Export omits actor strings by default | Accepted |" in index
+    assert "| Free-text restriction note on export | Accepted |" in index
+    assert "| Export emits unlabeled gap markers | Accepted |" in index
+    assert "| Scholarly restoration authoring is out of P8 v1 | Accepted |" in index
 
 
 def test_risk_residuals_do_not_wait_on_finished_phases() -> None:

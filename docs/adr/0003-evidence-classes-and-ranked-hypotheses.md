@@ -17,7 +17,7 @@ A reading stores `producer` as `human`, `machine`, or `imported`. The stored gra
 
 - User-facing text presents rank, text status, and epistemic class.
 - No field is named `truth`, `correct_join`, `original_text`, or unlabeled `confidence`.
-- A gap is a `GapRegion` on a page hypothesis. What that region denotes remains [Q-SCI-13](../DATA_MODEL.md#q-sci-13).
+- A gap is a `GapRegion` on a page hypothesis. What that region denotes remains [Q-SCI-13](../DATA_MODEL.md#q-sci-13). Export emits unlabeled gap markers ([ADR 0023](0023-unlabeled-gap-markers.md)).
 - Renaming `ocr_inferred` is an evidence-semantics change and requires stop-and-ask.
 
 ## Related
