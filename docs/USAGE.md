@@ -3,7 +3,7 @@
 - Status: Active
 - Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 
-This guide runs the commands that exist in version `0.0.0`. The headless console is `prw`. The review window is `prw-review`. The workbench window is `prw-workbench`. Command names and flags are unfrozen. They are not a stable interface. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3: SQLite records and content-addressed originals. `prw project init` writes that directory. `prw rank --project` writes that rank and its validation decisions into an existing project. `prw decide` appends one decision on a hypothesis that project already stores. `prw readings add` appends a human reading in that project. `prw readings list` prints the readings it stores. Without `--project`, rank and the other commands stay in memory.
+This guide runs the commands that exist in version `0.0.0`. The headless console is `prw`. The review window is `prw-review`. The workbench window is `prw-workbench`. Command names and flags are unfrozen. They are not a stable interface. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3: SQLite records and content-addressed originals. `prw project init` writes that directory. `prw rank --project` writes that rank and its validation decisions into an existing project. `prw decide` appends one decision on a hypothesis that project already stores. `prw readings add` appends a human reading in that project. `prw readings list` prints the readings it stores. `prw project restriction` prints or appends the free-text restriction note. Without `--project`, rank and the other commands stay in memory.
 
 Terms are defined in the [glossary](DATA_MODEL.md#glossary). A ranked row is a hypothesis. The first row is the highest score in that list.
 
@@ -558,20 +558,27 @@ The check is best effort. On macOS it looks at `~/Library/Mobile Documents`, eac
 
 ## 17. Create a project directory
 
-`project` writes a directory the operator chooses. `init` creates `manifest.json`, `records.sqlite`, and `originals/`. `info` reads the project id and schema version. `verify` checks the manifest, the schema, and the bytes under `originals/`. `info --decisions` also prints stored join ids and validation decisions. `rank --project` is the rank command that opens a project. The review window stays in memory. The workbench default launch has no project.
+`project` writes a directory the operator chooses. `init` creates `manifest.json`, `records.sqlite`, and `originals/`. `info` reads the project id and schema version. `verify` checks the manifest, the schema, and the bytes under `originals/`. `info --decisions` also prints stored join ids and validation decisions. `restriction` prints the current restriction note, or states that no restriction note is stored. `restriction --note TEXT` appends one row. An empty `--note` is refused. Clearing a note is out of scope. The note does not block export. `rank --project` is the rank command that opens a project. The review window stays in memory. The workbench default launch has no project.
 
 ```bash
 uv run prw project init "$DEMO/project"
 uv run prw project verify "$DEMO/project"
 ```
 
-Exit `0` for both. `init` has `record` `ProjectInit` and `schema_version` `2`. `verify` has `record` `ProjectVerify`, `ok` true, and `problems` an empty array. `manifest.json` and `records.sqlite` exist. `originals/` exists and is empty until an original is stored. Opening a project whose `schema_version` is `1` runs `migrate_1_to_2` and rewrites the manifest to `2`. The version 1 rows stay.
+Exit `0` for both. `init` has `record` `ProjectInit` and `schema_version` `3`. `verify` has `record` `ProjectVerify`, `ok` true, and `problems` an empty array. `manifest.json` and `records.sqlite` exist. `originals/` exists and is empty until an original is stored. Opening a project whose `schema_version` is `1` runs `migrate_1_to_2` and `migrate_2_to_3` and rewrites the manifest to `3`. Opening a project whose `schema_version` is `2` runs `migrate_2_to_3` and rewrites the manifest to `3`. Earlier rows stay.
+
+```bash
+uv run prw project restriction "$DEMO/project"
+uv run prw project restriction "$DEMO/project" --note "Museum loan. Do not circulate."
+```
+
+The first command exits `0`. `record` is `ProjectRestriction`. `stored` is false. `message` is `No restriction note is stored.` The second command exits `0`, appends one row, and prints that note. A later `restriction` without `--note` prints the latest row. An empty `--note` exits `2`.
 
 stderr is the sync-folder check. When nothing matches, the line is `No known sync folder detected. That does not make the folder safe.` When the path is inside a known root, the line is `This folder is inside NAME. Unpublished images may upload. Choose another folder if that is not intended.` The command still exits `0`. It does not refuse.
 
 `--export-dir` and `--model-cache` run the same check on those paths. They do not create the paths, an export, or a model cache. Omit them and only the project path is checked.
 
-`info` prints `record` `ProjectInfo` and `table_count` `27`. Opening a directory that is not a project exits `2`.
+`info` prints `record` `ProjectInfo` and `table_count` `28`. Opening a directory that is not a project exits `2`.
 
 ## 18. Model weights
 
@@ -594,7 +601,7 @@ Line detection uses the segmenter bundled with locked Kraken 7.1.1. That choice 
 
 ## 19. Record a validation decision
 
-`decide` appends `accept`, `reject`, or `defer` on one hypothesis id already stored in a project. A schema version 1 project is migrated to schema version 2 when opened. The actor is `local-operator`. The hypothesis row is not rewritten. Its epistemic class stays what it was. Accepting a reading does not change that class or a grapheme's text status. Every join stays a hypothesis. Rank 1 is not a mate.
+`decide` appends `accept`, `reject`, or `defer` on one hypothesis id already stored in a project. A schema version 1 or 2 project is migrated to schema version 3 when opened. The actor is `local-operator`. The hypothesis row is not rewritten. Its epistemic class stays what it was. Accepting a reading does not change that class or a grapheme's text status. Every join stays a hypothesis. Rank 1 is not a mate.
 
 ```bash
 uv run prw decide \

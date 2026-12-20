@@ -64,7 +64,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Rank assemblies](./assembly-rank.md) covers physical assembly order and a rejected `--claimed-ppi`.
 - [Write placement error](./placement-error.md) covers the first placement-error report and a rejected `--claimed-ppi`.
 - [Write join presence](./join-presence.md) covers the first end-to-end join-presence report and a rejected `--claimed-ppi`.
-- [Create a project](./project-store.md) covers a clean init and verify, and a Dropbox warning for the project, an export directory, and a model cache. It does not create the extra paths.
+- [Create a project](./project-store.md) covers a clean init and verify, a Dropbox warning for the project, an export directory, and a model cache, and the restriction note read and append. It does not create the extra paths.
 - [Record provenance](./provenance-envelope.md) covers a deterministic envelope, a seeded envelope, and a rejected parameter.
 - [Recognize a line](./recognize-line.md) covers a missing weight path and a missing htr group. It does not download weights.
 - [Report character error](./character-error.md) covers the frozen synthetic line fixture, the first character-error report, and a missing weight path. It does not download weights.

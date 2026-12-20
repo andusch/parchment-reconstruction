@@ -46,8 +46,9 @@ src = ["src", "tests"]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
-# Frozen schema version 1 DDL. The text is the migration source, not prose.
+# Frozen schema version 1 and 2 DDL. The text is the migration source, not prose.
 "src/prw/schema_v1.py" = ["E501"]
+"src/prw/schema_v2.py" = ["E501"]
 
 [tool.mypy]
 strict = true

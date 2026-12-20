@@ -1,6 +1,6 @@
 """Frozen schema version 1 DDL.
 
-``migrate_0_to_1`` executes this text. Schema version 2 does not edit it.
+``migrate_0_to_1`` executes this text. Later schema versions do not edit it.
 """
 
 from __future__ import annotations

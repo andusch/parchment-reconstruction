@@ -40,7 +40,7 @@ The workbench is a local application. It has no telemetry endpoint and no accoun
 - Exports are labeled as hypotheses and carry epistemic class, text status, and hashes. The scholar chooses what leaves the machine.
 - Source bytes stay immutable. Validation decisions do not overwrite hypotheses. Checksums are verified before use.
 - A project path under a known sync root draws a warning. The app does not refuse to create the project. `prw sync-check PATH` reports a known root ([ADR-0018](adr/0018-sync-root-warning.md)). `prw project init`, `info`, and `verify` run the same check on the project path, and on an export directory or a model-cache path when that path is passed.
-- A project may store a free-text restriction note. Every export displays that note. The note does not block export ([ADR-0022](adr/0022-free-text-restriction-note.md), which closes [Q-PRI-03](#q-pri-03)). No restriction field is stored on this checkout. This checkout still writes no export.
+- A project may store a free-text restriction note. Every export displays that note. The note does not block export ([ADR-0022](adr/0022-free-text-restriction-note.md), which closes [Q-PRI-03](#q-pri-03)). The note is stored as an append-only `restriction_note` row. This checkout still writes no export.
 
 ## What the local user controls
 
@@ -70,4 +70,4 @@ Do museum or archive agreements need an access-restriction field on a project?
 
 Closed by [ADR-0022](adr/0022-free-text-restriction-note.md). Andu accepted D12 on 2026-12-16 and confirmed the ADR text on 2026-12-20. A project may store a free-text restriction note. Every export displays that note. When no note is stored, every export states that no restriction note is stored. The note does not block export. There is no structured flag that refuses export until the operator confirms. The operator remains responsible for the agreement. Displaying the note is the control. The storage shape of the note is a later project-format choice. This close-out does not add the field and does not write an export.
 
-- Blocks: nothing further for the access-restriction policy. No restriction field is stored on this checkout. A later ticket that stores the note is a project-format change.
+- Blocks: nothing further for the access-restriction policy. The note is stored on the project. This checkout still writes no export.

@@ -141,7 +141,7 @@ def _refuse_role(kind: str, names: tuple[str, ...]) -> None:
 
 
 def schema_column_names() -> tuple[str, ...]:
-    """Column names in the logical schema version 2 CREATE TABLE statements."""
+    """Column names in the logical schema version 3 CREATE TABLE statements."""
     declared: list[str] = ["version", "name"]
     for table in TABLES:
         declared.append("id")

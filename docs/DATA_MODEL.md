@@ -2,10 +2,10 @@
 
 - Status: Active
 - Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
-- Schema version: `2` (described; stored in `manifest.json` when a project exists)
+- Schema version: `3` (described; stored in `manifest.json` when a project exists)
 - Open-question index: [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 
-A stored project writes `schema_version: 1` and `project_id` in `manifest.json`. Records live in `records.sqlite` through the standard-library `sqlite3` module, one table per entity below. `originals/` stores the authoritative bytes. The file name is the lowercase SHA-256 hex digest, and the path does not encode a join, a page, or a reading. `observations/`, `runs/`, `validations/`, and `exports/` are directories in the accepted layout. Schema version 1 does not write records into them. `migrate_0_to_1` creates the tables on an empty database: SQLite `user_version` 0 and no application tables. Triggers reject UPDATE and DELETE on the hypothesis tables and on the other evidence tables. A later change is a migration from version `1`, with migration tests. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3, which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01). Schema version 1 does not add `supersedes_id` or `text_line_id` on readings, operator or session columns on assemblies, or a working-reconstruction table. `migrate_1_to_2` is the one migration from that frozen version 1 DDL to schema version 2. It adds those optional reading fields, optional `supersedes_id`, `operator_id`, and `session_id` on assemblies, and a `WorkingReconstruction` table. A new project runs `migrate_0_to_1` and then `migrate_1_to_2`, and `manifest.json` records `schema_version: 2`. Opening a schema version 1 project runs `migrate_1_to_2` and rewrites `schema_version` to `2`. Version 1 rows stay. Their new columns are absent. An absent field is omitted from a content id. It is not stored as null in that id. Triggers reject UPDATE and DELETE on `working_reconstruction` the same way they do on the other hypothesis tables. A later interface that names the row says `Working reconstruction (hypothesis): NAME`.
+A stored project writes `schema_version: 3` and `project_id` in `manifest.json`. Records live in `records.sqlite` through the standard-library `sqlite3` module, one table per entity below. `originals/` stores the authoritative bytes. The file name is the lowercase SHA-256 hex digest, and the path does not encode a join, a page, or a reading. `observations/`, `runs/`, `validations/`, and `exports/` are directories in the accepted layout. Schema version 1 does not write records into them. `migrate_0_to_1` creates the tables on an empty database: SQLite `user_version` 0 and no application tables. Triggers reject UPDATE and DELETE on the hypothesis tables and on the other evidence tables. A later change is a migration from version `1`, with migration tests. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3, which closes [Q-ENG-01](ARCHITECTURE.md#q-eng-01). Schema version 1 does not add `supersedes_id` or `text_line_id` on readings, operator or session columns on assemblies, or a working-reconstruction table. `migrate_1_to_2` is the one migration from that frozen version 1 DDL to schema version 2. It adds those optional reading fields, optional `supersedes_id`, `operator_id`, and `session_id` on assemblies, and a `WorkingReconstruction` table. Schema version 2 does not add a `restriction_note` table. `migrate_2_to_3` adds that append-only table. Each row stores a random UUID, the free-text note, and `recorded_at` in UTC ISO-8601. Triggers reject UPDATE and DELETE. The current note is the latest row by `recorded_at`, then by id. A project with no row has no stored note. `manifest.json` keeps exactly `project_id` and `schema_version`. A new project runs `migrate_0_to_1`, `migrate_1_to_2`, and `migrate_2_to_3`, and `manifest.json` records `schema_version: 3`. Opening a schema version 1 project runs `migrate_1_to_2` and then `migrate_2_to_3` and rewrites `schema_version` to `3`. Opening a schema version 2 project runs `migrate_2_to_3` and rewrites `schema_version` to `3`. Version 1 rows stay. Their new columns are absent. An absent field is omitted from a content id. It is not stored as null in that id. Triggers reject UPDATE and DELETE on `working_reconstruction` the same way they do on the other hypothesis tables. A later interface that names the row says `Working reconstruction (hypothesis): NAME`.
 
 `fragment.project_id`, `coordinate_frame.origin`, and `grapheme_hypothesis.position` are stored because those id rules already use them. `position` is a zero-based grapheme index, not a line-order index. After ingest, the `originals/` copy is the authoritative byte source.
 
@@ -15,7 +15,7 @@ Every content-derived id is a UUIDv5 as in RFC 4122. The namespace is the URL na
 
 A completed `AlgorithmRun.id` is that UUIDv5 over this array: `completed`, `algorithm_name`, `algorithm_version`, `code_version`, `parameter_hash`, `model_hash`, the source hashes sorted lexicographically, and the seed or the token `absent`. `model_hash` in that array is `sha256:` plus lowercase hexadecimal, or `absent`. A cancelled or failed run uses the same array with its status word in place of `completed`, and with `attempt_id` inserted after the status word. `attempt_id` is a random UUID stored only on that non-completed run. It is not part of the reproducibility key. A later completed run of the same inputs has a different id, and the failed row stays stored. A second completed execution of the same inputs reproduces the completed id and does not insert another row. Timestamps are not in the array. The row is written once with its final status. Status is not rewritten.
 
-A derived row whose id includes a run stores that `run_id` on the row. A derived row with no run omits the run id from its id input. Random UUIDs are only for sessions, validation decisions, status events, protocol events, and the `attempt_id` of a non-completed run. They are never the id of a derived artifact.
+A derived row whose id includes a run stores that `run_id` on the row. A derived row with no run omits the run id from its id input. Random UUIDs are only for sessions, validation decisions, status events, protocol events, restriction notes, and the `attempt_id` of a non-completed run. They are never the id of a derived artifact.
 
 A value that is a position, a length, or a polygon names its `CoordinateFrame`. Frames are never mixed in one field. Frames name coordinate systems. They do not store transforms. Transforms live on placements and on calibrations.
 
@@ -512,6 +512,16 @@ A named hypothesis. It cites one assembly id, the head of a revision chain, and 
 | `created_at` | UTC ISO-8601 timestamp. Not hashed |
 
 Status goes through `StatusEvent`. This record does not decide whether the cited assembly may be `contested`.
+
+### RestrictionNote
+
+A free-text restriction note stored on the project ([ADR-0022](adr/0022-free-text-restriction-note.md)). The note does not block export. There is no blocking flag. A change appends a new row. Clearing a note is a later decision. The current note is the latest row by `recorded_at`, then by `id`. No row means no stored note.
+
+| Field | Required content |
+| --- | --- |
+| `id` | Random UUID |
+| `note` | Free text |
+| `recorded_at` | UTC ISO-8601 timestamp |
 
 ### ScreeningEvent
 

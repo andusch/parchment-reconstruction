@@ -83,6 +83,12 @@ def test_help_names_the_commands() -> None:
     info_help = _run("project", "info", "--help")
     assert info_help.returncode == 0
     assert "--decisions" in info_help.stdout
+    restriction_help = _run("project", "restriction", "--help")
+    assert restriction_help.returncode == 0
+    assert "--note" in restriction_help.stdout
+    project_help = _run("project", "--help")
+    assert project_help.returncode == 0
+    assert "restriction" in project_help.stdout
 
 
 def test_cli_imports_no_qt() -> None:
@@ -1799,7 +1805,7 @@ def test_project_init_then_verify(tmp_path: Path) -> None:
     assert init.returncode == 0, init.stderr
     created = json.loads(init.stdout)
     assert created["record"] == "ProjectInit"
-    assert created["schema_version"] == 2
+    assert created["schema_version"] == 3
     assert "No known sync folder detected" in init.stderr
     assert not export_dir.exists()
     assert not cache.exists()
@@ -1824,4 +1830,81 @@ def test_project_init_then_verify(tmp_path: Path) -> None:
         env=env,
     )
     assert info.returncode == 0, info.stderr
-    assert json.loads(info.stdout)["table_count"] == 27
+    assert json.loads(info.stdout)["table_count"] == 28
+    empty_note = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "prw.cli",
+            "project",
+            "restriction",
+            str(project),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+    assert empty_note.returncode == 0, empty_note.stderr
+    absent = json.loads(empty_note.stdout)
+    assert absent["record"] == "ProjectRestriction"
+    assert absent["stored"] is False
+    assert absent["message"] == "No restriction note is stored."
+    refused = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "prw.cli",
+            "project",
+            "restriction",
+            str(project),
+            "--note",
+            "",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+    assert refused.returncode == 2
+    assert "empty restriction note" in refused.stderr
+    written = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "prw.cli",
+            "project",
+            "restriction",
+            str(project),
+            "--note",
+            "Museum loan. Do not circulate.",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+    assert written.returncode == 0, written.stderr
+    stored_note = json.loads(written.stdout)
+    assert stored_note["record"] == "ProjectRestriction"
+    assert stored_note["stored"] is True
+    assert stored_note["note"] == "Museum loan. Do not circulate."
+    assert stored_note["message"] == "Museum loan. Do not circulate."
+    read_back = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "prw.cli",
+            "project",
+            "restriction",
+            str(project),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+    assert read_back.returncode == 0, read_back.stderr
+    current = json.loads(read_back.stdout)
+    assert current["note"] == "Museum loan. Do not circulate."
+    assert current["id"] == stored_note["id"]

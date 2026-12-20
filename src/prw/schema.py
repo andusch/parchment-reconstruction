@@ -1,10 +1,12 @@
-"""Schema version 2 for the project store.
+"""Schema version 3 for the project store.
 
-Schema version 1 is the frozen DDL in ``prw.schema_v1``. This module is the
-current row shape. ``migrate_1_to_2`` adds the columns and the table that
-version 1 does not have: optional ``supersedes_id`` and ``text_line_id`` on
-readings, optional ``supersedes_id``, ``operator_id``, and ``session_id`` on
-assemblies, and ``working_reconstruction``.
+Schema version 1 is the frozen DDL in ``prw.schema_v1``. Schema version 2 is
+the frozen DDL in ``prw.schema_v2``. This module is the current row shape.
+``migrate_1_to_2`` adds the columns and the table that version 1 does not
+have: optional ``supersedes_id`` and ``text_line_id`` on readings, optional
+``supersedes_id``, ``operator_id``, and ``session_id`` on assemblies, and
+``working_reconstruction``. ``migrate_2_to_3`` adds the append-only
+``restriction_note`` table.
 
 Three columns are the id inputs the data model already describes and the
 entity tables there do not list as their own rows: ``fragment.project_id``,
@@ -21,7 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 RECORDS_DB = "records.sqlite"
 MANIFEST_NAME = "manifest.json"
 ORIGINALS_DIR = "originals"
@@ -464,6 +466,13 @@ TABLES: tuple[Table, ...] = (
         hypothesis=True,
     ),
     _table(
+        "restriction_note",
+        (
+            _column("note", "text"),
+            _column("recorded_at", "timestamp"),
+        ),
+    ),
+    _table(
         "screening_event",
         (
             _column("hypothesis_id", "uuid"),
@@ -573,11 +582,12 @@ def _migration_table_sql() -> str:
 
 
 def statements() -> tuple[str, ...]:
-    """Return logical CREATE statements for schema version 2.
+    """Return logical CREATE statements for schema version 3.
 
     ``migrate_0_to_1`` executes the frozen version 1 text. ``migrate_1_to_2``
     appends columns, so ``sqlite_master`` for those two tables is not this
-    text. Column names still match ``TABLES``.
+    text. Column names still match ``TABLES``. ``migrate_2_to_3`` adds
+    ``restriction_note``.
     """
     created = [_migration_table_sql()]
     created.extend(create_table_sql(table) for table in TABLES)

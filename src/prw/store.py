@@ -21,7 +21,7 @@ import unicodedata
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -35,9 +35,11 @@ from prw.identity import (
 )
 from prw.migrate import (
     SCHEMA_V1,
+    SCHEMA_V2,
     expected_schema_sql,
     migrate,
     migrate_1_to_2,
+    migrate_2_to_3,
     schema_sql,
     user_version,
 )
@@ -63,6 +65,8 @@ from prw.syncroot import (
 
 _HEX_NAME = re.compile(r"^[0-9a-f]{64}\Z")
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}\Z")
+NO_RESTRICTION_NOTE = "No restriction note is stored."
+_OPEN_SCHEMA_VERSIONS = frozenset({SCHEMA_V1, SCHEMA_V2, SCHEMA_VERSION})
 
 SyncRole = Literal["project", "export", "model-cache"]
 SqlValue = str | int | float | None
@@ -110,7 +114,7 @@ def init_project(
     export_dir: Path | None = None,
     model_cache: Path | None = None,
 ) -> ProjectStore:
-    """Create a schema-version-1 project in an empty directory."""
+    """Create a schema-version-3 project in an empty directory."""
     notices = sync_notices(
         path,
         home=home,
@@ -136,7 +140,7 @@ def open_project(
     export_dir: Path | None = None,
     model_cache: Path | None = None,
 ) -> ProjectStore:
-    """Open a schema-version-1 project. A different version is refused."""
+    """Open a project. Schema versions 1 and 2 migrate to schema version 3."""
     notices = sync_notices(
         path,
         home=home,
@@ -236,12 +240,46 @@ class ProjectStore:
         problems.extend(_verify_layout(self.root))
         problems.extend(_verify_manifest(self.root, self.project_id))
         if user_version(self.connection) != SCHEMA_VERSION:
-            problems.append("records.sqlite user_version is not 2.")
+            problems.append("records.sqlite user_version is not 3.")
         if schema_sql(self.connection) != expected_schema_sql():
-            problems.append("records.sqlite schema is not version 2.")
+            problems.append("records.sqlite schema is not version 3.")
         problems.extend(_verify_original_files(self.root))
         problems.extend(_verify_source_rows(self.connection, self.root))
         return tuple(problems)
+
+    def append_restriction_note(self, note: str) -> dict[str, object]:
+        """Append one restriction-note row and return it.
+
+        An empty note is refused. Clearing a stored note is out of scope.
+        """
+        if not isinstance(note, str) or note == "":
+            raise StoreError("An empty restriction note is refused.")
+        row: dict[str, object] = {
+            "id": str(uuid.uuid4()),
+            "note": note,
+            "recorded_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        self.insert("restriction_note", row)
+        return row
+
+    def current_restriction_note(self) -> dict[str, object] | None:
+        """Return the latest restriction-note row, or ``None`` when none is stored.
+
+        The current note is the latest row by ``recorded_at``, then by ``id``.
+        """
+        found = self.connection.execute(
+            'SELECT "id" FROM "restriction_note" '
+            'ORDER BY "recorded_at" DESC, "id" DESC LIMIT 1'
+        ).fetchone()
+        if found is None:
+            return None
+        row_id = found[0]
+        if not isinstance(row_id, str):
+            raise StoreError("restriction_note.id is a UUID.")
+        stored = self.fetch("restriction_note", row_id)
+        if stored is None:
+            raise StoreError("The current restriction note is missing.")
+        return stored
 
 
 def _notice(role: SyncRole, path: Path, match: SyncRootMatch | None) -> SyncNotice:
@@ -290,8 +328,8 @@ def _open_project(path: Path, notices: tuple[SyncNotice, ...]) -> ProjectStore:
         raise StoreError("The project path is not a directory.")
     root = path.resolve()
     project_id, manifest_version = _read_manifest(root)
-    if manifest_version not in {SCHEMA_V1, SCHEMA_VERSION}:
-        raise StoreError("manifest.json schema_version is not 1 or 2.")
+    if manifest_version not in _OPEN_SCHEMA_VERSIONS:
+        raise StoreError("manifest.json schema_version is not 1, 2, or 3.")
     database = root / RECORDS_DB
     if not database.is_file():
         raise StoreError("The project has no records.sqlite.")
@@ -308,11 +346,14 @@ def _migrate_open(connection: sqlite3.Connection, root: Path, project_id: str) -
     version = user_version(connection)
     if version == SCHEMA_V1:
         migrate_1_to_2(connection)
+        version = SCHEMA_V2
+    if version == SCHEMA_V2:
+        migrate_2_to_3(connection)
         _overwrite_manifest(root, project_id)
         return
     if version == SCHEMA_VERSION:
         if schema_sql(connection) != expected_schema_sql():
-            raise StoreError("records.sqlite schema is not version 2.")
+            raise StoreError("records.sqlite schema is not version 3.")
         if _read_manifest(root)[1] != SCHEMA_VERSION:
             _overwrite_manifest(root, project_id)
         return
@@ -594,9 +635,9 @@ def _read_manifest(root: Path) -> tuple[str, int]:
         raise StoreError("manifest.json records project_id and schema_version.")
     schema_version = loaded["schema_version"]
     if isinstance(schema_version, bool) or not isinstance(schema_version, int):
-        raise StoreError("manifest.json schema_version is 1 or 2.")
-    if schema_version not in {SCHEMA_V1, SCHEMA_VERSION}:
-        raise StoreError("manifest.json schema_version is not 1 or 2.")
+        raise StoreError("manifest.json schema_version is 1, 2, or 3.")
+    if schema_version not in _OPEN_SCHEMA_VERSIONS:
+        raise StoreError("manifest.json schema_version is not 1, 2, or 3.")
     project_id = loaded["project_id"]
     if not isinstance(project_id, str):
         raise StoreError("manifest.json project_id is a UUID.")
@@ -607,7 +648,7 @@ def _read_manifest(root: Path) -> tuple[str, int]:
 def _load_manifest(root: Path) -> str:
     project_id, schema_version = _read_manifest(root)
     if schema_version != SCHEMA_VERSION:
-        raise StoreError("manifest.json schema_version is not 2.")
+        raise StoreError("manifest.json schema_version is not 3.")
     return project_id
 
 
