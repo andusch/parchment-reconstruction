@@ -3,7 +3,9 @@
 ``harvest`` writes a synthetic leaf, then runs the same in-process steps the
 ``prw rank`` and ``prw assemble`` commands run: segment, scale, trace chords,
 propose joins, search assemblies, record decisions, and store a line reading.
-It returns every record those steps produced. No record is written by hand.
+It returns every record those steps produced. Gap regions and scholarly
+restorations are built in memory for the codec round trip. They are not
+written to a project.
 
 Run it as a script for the demonstration::
 
@@ -35,6 +37,7 @@ from prw.codec import (
 )
 from prw.edge_chord import ChordEdges, EdgeChordLog
 from prw.frames import CoordinateFrame, PageFrame
+from prw.gaps import GapRegion
 from prw.identity import URL_NAMESPACE, content_id, hash_value
 from prw.ingest import IntegrityFailure, VerifiedBytes, ingest_bytes
 from prw.pairwise_join import FragmentChords, PairwiseJoinLog, PairwiseJoins
@@ -44,6 +47,7 @@ from prw.reconstructions import (
     WorkingReconstruction,
     renamed_working_reconstruction,
 )
+from prw.restorations import ScholarlyRestoration
 from prw.review import (
     PoolImage,
     RankRequest,
@@ -405,6 +409,46 @@ def harvest(workdir: Path) -> Harvest:
             session_id="session-1",
             supersedes_id=None,
             created_at=RECORDED,
+        ),
+    )
+    assembly = search.assemblies[0]
+    human_gap = GapRegion.create(
+        assembly_id=assembly.id,
+        geometry=((0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (0.0, 3.0)),
+        extent=((0.0, 0.0), (4.0, 3.0)),
+        uncertainty=0.2,
+        frame_id=page_frame.id,
+        producer="human",
+    )
+    machine_gap = GapRegion.create(
+        assembly_id=assembly.id,
+        geometry=((1.0, 1.0), (2.0, 1.0), (2.0, 2.0)),
+        extent={"width": 1.0, "height": 1.0},
+        uncertainty=0.1,
+        frame_id=page_frame.id,
+        producer="machine",
+        run_id=search.run.id,
+    )
+    keep(
+        human_gap,
+        machine_gap,
+        ScholarlyRestoration.create(
+            supplied_content="\u03b1",
+            gap_region_ids=(human_gap.id,),
+            grapheme_ids=(stored.graphemes[0].id,),
+            cited_hypothesis_ids=(assembly.id,),
+            producer="human",
+            actor="local-operator",
+            created_at=RECORDED,
+        ),
+        ScholarlyRestoration.create(
+            supplied_content="\u03b2",
+            gap_region_ids=(),
+            grapheme_ids=(),
+            cited_hypothesis_ids=(),
+            producer="imported",
+            actor="local-operator",
+            created_at=LATER,
         ),
     )
     return Harvest(

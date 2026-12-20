@@ -36,6 +36,7 @@ from collections.abc import Callable
 from typing import Any, Final, Literal, get_args, get_origin, get_type_hints
 
 from prw.frames import CoordinateFrame, PageFrame
+from prw.gaps import GapRegion, JsonValue
 from prw.identity import canonical_json_bytes
 from prw.ingest import IntegrityFailure, VerifiedBytes
 from prw.joins import EdgeArc, JoinHypothesis, RigidTransform
@@ -49,6 +50,7 @@ from prw.provenance import (
 )
 from prw.readings import GraphemeHypothesis, ReadingHypothesis
 from prw.reconstructions import WorkingReconstruction
+from prw.restorations import ScholarlyRestoration
 from prw.review import ValidationDecision
 from prw.scale import CalibrationObservation, CalibrationTransform
 from prw.screening import ScreeningEvent
@@ -77,6 +79,8 @@ type Record = (
     | StatusEvent
     | ValidationDecision
     | WorkingReconstruction
+    | GapRegion
+    | ScholarlyRestoration
 )
 
 
@@ -135,6 +139,14 @@ def _reconstruction_name(record: WorkingReconstruction) -> object:
     return record.id_inputs()
 
 
+def _gap_name(record: GapRegion) -> object:
+    return record.id_inputs()
+
+
+def _restoration_content_name(record: ScholarlyRestoration) -> object:
+    return record.id_inputs()
+
+
 _KINDS: Final[tuple[_Kind, ...]] = (
     _Kind("verified_bytes", VerifiedBytes, _content_hash_name),
     _Kind("integrity_failure", IntegrityFailure, None),
@@ -158,6 +170,8 @@ _KINDS: Final[tuple[_Kind, ...]] = (
     _Kind("status_event", StatusEvent, None),
     _Kind("validation_decision", ValidationDecision, None),
     _Kind("working_reconstruction", WorkingReconstruction, _reconstruction_name),
+    _Kind("gap_region", GapRegion, _gap_name),
+    _Kind("scholarly_restoration", ScholarlyRestoration, _restoration_content_name),
 )
 
 _BY_NAME: Final[dict[str, _Kind]] = {item.name: item for item in _KINDS}
@@ -239,6 +253,8 @@ def _plain(value: object) -> object:
             item.name: _plain(getattr(value, item.name))
             for item in dataclasses.fields(value)
         }
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items()}
     if isinstance(value, tuple | list):
         return [_plain(item) for item in value]
     return value
@@ -315,6 +331,10 @@ def _is_number(value: object) -> bool:
 
 
 def _decode_value(hint: Any, value: object, where: str) -> Any:
+    if hint is JsonValue or (
+        isinstance(hint, typing.TypeAliasType) and hint.__name__ == "JsonValue"
+    ):
+        return _decode_json(value, where)
     if isinstance(hint, typing.TypeAliasType):
         return _decode_value(hint.__value__, value, where)
     origin = get_origin(hint)
@@ -353,6 +373,33 @@ def _decode_value(hint: Any, value: object, where: str) -> Any:
 
 def _is_number_arm(hint: Any) -> bool:
     return set(get_args(hint)) == {int, float}
+
+
+def _decode_json(value: object, where: str) -> JsonValue:
+    if value is None:
+        raise MalformedRecordError(
+            f"{where} is JSON. An omitted field is absent, not null."
+        )
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return value
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return tuple(
+            _decode_json(item, f"{where}[{index}]") for index, item in enumerate(value)
+        )
+    if isinstance(value, dict):
+        decoded: dict[str, JsonValue] = {}
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise MalformedRecordError(f"{where} object keys are strings.")
+            decoded[key] = _decode_json(item, f"{where}.{key}")
+        return decoded
+    raise MalformedRecordError(f"{where} is a JSON value.")
 
 
 def _decode_tuple(hint: Any, value: object, where: str) -> tuple[Any, ...]:

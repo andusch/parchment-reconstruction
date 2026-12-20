@@ -31,11 +31,13 @@ from prw.codec import (
     hashed_bytes,
     kind_of,
 )
+from prw.gaps import GapRegion
 from prw.identity import URL_NAMESPACE, canonical_json_bytes, content_id
 from prw.ingest import IntegrityFailure, VerifiedBytes
 from prw.outlines import FragmentOutlineRevision
 from prw.provenance import AlgorithmRun, ProvenanceEnvelope, StatusEvent, run_id_inputs
 from prw.readings import GraphemeHypothesis, ReadingHypothesis
+from prw.restorations import ScholarlyRestoration
 from prw.review import ValidationDecision
 
 
@@ -138,6 +140,21 @@ def test_timestamps_round_trip_outside_the_hash(records: tuple[object, ...]) -> 
     assert moved.decided_at == "2021-06-01T00:00:01Z"
     assert b"2021-06-01T00:00:01Z" in encode(moved)
 
+    restoration = next(
+        record for record in records if isinstance(record, ScholarlyRestoration)
+    )
+    hashed = hashed_bytes(restoration)
+    assert hashed is not None
+    assert restoration.created_at.encode("utf-8") in encode(restoration)
+    assert restoration.created_at.encode("utf-8") not in hashed
+    shifted_restoration = _with_restoration(
+        restoration, "created_at", "2021-06-01T00:00:00Z"
+    )
+    assert shifted_restoration.id == restoration.id
+    assert shifted_restoration.created_at == "2021-06-01T00:00:00Z"
+    assert hashed_bytes(shifted_restoration) == hashed
+    assert encode(shifted_restoration) != encode(restoration)
+
 
 def test_omitted_fields_stay_absent(records: tuple[object, ...]) -> None:
     human = next(
@@ -168,6 +185,18 @@ def test_omitted_fields_stay_absent(records: tuple[object, ...]) -> None:
     )
     assert "attempt_id" not in json.loads(encode(completed))
     assert "attempt_id" in json.loads(encode(failed))
+    human_gap = next(
+        record
+        for record in records
+        if isinstance(record, GapRegion) and record.producer == "human"
+    )
+    assert "run_id" not in json.loads(encode(human_gap))
+    machine_gap = next(
+        record
+        for record in records
+        if isinstance(record, GapRegion) and record.producer == "machine"
+    )
+    assert "run_id" in json.loads(encode(machine_gap))
 
 
 def test_unknown_or_malformed_input_is_refused(records: tuple[object, ...]) -> None:
@@ -273,3 +302,13 @@ def _with(record: AlgorithmRun | ValidationDecision, name: str, value: str) -> o
     payload = json.loads(encode(record))
     payload[name] = value
     return decode(kind_of(record), canonical_json_bytes(payload))
+
+
+def _with_restoration(
+    record: ScholarlyRestoration, name: str, value: str
+) -> ScholarlyRestoration:
+    payload = json.loads(encode(record))
+    payload[name] = value
+    restored = decode(kind_of(record), canonical_json_bytes(payload))
+    assert isinstance(restored, ScholarlyRestoration)
+    return restored
