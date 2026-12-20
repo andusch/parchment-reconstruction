@@ -1,11 +1,18 @@
 """Rank sessions written into a project."""
 
+import hashlib
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+from prw.rank_project import write_review_session
+from prw.review import PoolImage, RankRequest, ReviewSession, load_ranked_joins
+from prw.schema import StoreError
+from prw.store import init_project
 from prw.synthetic_tear import generate_synthetic_leaf
 
 _SYNC_NAMES = (
@@ -109,7 +116,21 @@ def test_rank_project_matches_stdout_and_reads_decisions_back(tmp_path: Path) ->
     assert report["ok"] is True
     assert report["problems"] == []
     assert report["schema_version"] == 3
-    assert report["original_count"] == 0
+    assert report["original_count"] == 2
+    hashes = {
+        "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in (fragments[0], fragments[2])
+    }
+    stored_hashes = {
+        "sha256:" + path.name
+        for path in (project / "originals").iterdir()
+        if path.is_file()
+    }
+    assert stored_hashes == hashes
+    cited = {fragments[0].read_bytes(), fragments[2].read_bytes()}
+    for digest in hashes:
+        name = digest.removeprefix("sha256:")
+        assert (project / "originals" / name).read_bytes() in cited
 
     info = _run(home, "project", "info", str(project))
     assert info.returncode == 0, info.stderr
@@ -144,6 +165,8 @@ def test_rank_project_matches_stdout_and_reads_decisions_back(tmp_path: Path) ->
         "defer",
     ]
     assert reread["decisions"][2]["target_hypothesis_id"] == join_ids[2]
+    verified_again = json.loads(_run(home, "project", "verify", str(project)).stdout)
+    assert verified_again["original_count"] == 2
 
 
 def test_rank_decision_without_a_project_is_refused(tmp_path: Path) -> None:
@@ -180,7 +203,9 @@ def test_rank_project_warns_inside_dropbox_and_does_not_refuse(tmp_path: Path) -
     assert json.loads(stored.stdout)["record"] == "physical_join_order"
     verified = _run(home, "project", "verify", str(project))
     assert verified.returncode == 0, verified.stderr
-    assert json.loads(verified.stdout)["ok"] is True
+    report = json.loads(verified.stdout)
+    assert report["ok"] is True
+    assert report["original_count"] == 2
 
 
 _WINDOW = r"""
@@ -291,6 +316,8 @@ store.close()
 out["problems"] = list(problems)
 out["decisions"] = [item.decision for item in decisions]
 out["targets"] = [str(item.target_hypothesis_id) for item in decisions]
+originals = project / "originals"
+out["original_count"] = sum(1 for path in originals.iterdir() if path.is_file())
 print(json.dumps(out), flush=True)
 """
 
@@ -344,3 +371,61 @@ def test_workbench_writes_a_decision_when_a_project_is_open(tmp_path: Path) -> N
     assert report["problems"] == []
     assert report["decisions"] == ["reject"]
     assert report["targets"] == [report["join_id"]]
+    assert report["original_count"] == 2
+
+
+def _rank_request(fragments: list[Path]) -> RankRequest:
+    return RankRequest(
+        images=(
+            PoolImage(label="piece-a", path=fragments[0]),
+            PoolImage(label="piece-b", path=fragments[2]),
+        ),
+        foreground_threshold=1,
+        pixels_per_mm=10,
+        uncertainty=0.1,
+        minimum_edge_length_mm=0,
+        code_version="test-code",
+        recorded_at="2026-12-20T12:00:00Z",
+    )
+
+
+def _ranked_session(fragments: list[Path]) -> ReviewSession:
+    loaded = load_ranked_joins(_rank_request(fragments))
+    assert isinstance(loaded, ReviewSession)
+    return loaded
+
+
+def test_rank_persist_refuses_a_checksum_mismatch(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    fragments = _leaf(tmp_path)
+    session = _ranked_session(fragments)
+    store = init_project(tmp_path / "project", home=home, env={}, platform="linux")
+    try:
+        fragments[0].write_bytes(fragments[0].read_bytes() + b"\x00")
+        with pytest.raises(StoreError, match="does not match a recorded source hash"):
+            write_review_session(store, session, (fragments[0], fragments[2]))
+        assert list((store.root / "originals").iterdir()) == []
+        joins = store.connection.execute(
+            'SELECT COUNT(*) FROM "join_hypothesis"'
+        ).fetchone()
+        assert joins is not None
+        assert joins[0] == 0
+    finally:
+        store.close()
+
+
+def test_rank_persist_refuses_a_missing_cited_source(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    fragments = _leaf(tmp_path)
+    session = _ranked_session(fragments)
+    store = init_project(tmp_path / "project", home=home, env={}, platform="linux")
+    try:
+        missing = fragments[0]
+        missing.unlink()
+        with pytest.raises(StoreError, match="is not a cited source"):
+            write_review_session(store, session, (missing, fragments[2]))
+        assert list((store.root / "originals").iterdir()) == []
+    finally:
+        store.close()
