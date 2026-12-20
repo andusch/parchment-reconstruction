@@ -52,6 +52,7 @@ def test_help_names_the_commands() -> None:
         "declared-sum",
         "detect-lines",
         "edge",
+        "export",
         "frame",
         "generate",
         "join-presence",
@@ -86,6 +87,11 @@ def test_help_names_the_commands() -> None:
     restriction_help = _run("project", "restriction", "--help")
     assert restriction_help.returncode == 0
     assert "--note" in restriction_help.stdout
+    export_help = _run("export", "--help")
+    assert export_help.returncode == 0
+    assert "--out" in export_help.stdout
+    assert "--dry-run" in export_help.stdout
+    assert "--include-actor-strings" in export_help.stdout
     project_help = _run("project", "--help")
     assert project_help.returncode == 0
     assert "restriction" in project_help.stdout

@@ -130,7 +130,7 @@ Which export is required for a scholarly handoff?
 
 Closed by [ADR-0012](adr/0012-export-types.md). An audit export carries master bytes or rendered composites and recomputable hashes. A metadata-only export is labeled non-auditable. Both state whether they contain every hypothesis or a top-N cut of one type and one channel. Leiden-style markers are the editorial convention; the marker text is filled at export time.
 
-- Blocks: nothing further for the export type. [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02) is closed by [ADR-0021](adr/0021-export-omits-actor-strings.md). [Q-PRI-03](SECURITY_AND_PRIVACY.md#q-pri-03) is closed by [ADR-0022](adr/0022-free-text-restriction-note.md). P8 is not started. This checkout still writes no export.
+- Blocks: nothing further for the export type. [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02) is closed by [ADR-0021](adr/0021-export-omits-actor-strings.md). [Q-PRI-03](SECURITY_AND_PRIVACY.md#q-pri-03) is closed by [ADR-0022](adr/0022-free-text-restriction-note.md). P8 is not started. `prw export` writes a metadata-only bundle labeled non-auditable.
 
 ### Q-PRD-06
 

@@ -46,6 +46,7 @@ SCANNED_MODULES: tuple[str, ...] = (
     "prw.declared_sum_comparison",
     "prw.drawn_lines",
     "prw.cli",
+    "prw.export",
     "prw.join_recall",
     "prw.outline_agreement",
     "prw.placement_error",
@@ -90,6 +91,7 @@ REQUIRED_PHRASES: dict[str, tuple[str, ...]] = {
         "A working reconstruction is a hypothesis. It does not replace the "
         "ranked joins. Rank 1 is not a mate.",
     ),
+    "prw.export": (STANDING_HYPOTHESIS,),
     "prw.validation": (STANDING_HYPOTHESIS,),
     "prw.workbench_qt": (STANDING_HYPOTHESIS,),
 }

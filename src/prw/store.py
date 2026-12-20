@@ -205,6 +205,23 @@ class ProjectStore:
             return None
         return _public_row(spec, bound)
 
+    def list_rows(self, table: str) -> tuple[dict[str, object], ...]:
+        """Return every row in insertion order, with absent fields omitted."""
+        spec = _require_table(table)
+        rows = self.connection.execute(
+            f'SELECT "id" FROM "{spec.name}" ORDER BY rowid'
+        ).fetchall()
+        listed: list[dict[str, object]] = []
+        for item in rows:
+            row_id = item[0]
+            if not isinstance(row_id, str):
+                raise StoreError(f"{table}.id is a UUID.")
+            fetched = self.fetch(table, row_id)
+            if fetched is None:
+                raise StoreError(f"A listed {table} row is missing.")
+            listed.append(fetched)
+        return tuple(listed)
+
     def store_original(self, data: bytes) -> str:
         """Write ``data`` under ``originals/`` and return the relative path.
 

@@ -47,6 +47,7 @@ EXPECTED_COMMANDS = (
     "declared-sum",
     "detect-lines",
     "edge",
+    "export",
     "frame",
     "generate",
     "join-presence",
