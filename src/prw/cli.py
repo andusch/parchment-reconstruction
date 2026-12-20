@@ -21,7 +21,8 @@ hypothesis already stored in that project. ``readings add`` appends a
 human reading in that project, and ``readings list`` prints the readings
 it stores. ``project restriction`` prints the current free-text restriction
 note, or appends one row. ``export`` writes a metadata-only bundle
-labeled non-auditable, or lists that bundle on ``--dry-run``.
+labeled non-auditable, or an audit bundle with master bytes, or lists
+that bundle on ``--dry-run``.
 Without ``--project``, rank and
 the other commands stay in memory. This module does not import Qt and does
 not start a worker. ``model fetch`` is the only command that opens a
@@ -257,7 +258,7 @@ def _parser() -> argparse.ArgumentParser:
             "scoring, language-score quality, the declared weighted "
             "sum, the sync-folder check, "
             "project init, info, verify, and restriction, "
-            "metadata-only export, "
+            "metadata-only or audit export, "
             "validation decisions on stored hypotheses, and the "
             "pinned model cache. "
             "Command names are unfrozen and are not a stable "
@@ -641,9 +642,10 @@ def _parser() -> argparse.ArgumentParser:
     export_command = commands.add_parser(
         "export",
         help=(
-            "Write a metadata-only bundle labeled non-auditable, or list "
-            "that bundle on --dry-run. Every join is a hypothesis. Rank 1 "
-            "is not a mate. Unfrozen; not a stable interface."
+            "Write a metadata-only bundle labeled non-auditable, or an "
+            "audit bundle with master bytes, or list that bundle on "
+            "--dry-run. Every join is a hypothesis. Rank 1 is not a mate. "
+            "Unfrozen; not a stable interface."
         ),
     )
     export_command.add_argument(
@@ -663,7 +665,7 @@ def _parser() -> argparse.ArgumentParser:
         dest="export_type",
         choices=("metadata-only", "audit"),
         default="metadata-only",
-        help="metadata-only, or audit. This build accepts metadata-only.",
+        help="metadata-only, or audit with master bytes from originals/.",
     )
     export_command.add_argument(
         "--coverage",
@@ -3052,7 +3054,7 @@ def _sync_payload(notices: tuple[SyncNotice, ...]) -> list[dict[str, Any]]:
 
 
 def _cmd_export(args: argparse.Namespace) -> int:
-    """Plan or write one metadata-only bundle. A sync warning does not refuse."""
+    """Plan or write one bundle. A sync warning does not refuse."""
     request = ExportRequest(
         project=args.project,
         out=args.out,

@@ -1,4 +1,4 @@
-"""Metadata-only export of a synthetic project."""
+"""Metadata-only and audit export of a synthetic project."""
 
 from __future__ import annotations
 
@@ -136,6 +136,7 @@ def _store_source_and_reconstruction(home: Path, project: Path, source: Path) ->
         fragments = store.list_rows("fragment")
         assert fragments
         fragment_id = str(fragments[0]["id"])
+        store.store_original(data)
         store.insert(
             "source_image",
             {
@@ -412,20 +413,8 @@ def test_top_n_cuts_one_type_and_keeps_the_others(tmp_path: Path) -> None:
     assert "other hypothesis types stay complete" in readme
 
 
-def test_refuses_audit_nonempty_and_incomplete_top_n(tmp_path: Path) -> None:
+def test_refuses_nonempty_and_incomplete_top_n(tmp_path: Path) -> None:
     home, project, _fragments = _project(tmp_path)
-    audit = _run(
-        home,
-        "export",
-        "--project",
-        str(project),
-        "--out",
-        str(tmp_path / "audit"),
-        "--type",
-        "audit",
-    )
-    assert audit.returncode == 2
-    assert "metadata-only" in audit.stderr
     missing = _run(
         home,
         "export",
@@ -484,3 +473,198 @@ def test_export_help_names_the_flags() -> None:
         "--dry-run",
     ):
         assert flag in completed.stdout
+
+
+def _original_names(project: Path) -> list[str]:
+    names = sorted(
+        path.name for path in (project / "originals").iterdir() if path.is_file()
+    )
+    assert names
+    return names
+
+
+def test_audit_copies_master_bytes_and_records_hashes(tmp_path: Path) -> None:
+    home, project, _fragments = _project(tmp_path)
+    out = tmp_path / "audit-bundle"
+    dry = _run(
+        home,
+        "export",
+        "--project",
+        str(project),
+        "--out",
+        str(out),
+        "--type",
+        "audit",
+        "--dry-run",
+    )
+    written = _run(
+        home,
+        "export",
+        "--project",
+        str(project),
+        "--out",
+        str(out),
+        "--type",
+        "audit",
+    )
+    assert dry.returncode == 0, dry.stderr
+    assert written.returncode == 0, written.stderr
+    dry_payload = json.loads(dry.stdout)
+    write_payload = json.loads(written.stdout)
+    names = _original_names(project)
+    source_paths = [f"sources/{name}" for name in names]
+    assert dry_payload["dry_run"] is True
+    assert dry_payload["written"] is False
+    assert dry_payload["export_type"] == "audit"
+    assert dry_payload["label"] == "audit"
+    assert dry_payload["actor_strings"] == "omitted"
+    assert dry_payload["restriction_note"] == "Museum loan. Do not circulate."
+    assert dry_payload["banner"] == HYPOTHESIS_BANNER
+    assert dry_payload["coverage"]["mode"] == "all"
+    assert [item["path"] for item in dry_payload["files"]] == [
+        *_LAYOUT,
+        *source_paths,
+    ]
+    assert write_payload["written"] is True
+    assert write_payload["files"] == dry_payload["files"]
+    assert (out / "sources").is_dir()
+    for name in names:
+        original = (project / "originals" / name).read_bytes()
+        copied = (out / "sources" / name).read_bytes()
+        assert copied == original
+        digest = hash_value(copied)
+        assert digest == f"sha256:{name}"
+        listed = next(
+            item for item in write_payload["files"] if item["path"] == f"sources/{name}"
+        )
+        assert listed["sha256"] == digest
+        assert listed["byte_count"] == len(copied)
+    for item in write_payload["files"]:
+        path = out / item["path"]
+        data = path.read_bytes()
+        assert len(data) == item["byte_count"]
+        assert hash_value(data) == item["sha256"]
+    readme = (out / "README").read_text(encoding="utf-8")
+    assert HYPOTHESIS_BANNER in readme
+    assert "audit export" in readme
+    assert "non-auditable" not in readme
+    assert "actor_strings: omitted" in readme
+    assert "Museum loan. Do not circulate." in readme
+    assert "every hypothesis" in readme
+    manifest = json.loads((out / "bundle_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["export_type"] == "audit"
+    assert manifest["label"] == "audit"
+    sources = _jsonl(out / "records" / "source_image.jsonl")
+    assert sources
+    assert str(sources[0]["content_hash"]).startswith("sha256:")
+    events = _jsonl(out / "records" / "status_event.jsonl")
+    assert events
+    assert "actor" not in events[0]
+
+
+def test_metadata_only_still_writes_no_sources(tmp_path: Path) -> None:
+    home, project, _fragments = _project(tmp_path)
+    out = tmp_path / "metadata-bundle"
+    written = _run(home, "export", "--project", str(project), "--out", str(out))
+    assert written.returncode == 0, written.stderr
+    payload = json.loads(written.stdout)
+    assert payload["export_type"] == "metadata-only"
+    assert payload["label"] == "non-auditable"
+    assert (out / "sources").exists() is False
+    assert all(
+        not str(item["path"]).startswith("sources/") for item in payload["files"]
+    )
+
+
+def test_audit_fails_when_a_cited_original_is_missing(tmp_path: Path) -> None:
+    home, project, _fragments = _project(tmp_path)
+    names = _original_names(project)
+    missing = project / "originals" / names[0]
+    missing.unlink()
+    out = tmp_path / "audit-missing"
+    failed = _run(
+        home,
+        "export",
+        "--project",
+        str(project),
+        "--out",
+        str(out),
+        "--type",
+        "audit",
+    )
+    assert failed.returncode == 2
+    assert "cited original is missing" in failed.stderr
+    assert not out.exists()
+    metadata = _run(
+        home,
+        "export",
+        "--project",
+        str(project),
+        "--out",
+        str(tmp_path / "metadata-missing"),
+    )
+    assert metadata.returncode == 0, metadata.stderr
+    assert json.loads(metadata.stdout)["label"] == "non-auditable"
+
+
+def test_audit_fails_when_a_cited_original_fails_its_checksum(
+    tmp_path: Path,
+) -> None:
+    home, project, _fragments = _project(tmp_path)
+    names = _original_names(project)
+    target = project / "originals" / names[0]
+    target.write_bytes(target.read_bytes() + b"corrupt")
+    out = tmp_path / "audit-corrupt"
+    failed = _run(
+        home,
+        "export",
+        "--project",
+        str(project),
+        "--out",
+        str(out),
+        "--type",
+        "audit",
+    )
+    assert failed.returncode == 2
+    assert "checksum" in failed.stderr
+    assert not out.exists()
+
+
+def test_audit_keeps_coverage_actors_and_sync_warning(tmp_path: Path) -> None:
+    home, project, _fragments = _project(tmp_path)
+    dropbox = home / "Dropbox"
+    dropbox.mkdir()
+    out = dropbox / "audit-bundle"
+    written = _run(
+        home,
+        "export",
+        "--project",
+        str(project),
+        "--out",
+        str(out),
+        "--type",
+        "audit",
+        "--coverage",
+        "top-n",
+        "--hypothesis-type",
+        "join",
+        "--channel",
+        "physical",
+        "--top-n",
+        "5",
+        "--include-actor-strings",
+    )
+    assert written.returncode == 0, written.stderr
+    assert "Dropbox" in written.stderr
+    payload = json.loads(written.stdout)
+    assert payload["export_type"] == "audit"
+    assert payload["actor_strings"] == "included"
+    assert payload["coverage"]["mode"] == "top-n"
+    joins = _jsonl(out / "records" / "join_hypothesis.jsonl")
+    assert len(joins) == 5
+    decisions = _jsonl(out / "records" / "validation_decision.jsonl")
+    assert decisions[0]["actor"] == LOCAL_OPERATOR
+    assert (out / "sources").is_dir()
+    readme = (out / "README").read_text(encoding="utf-8")
+    assert "top-5 join hypotheses on the physical channel" in readme
+    assert "actor_strings: included" in readme
