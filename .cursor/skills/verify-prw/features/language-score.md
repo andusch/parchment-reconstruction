@@ -1,7 +1,7 @@
 # Score language
 
 - Status: Active
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 
 Score language writes one `language` score for a join the physical gate already admitted, and a screening event for every hypothesis it is offered. A repeated call prints the same run. An exclusion writes no score and no join.
 

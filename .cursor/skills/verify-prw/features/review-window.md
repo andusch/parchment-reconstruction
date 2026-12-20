@@ -1,7 +1,7 @@
 # Review ranked joins
 
 - Status: Active
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 
 Review ranked joins opens `prw-review` on two fragment images and lists the top 10 join hypotheses. The heading names the census. Rank 1 is the first row. Reject, Keep as hypothesis, and Defer append a decision and leave the other hypotheses in place. The window blocks in the Qt event loop and prints nothing. This drive reads that window on the offscreen platform.
 

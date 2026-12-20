@@ -1,7 +1,7 @@
 # UI style guide
 
 - Status: Active for the `prw-review` window and the `prw-workbench` window
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 - Scope: the Qt shells only. The headless `prw` console has no UI.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 

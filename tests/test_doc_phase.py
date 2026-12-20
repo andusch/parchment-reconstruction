@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-PHASE = "- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started."
+PHASE = "- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done."
 
 ACTIVE = (
     "README.md",
@@ -55,6 +55,9 @@ STALE = (
     "P6 is not Done",
     "P6 is not complete",
     "P6 stays in progress",
+    "P8 is not started",
+    "This checkout still writes no export",
+    "Scholarly export is not in this tree",
     "P0 does not generate them",
     "P0 adds no dependencies",
     "headless path through assembly reports",
@@ -100,14 +103,14 @@ def test_phase_index_matches_the_tree() -> None:
     assert _status_line("tasks/P5.md") == "- Status: Done"
     assert _status_line("tasks/P6.md") == "- Status: Done"
     assert _status_line("tasks/P7.md") == "- Status: Done"
-    assert _status_line("tasks/P8.md") == "- Status: Stub"
+    assert _status_line("tasks/P8.md") == "- Status: Done"
 
 
 def test_template_is_not_stuck_on_p0() -> None:
     text = _text("docs/templates/task-ticket.md")
     assert text.splitlines()[2] == "- Status: Template"
     assert "- Phase: P0" not in text
-    assert "The current phase is P6 Done." in text
+    assert "The current phase is P8 Done." in text
 
 
 def test_adr_decision_status_stays_put() -> None:
@@ -140,6 +143,8 @@ def test_risk_residuals_do_not_wait_on_finished_phases() -> None:
     assert "Open until P7" not in text
     assert "benchmark harness exists" not in text
     assert "P7's official exit criteria are met." in text
+    assert "Open until P8" not in text
+    assert "P8's official exit criteria are met." in text
 
 
 def test_p7_exit_is_recorded() -> None:
@@ -147,7 +152,7 @@ def test_p7_exit_is_recorded() -> None:
         text = _text(rel)
         assert "P7's official exit criteria are met." in text, rel
         assert "P7's exit criteria are not met" not in text, rel
-    assert "P8 is not started." in _text("docs/ROADMAP.md")
+    assert "P8 is Done." in _text("docs/ROADMAP.md")
     assert "P6 is not Done." in _text("tasks/P7.md")
 
 
@@ -157,8 +162,17 @@ def test_p6_exit_is_recorded() -> None:
         assert "P6's official exit criteria are met." in text, rel
         assert "P6 is not Done." not in text, rel
     assert "P6 is Done." in _text("docs/USAGE.md")
-    assert "P8 is not started." in _text("docs/USAGE.md")
     assert "P8 is not started." in _text("tasks/P6.md")
+
+
+def test_p8_exit_is_recorded() -> None:
+    for rel in ("docs/ROADMAP.md", "docs/USAGE.md", "tasks/P8.md"):
+        text = _text(rel)
+        assert "P8's official exit criteria are met." in text, rel
+    assert "P8 is Done." in _text("AGENTS.md")
+    assert "Q-SCI-15" in _text("tasks/P8.md")
+    assert "Every join is a hypothesis." in _text("tasks/P8.md")
+    assert "Rank 1 is not a mate." in _text("tasks/P8.md")
 
 
 def _has_long_hex(text: str, width: int) -> bool:

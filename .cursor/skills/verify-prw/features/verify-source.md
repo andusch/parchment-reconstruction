@@ -1,7 +1,7 @@
 # Verify a source image
 
 - Status: Active
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 
 Verify a source image hashes a TIFF from the terminal and prints `VerifiedBytes`, an `IntegrityFailure`, or `UnsupportedMediaType`. The TIFF bytes stay as they were.
 

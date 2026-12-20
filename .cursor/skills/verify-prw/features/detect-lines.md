@@ -1,7 +1,7 @@
 # Detect text lines
 
 - Status: Active
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 
 Detect text lines writes a synthetic page and one fragment under scratch, then a region intersection-over-union report beside that fixture's labels. The first report states that no previous line-detection report exists. The seeded leaf's `labels.json` stays unchanged. The command does not download a segmenter and does not call HTR.
 

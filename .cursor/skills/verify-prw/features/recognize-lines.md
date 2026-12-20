@@ -1,7 +1,7 @@
 # Recognize supplied lines
 
 - Status: Active
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 
 `recognize-lines` crops each supplied line from a source image and recognizes the crop with a local `medium.safetensors`. The checks below refuse a missing weight path. They do not download weights, they do not detect lines, and they do not print a reading.
 

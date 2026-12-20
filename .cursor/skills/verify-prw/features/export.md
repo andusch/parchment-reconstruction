@@ -1,7 +1,7 @@
 # Export a metadata-only or audit bundle
 
 - Status: Active
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 
 `prw export` writes a directory bundle from an existing project. The default type is metadata-only and labeled non-auditable. `--type audit` copies master bytes from `originals/` into `sources/`, named by the lowercase SHA-256 hex digest. `--dry-run` lists every file, byte count, and hash and writes nothing. Actor strings are omitted unless `--include-actor-strings` is set. Every join is a hypothesis. Rank 1 is not a mate.
 

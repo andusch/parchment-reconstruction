@@ -1,7 +1,7 @@
 # Record a validation decision
 
 - Status: Active
-- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
+- Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
 
 `prw decide` appends accept, reject, or defer on one hypothesis already stored in a project. A schema version 1 or 2 project is migrated to schema version 3 when opened. The actor is `local-operator`. The hypothesis row stays as it was. Every join is a hypothesis. Rank 1 is not a mate.
 
