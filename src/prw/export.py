@@ -1,10 +1,13 @@
-"""Headless metadata-only export of one project bundle.
+"""Headless export of one project bundle.
 
-The use case writes a directory bundle. It does not write a zip, does not
-copy master bytes, and does not create ``sources/``. Metadata-only records
-``SourceImage`` rows, including each ``content_hash``, and stays labeled
-non-auditable. Actor strings are omitted unless the caller opts in. The
-restriction note is displayed and does not block export. Every join is a
+The use case writes a directory bundle. It does not write a zip.
+Metadata-only records ``SourceImage`` rows, including each ``content_hash``,
+writes no ``sources/``, and stays labeled non-auditable. An audit bundle
+copies master bytes from ``originals/`` into ``sources/``, named by the
+lowercase SHA-256 hex digest, and records those hashes. A missing cited
+original or a checksum mismatch fails the audit export. It does not fall
+back to metadata-only. Actor strings are omitted unless the caller opts in.
+The restriction note is displayed and does not block export. Every join is a
 hypothesis. Rank 1 is not a mate. The bundle is not a claim that a join or
 a reading is historically correct.
 
@@ -23,7 +26,7 @@ from typing import Any, Literal
 import prw
 from prw.identity import canonical_json_bytes, hash_value, write_new_file
 from prw.reconstructions import working_reconstruction_label
-from prw.schema import SCHEMA_VERSION, StoreError
+from prw.schema import ORIGINALS_DIR, SCHEMA_VERSION, StoreError
 from prw.store import NO_RESTRICTION_NOTE, ProjectStore, open_project
 from prw.syncroot import Platform
 
@@ -35,13 +38,17 @@ HypothesisType = Literal["join", "assembly", "reading"]
 ScoreChannel = Literal["physical", "htr", "language"]
 
 NON_AUDITABLE = "non-auditable"
+AUDIT_LABEL = "audit"
 Q_SCI_15 = "The bundle is not a claim that a join or a reading is historically correct."
 ACTOR_OMITTED = "omitted"
 ACTOR_INCLUDED = "included"
 EDITORIAL_CONVENTION = "leiden"
-AUDIT_REFUSED = "Audit export is not in this build. Use --type metadata-only."
+SOURCES_DIR = "sources"
 NONEMPTY_DESTINATION = "The export destination is not empty."
 MISSING_PARENT = "The export destination's parent directory does not exist."
+MISSING_ORIGINAL = "A cited original is missing."
+CHECKSUM_FAILED = "A cited original failed its checksum."
+_HEX_DIGEST = frozenset("0123456789abcdef")
 TOP_N_REQUIRED = (
     "A top-N cut requires --coverage top-n, --hypothesis-type, --channel, and --top-n."
 )
@@ -101,7 +108,7 @@ class ExportError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class ExportRequest:
-    """One metadata-only export. ``audit`` is refused until a later ticket."""
+    """One metadata-only or audit export."""
 
     project: Path
     out: Path
@@ -160,11 +167,13 @@ def export_bundle(
     env: Mapping[str, str],
     platform: Platform,
 ) -> ExportResult:
-    """Plan a metadata-only bundle, print-ready, and write it unless dry-run.
+    """Plan a bundle, print-ready, and write it unless dry-run.
 
     Dry run writes nothing, including the destination directory. A write
     creates ``DIR`` when the parent exists and refuses a non-empty
-    destination. The sync-root warning on ``DIR`` does not refuse.
+    destination. The sync-root warning on ``DIR`` does not refuse. An audit
+    plan copies verified master bytes. A missing cited original or a
+    checksum mismatch raises and writes nothing.
     """
     _validate_request(request)
     destination = request.out
@@ -209,6 +218,8 @@ def plan_export(store: ProjectStore, request: ExportRequest) -> ExportPlan:
             reconstruction_lines = [_reconstruction_listing(row) for row in exported]
         payloads[relative] = _jsonl_bytes(exported)
         row_counts[table] = len(exported)
+    if request.export_type == "audit":
+        payloads.update(_audit_source_payloads(store, tables))
     note_row = store.current_restriction_note()
     if note_row is None:
         restriction_note = NO_RESTRICTION_NOTE
@@ -221,7 +232,9 @@ def plan_export(store: ProjectStore, request: ExportRequest) -> ExportPlan:
         stored = True
     actor_strings = ACTOR_INCLUDED if include_actors else ACTOR_OMITTED
     coverage = _coverage_payload(request)
+    label = NON_AUDITABLE if request.export_type == "metadata-only" else AUDIT_LABEL
     readme = _readme_bytes(
+        export_type=request.export_type,
         restriction_note=restriction_note,
         coverage=coverage,
         actor_strings=actor_strings,
@@ -232,6 +245,8 @@ def plan_export(store: ProjectStore, request: ExportRequest) -> ExportPlan:
     listed = _file_list(payloads)
     manifest = _manifest_bytes(
         store=store,
+        export_type=request.export_type,
+        label=label,
         coverage=coverage,
         actor_strings=actor_strings,
         restriction_note=restriction_note,
@@ -249,8 +264,8 @@ def plan_export(store: ProjectStore, request: ExportRequest) -> ExportPlan:
         *listed,
     )
     return ExportPlan(
-        export_type="metadata-only",
-        label=NON_AUDITABLE,
+        export_type=request.export_type,
+        label=label,
         coverage=coverage,
         actor_strings=actor_strings,
         restriction_note=restriction_note,
@@ -299,9 +314,7 @@ def export_payload(result: ExportResult) -> dict[str, Any]:
 
 
 def _validate_request(request: ExportRequest) -> None:
-    if request.export_type == "audit":
-        raise ExportError(AUDIT_REFUSED)
-    if request.export_type != "metadata-only":
+    if request.export_type not in {"metadata-only", "audit"}:
         raise ExportError("Export type is metadata-only or audit.")
     extras = (
         request.hypothesis_type is not None
@@ -513,6 +526,7 @@ def _json_ready_value(value: object) -> object:
 
 def _readme_bytes(
     *,
+    export_type: ExportType,
     restriction_note: str,
     coverage: Mapping[str, object],
     actor_strings: str,
@@ -520,12 +534,23 @@ def _readme_bytes(
     row_counts: Mapping[str, int],
 ) -> bytes:
     coverage_line = _coverage_statement(coverage)
+    if export_type == "audit":
+        type_lines = [
+            "This bundle is an audit export.",
+            "Master bytes are copied from originals/ into sources/.",
+            "Each sources/ file is named by the lowercase SHA-256 hex digest.",
+            "A reviewer can recompute those hashes from bytes in this bundle.",
+        ]
+    else:
+        type_lines = [
+            "This bundle is metadata-only and labeled non-auditable.",
+            "Source hashes are recorded. Master bytes are omitted.",
+            "A reviewer cannot recompute those hashes from bytes in this bundle.",
+        ]
     lines = [
         STANDING_BANNER,
         "",
-        "This bundle is metadata-only and labeled non-auditable.",
-        "Source hashes are recorded. Master bytes are omitted.",
-        "A reviewer cannot recompute those hashes from bytes in this bundle.",
+        *type_lines,
         "",
         Q_SCI_15,
         "Q-SCI-15 stays open.",
@@ -583,12 +608,20 @@ def _file_list(payloads: Mapping[str, bytes]) -> tuple[BundleFile, ...]:
             continue
         data = payloads[path]
         listed.append(BundleFile(path, len(data), hash_value(data)))
+    source_paths = sorted(
+        path for path in payloads if path.startswith(f"{SOURCES_DIR}/")
+    )
+    for path in source_paths:
+        data = payloads[path]
+        listed.append(BundleFile(path, len(data), hash_value(data)))
     return tuple(listed)
 
 
 def _manifest_bytes(
     *,
     store: ProjectStore,
+    export_type: ExportType,
+    label: str,
     coverage: Mapping[str, object],
     actor_strings: str,
     restriction_note: str,
@@ -597,8 +630,8 @@ def _manifest_bytes(
     row_counts: Mapping[str, int],
 ) -> bytes:
     payload = {
-        "export_type": "metadata-only",
-        "label": NON_AUDITABLE,
+        "export_type": export_type,
+        "label": label,
         "coverage": dict(coverage),
         "actor_strings": actor_strings,
         "restriction_note": restriction_note,
@@ -641,11 +674,92 @@ def _write_bundle(destination: Path, plan: ExportPlan) -> None:
     directories = {
         Path(path).parent for path in BUNDLE_PATHS if Path(path).parent != Path(".")
     }
+    source_paths = tuple(
+        path for path in plan.payloads if path.startswith(f"{SOURCES_DIR}/")
+    )
+    if source_paths or plan.export_type == "audit":
+        directories.add(Path(SOURCES_DIR))
     for relative in sorted(directories, key=lambda item: item.as_posix()):
         (destination / relative).mkdir(parents=True, exist_ok=True)
     for path in BUNDLE_PATHS:
         target = destination / path
         write_new_file(target, plan.payloads[path])
+    for path in sorted(source_paths):
+        target = destination / path
+        write_new_file(target, plan.payloads[path])
+
+
+def _audit_source_payloads(
+    store: ProjectStore,
+    tables: Mapping[str, tuple[dict[str, object], ...]],
+) -> dict[str, bytes]:
+    originals = store.root / ORIGINALS_DIR
+    if originals.is_symlink() or not originals.is_dir():
+        raise ExportError("originals/ is not a directory.")
+    cited = _cited_digests(tables)
+    present: dict[str, bytes] = {}
+    for path in sorted(originals.iterdir(), key=lambda item: item.name):
+        relative = f"{ORIGINALS_DIR}/{path.name}"
+        if path.is_symlink() or not path.is_file():
+            raise ExportError(f"{relative} is not a file.")
+        if not _is_hex_digest(path.name):
+            raise ExportError(f"{relative} is not a content hash.")
+        try:
+            data = store.read_original(relative)
+        except StoreError as exc:
+            raise ExportError(f"{CHECKSUM_FAILED} {relative}") from exc
+        if hash_value(data) != f"sha256:{path.name}":
+            raise ExportError(f"{CHECKSUM_FAILED} {relative}")
+        present[path.name] = data
+    missing = cited - set(present)
+    if missing:
+        listed = ", ".join(f"{ORIGINALS_DIR}/{digest}" for digest in sorted(missing))
+        raise ExportError(f"{MISSING_ORIGINAL} {listed}")
+    for row in tables["source_image"]:
+        digest = _hex_digest(row.get("content_hash"))
+        stored = present.get(digest)
+        if stored is None:
+            raise ExportError(f"{MISSING_ORIGINAL} {ORIGINALS_DIR}/{digest}")
+        expected = row.get("content_hash")
+        if hash_value(stored) != expected:
+            raise ExportError(f"{CHECKSUM_FAILED} {ORIGINALS_DIR}/{digest}")
+        byte_length = row.get("byte_length")
+        if byte_length != len(stored):
+            raise ExportError(f"{CHECKSUM_FAILED} {ORIGINALS_DIR}/{digest}")
+        storage_path = row.get("storage_path")
+        if storage_path != f"{ORIGINALS_DIR}/{digest}":
+            raise ExportError("storage_path is originals/ plus the content digest.")
+    return {f"{SOURCES_DIR}/{name}": data for name, data in present.items()}
+
+
+def _cited_digests(
+    tables: Mapping[str, tuple[dict[str, object], ...]],
+) -> frozenset[str]:
+    cited: set[str] = set()
+    for row in tables["source_image"]:
+        cited.add(_hex_digest(row.get("content_hash")))
+    for row in tables["provenance_envelope"]:
+        hashes = row.get("source_hashes")
+        if isinstance(hashes, str | bytes) or not isinstance(hashes, Sequence):
+            raise ExportError("source_hashes is a JSON array of sha256: digests.")
+        for item in hashes:
+            if item == "absent":
+                continue
+            cited.add(_hex_digest(item))
+    return frozenset(cited)
+
+
+def _hex_digest(value: object) -> str:
+    if not isinstance(value, str) or not value.startswith("sha256:"):
+        raise ExportError("A source hash is sha256: plus lowercase hexadecimal.")
+    digest = value.removeprefix("sha256:")
+    if not _is_hex_digest(digest):
+        raise ExportError("A source hash is sha256: plus lowercase hexadecimal.")
+    return digest
+
+
+def _is_hex_digest(value: str) -> bool:
+    return len(value) == 64 and all(char in _HEX_DIGEST for char in value)
 
 
 def _type_for_table(table: str) -> HypothesisType:
