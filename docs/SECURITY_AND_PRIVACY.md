@@ -12,7 +12,7 @@ Later changes to this policy require stop-and-ask under the agent rules in [AGEN
 
 The sensitive assets are unpublished source images and the integrity of the evidence chain built from them. Images may be uncatalogued, under a museum or archive agreement, or culturally restricted. Derived hypotheses matter because a silent edit can be mistaken for observation.
 
-Operator names typed into validation records and sidecars are personal data. Exports omit actor strings by default, with an opt-in switch to include them ([ADR-0021](adr/0021-export-omits-actor-strings.md), which closes [Q-PRI-02](#q-pri-02)). Actor strings stay stored. This checkout still writes no export.
+Operator names typed into validation records and sidecars are personal data. Exports omit actor strings by default, with an opt-in switch to include them ([ADR-0021](adr/0021-export-omits-actor-strings.md), which closes [Q-PRI-02](#q-pri-02)). Actor strings stay stored. `prw export` omits those strings unless `--include-actor-strings` is set.
 
 ## Scope of the threat model
 
@@ -24,7 +24,7 @@ The workbench is a local application. It has no telemetry endpoint and no accoun
 
 - **Accidental commit.** A source image, a project database, or an export is added to Git.
 - **Agent ingestion.** An assistant session reads `data/`, `scans/`, `real_data/`, a TIFF, or a model-weight file and copies content into a transcript or a commit.
-- **Cloud-sync folders.** A project directory placed under a synced desktop or drive uploads unpublished images. The app warns when the path is under a known sync root ([Q-PRI-01](#q-pri-01), [ADR-0018](adr/0018-sync-root-warning.md)). `prw sync-check` reports a known root and does not refuse. `prw project init` and opening a project with `info` or `verify` run the same check. An export directory or a model-cache path is checked when that path is passed. The check does not refuse. This build does not write an export and does not build a model cache.
+- **Cloud-sync folders.** A project directory placed under a synced desktop or drive uploads unpublished images. The app warns when the path is under a known sync root ([Q-PRI-01](#q-pri-01), [ADR-0018](adr/0018-sync-root-warning.md)). `prw sync-check` reports a known root and does not refuse. `prw project init` and opening a project with `info` or `verify` run the same check. An export directory or a model-cache path is checked when that path is passed. The check does not refuse. `prw export` writes a metadata-only bundle. This build does not build a model cache.
 - **Logs.** A log line includes a full path, pixel values, or a reading presented without its epistemic class.
 - **Implicit or unpinned downloads.** An HTR library checks a license server, or a process fetches weights without a user request, from a host other than `zenodo.org`, or without the pin [ADR-0019](adr/0019-htr-weight-fetch.md) requires. [ADR-0001](adr/0001-local-only-processing.md) still forbids every other network call. The one approved action is a user-initiated HTTPS GET of the pinned file. The command is `prw model fetch`. CI and tests do not run it. See [ADR-0010](adr/0010-local-greek-htr-runtime.md).
 - **Export.** A bundle leaves the machine with unpublished images or with hypotheses labeled as the original text.
@@ -40,7 +40,7 @@ The workbench is a local application. It has no telemetry endpoint and no accoun
 - Exports are labeled as hypotheses and carry epistemic class, text status, and hashes. The scholar chooses what leaves the machine.
 - Source bytes stay immutable. Validation decisions do not overwrite hypotheses. Checksums are verified before use.
 - A project path under a known sync root draws a warning. The app does not refuse to create the project. `prw sync-check PATH` reports a known root ([ADR-0018](adr/0018-sync-root-warning.md)). `prw project init`, `info`, and `verify` run the same check on the project path, and on an export directory or a model-cache path when that path is passed.
-- A project may store a free-text restriction note. Every export displays that note. The note does not block export ([ADR-0022](adr/0022-free-text-restriction-note.md), which closes [Q-PRI-03](#q-pri-03)). The note is stored as an append-only `restriction_note` row. This checkout still writes no export.
+- A project may store a free-text restriction note. Every export displays that note. The note does not block export ([ADR-0022](adr/0022-free-text-restriction-note.md), which closes [Q-PRI-03](#q-pri-03)). The note is stored as an append-only `restriction_note` row. `prw export` displays the current note.
 
 ## What the local user controls
 
@@ -52,7 +52,7 @@ The project directory is the retention boundary. Removing the directory removes 
 
 Should the app warn when the project directory is inside a cloud-sync folder?
 
-Closed by [ADR-0018](adr/0018-sync-root-warning.md). Andu decided on 9 December 2026 (Asia/Hong_Kong). Warn when the path is under a known sync root. Project creation is not refused. `prw sync-check` reports a known root. `prw project init` and opening a project run the same check. An export directory or a model-cache path is checked when that path is passed. This build does not write an export and does not build a model cache. A missed or wrong detection does not make a sync folder safe.
+Closed by [ADR-0018](adr/0018-sync-root-warning.md). Andu decided on 9 December 2026 (Asia/Hong_Kong). Warn when the path is under a known sync root. Project creation is not refused. `prw sync-check` reports a known root. `prw project init` and opening a project run the same check. An export directory or a model-cache path is checked when that path is passed. `prw export` writes a metadata-only bundle. This build does not build a model cache. A missed or wrong detection does not make a sync folder safe.
 
 - Blocks: nothing further for the warning policy. The warning is shown on project creation and on open. It is also shown for an export directory or a model-cache path when that path is passed.
 
@@ -60,14 +60,14 @@ Closed by [ADR-0018](adr/0018-sync-root-warning.md). Andu decided on 9 December 
 
 Must exports be able to omit operator names?
 
-Closed by [ADR-0021](adr/0021-export-omits-actor-strings.md). Andu accepted D12 on 2026-12-16 and confirmed the ADR text on 2026-12-20. Exports omit actor strings by default. An opt-in switch includes them. The omitted fields are `ValidationDecision.actor`, `StatusEvent.actor`, `ScholarlyRestoration.actor`, `operator_id`, `session_id`, and `ProtocolException.recorded_by`. Omission drops those fields from the exported records. Stored project rows stay unchanged. The default bundle states that actor strings are omitted. The opt-in bundle states that actor strings are included. The switch name is a later public-API choice. Actor strings stay stored. This close-out does not add an operator name field and does not write an export.
+Closed by [ADR-0021](adr/0021-export-omits-actor-strings.md). Andu accepted D12 on 2026-12-16 and confirmed the ADR text on 2026-12-20. Exports omit actor strings by default. An opt-in switch includes them. The omitted fields are `ValidationDecision.actor`, `StatusEvent.actor`, `ScholarlyRestoration.actor`, `operator_id`, `session_id`, and `ProtocolException.recorded_by`. Omission drops those fields from the exported records. Stored project rows stay unchanged. The default bundle states that actor strings are omitted. The opt-in bundle states that actor strings are included. The switch name is `--include-actor-strings`. Actor strings stay stored. This close-out does not add an operator name field.
 
-- Blocks: nothing further for the export rule on actor strings. Until an export writer exists, this checkout still writes no bundle.
+- Blocks: nothing further for the export rule on actor strings. `prw export` omits those fields unless `--include-actor-strings` is set.
 
 ### Q-PRI-03
 
 Do museum or archive agreements need an access-restriction field on a project?
 
-Closed by [ADR-0022](adr/0022-free-text-restriction-note.md). Andu accepted D12 on 2026-12-16 and confirmed the ADR text on 2026-12-20. A project may store a free-text restriction note. Every export displays that note. When no note is stored, every export states that no restriction note is stored. The note does not block export. There is no structured flag that refuses export until the operator confirms. The operator remains responsible for the agreement. Displaying the note is the control. The storage shape of the note is a later project-format choice. This close-out does not add the field and does not write an export.
+Closed by [ADR-0022](adr/0022-free-text-restriction-note.md). Andu accepted D12 on 2026-12-16 and confirmed the ADR text on 2026-12-20. A project may store a free-text restriction note. Every export displays that note. When no note is stored, every export states that no restriction note is stored. The note does not block export. There is no structured flag that refuses export until the operator confirms. The operator remains responsible for the agreement. Displaying the note is the control. The current note is the latest `restriction_note` row. `prw export` displays that note.
 
-- Blocks: nothing further for the access-restriction policy. The note is stored on the project. This checkout still writes no export.
+- Blocks: nothing further for the access-restriction policy. The note is stored on the project. `prw export` displays it.

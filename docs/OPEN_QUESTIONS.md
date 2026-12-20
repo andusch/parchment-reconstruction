@@ -49,7 +49,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Status.** Closed by [ADR-0012](adr/0012-export-types.md).
 - **Owning document.** [PRD.md](PRD.md#q-prd-05)
 - **Decision.** An audit export includes master bytes or rendered composites and recomputable hashes. A metadata-only export is labeled non-auditable. Both state whether they contain every hypothesis or a top-N cut of one type and one channel. Leiden-style markers are the editorial convention. The marker text is filled at export time.
-- **Blocks.** Nothing further for the export type. [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02) is closed by [ADR-0021](adr/0021-export-omits-actor-strings.md). [Q-PRI-03](SECURITY_AND_PRIVACY.md#q-pri-03) is closed by [ADR-0022](adr/0022-free-text-restriction-note.md). P8 is not started. This checkout still writes no export.
+- **Blocks.** Nothing further for the export type. [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02) is closed by [ADR-0021](adr/0021-export-omits-actor-strings.md). [Q-PRI-03](SECURITY_AND_PRIVACY.md#q-pri-03) is closed by [ADR-0022](adr/0022-free-text-restriction-note.md). P8 is not started. `prw export` writes a metadata-only bundle labeled non-auditable.
 
 ### Q-PRD-06
 
@@ -260,16 +260,16 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Status.** Closed by [ADR-0021](adr/0021-export-omits-actor-strings.md). Andu accepted D12 on 2026-12-16 and confirmed the ADR text on 2026-12-20.
 - **Owning document.** [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md#q-pri-02)
 - **Question.** Must exports be able to omit operator names?
-- **Decision.** Exports omit actor strings by default. An opt-in switch includes them. The omitted fields are `ValidationDecision.actor`, `StatusEvent.actor`, `ScholarlyRestoration.actor`, `operator_id`, `session_id`, and `ProtocolException.recorded_by`. Omission drops those fields from the exported records. Stored project rows stay unchanged. Actor strings stay stored. This close-out does not add an operator name field and does not write an export. The switch name is a later public-API choice.
-- **Blocks.** Nothing further for the export rule on actor strings. Until an export writer exists, this checkout still writes no bundle.
+- **Decision.** Exports omit actor strings by default. An opt-in switch includes them. The omitted fields are `ValidationDecision.actor`, `StatusEvent.actor`, `ScholarlyRestoration.actor`, `operator_id`, `session_id`, and `ProtocolException.recorded_by`. Omission drops those fields from the exported records. Stored project rows stay unchanged. Actor strings stay stored. This close-out does not add an operator name field. The switch name is `--include-actor-strings`.
+- **Blocks.** Nothing further for the export rule on actor strings. `prw export` omits those fields unless `--include-actor-strings` is set.
 
 ### Q-PRI-03
 
 - **Status.** Closed by [ADR-0022](adr/0022-free-text-restriction-note.md). Andu accepted D12 on 2026-12-16 and confirmed the ADR text on 2026-12-20.
 - **Owning document.** [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md#q-pri-03)
 - **Question.** Do museum or archive agreements need an access-restriction field on a project?
-- **Decision.** A project may store a free-text restriction note. Every export displays that note. When no note is stored, every export states that no restriction note is stored. The note does not block export. There is no structured flag that refuses export until the operator confirms. The storage shape of the note is a later project-format choice. This close-out does not add the field and does not write an export.
-- **Blocks.** Nothing further for the access-restriction policy. The note is stored on the project. This checkout still writes no export.
+- **Decision.** A project may store a free-text restriction note. Every export displays that note. When no note is stored, every export states that no restriction note is stored. The note does not block export. There is no structured flag that refuses export until the operator confirms. The current note is the latest `restriction_note` row. `prw export` displays that note and does not refuse because of it.
+- **Blocks.** Nothing further for the access-restriction policy. The note is stored on the project. `prw export` displays it.
 
 ## Engineering
 

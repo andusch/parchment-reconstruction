@@ -1,0 +1,486 @@
+"""Metadata-only export of a synthetic project."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+from prw.identity import hash_value
+from prw.ingest import content_hash_id
+from prw.reconstruction_log import commit_working_reconstruction
+from prw.reconstructions import WorkingReconstruction
+from prw.review import LOCAL_OPERATOR
+from prw.store import open_project
+from prw.synthetic_tear import generate_synthetic_leaf
+from prw.validation import HYPOTHESIS_BANNER
+
+_SYNC_NAMES = (
+    "PRW_SYNC_ROOTS",
+    "OneDrive",
+    "OneDriveConsumer",
+    "OneDriveCommercial",
+)
+_LAYOUT = (
+    "bundle_manifest.json",
+    "README",
+    "records/source_image.jsonl",
+    "records/coordinate_frame.jsonl",
+    "records/page_frame.jsonl",
+    "records/calibration_observation.jsonl",
+    "records/calibration_transform.jsonl",
+    "records/fragment.jsonl",
+    "records/fragment_outline_revision.jsonl",
+    "records/edge_arc.jsonl",
+    "records/rigid_transform.jsonl",
+    "records/join_hypothesis.jsonl",
+    "records/assembly_hypothesis.jsonl",
+    "records/reading_hypothesis.jsonl",
+    "records/grapheme_hypothesis.jsonl",
+    "records/text_line_hypothesis.jsonl",
+    "records/text_line_order.jsonl",
+    "records/screening_event.jsonl",
+    "records/working_reconstruction.jsonl",
+    "records/gap_region.jsonl",
+    "records/scholarly_restoration.jsonl",
+    "records/status_event.jsonl",
+    "records/validation_decision.jsonl",
+    "records/protocol_exception.jsonl",
+    "records/integrity_failure.jsonl",
+    "runs/envelopes.jsonl",
+    "runs/algorithm_run.jsonl",
+)
+
+
+def _env(home: Path) -> dict[str, str]:
+    env = os.environ.copy()
+    env["HOME"] = str(home)
+    env["USERPROFILE"] = str(home)
+    env["LOCALAPPDATA"] = str(home / "AppData" / "Local")
+    for name in _SYNC_NAMES:
+        env.pop(name, None)
+    return env
+
+
+def _run(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "prw.cli", *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=_env(home),
+    )
+
+
+def _leaf(tmp_path: Path) -> list[Path]:
+    generate_synthetic_leaf(
+        tmp_path / "benchmarks",
+        images_dir=tmp_path / "images",
+        missing_fragment_percentage=0.0,
+        edge_erosion=0.0,
+        rotation=0.0,
+        lighting_variation=0.0,
+        random_seed=3,
+        code_version="test-code",
+    )
+    fragments = sorted((tmp_path / "images").glob("fragment-*.tif"))
+    assert len(fragments) >= 3
+    return fragments
+
+
+def _rank_args(fragments: list[Path], project: Path) -> tuple[str, ...]:
+    return (
+        "rank",
+        "--image",
+        "piece-a",
+        str(fragments[0]),
+        "--image",
+        "piece-b",
+        str(fragments[2]),
+        "--foreground-threshold",
+        "1",
+        "--code-version",
+        "test-code",
+        "--pixels-per-mm",
+        "10",
+        "--uncertainty",
+        "0.1",
+        "--project",
+        str(project),
+        "--decision",
+        "1=reject",
+    )
+
+
+def _project(tmp_path: Path) -> tuple[Path, Path, list[Path]]:
+    home = tmp_path / "home"
+    home.mkdir()
+    fragments = _leaf(tmp_path)
+    project = tmp_path / "project"
+    init = _run(home, "project", "init", str(project))
+    assert init.returncode == 0, init.stderr
+    ranked = _run(home, *_rank_args(fragments, project))
+    assert ranked.returncode == 0, ranked.stderr
+    _store_source_and_reconstruction(home, project, fragments[0])
+    return home, project, fragments
+
+
+def _store_source_and_reconstruction(home: Path, project: Path, source: Path) -> None:
+    store = open_project(project, home=home, env=_env(home), platform="linux")
+    try:
+        data = source.read_bytes()
+        digest = hash_value(data)
+        fragments = store.list_rows("fragment")
+        assert fragments
+        fragment_id = str(fragments[0]["id"])
+        store.insert(
+            "source_image",
+            {
+                "id": str(content_hash_id(digest)),
+                "content_hash": digest,
+                "byte_length": len(data),
+                "media_type": "image/tiff",
+                "pixel_width": 8,
+                "pixel_height": 8,
+                "fragment_id": fragment_id,
+                "face": "unknown",
+                "group_scan": False,
+                "color_space": "gray",
+                "protocol_version": "synthetic",
+                "storage_path": f"originals/{digest.removeprefix('sha256:')}",
+            },
+        )
+        assemblies = store.list_rows("assembly_hypothesis")
+        assembly_id = (
+            uuid.UUID(str(assemblies[0]["id"]))
+            if assemblies
+            else uuid.UUID("00000000-0000-4000-8000-000000000099")
+        )
+        if not assemblies:
+            store.insert(
+                "assembly_hypothesis",
+                {
+                    "id": str(assembly_id),
+                    "page_frame_id": str(uuid.uuid4()),
+                    "join_ids": [],
+                    "placements": [],
+                    "unplaced_fragment_ids": [],
+                    "producer": "human",
+                    "scores": [
+                        {
+                            "value": 1.0,
+                            "run_id": str(uuid.uuid4()),
+                            "channel": "physical",
+                            "hypothesis_type": "assembly",
+                        }
+                    ],
+                },
+            )
+            store.insert(
+                "status_event",
+                {
+                    "id": str(uuid.uuid4()),
+                    "target_id": str(assembly_id),
+                    "status": "proposed",
+                    "recorded_at": "2026-12-20T00:00:00Z",
+                    "actor": LOCAL_OPERATOR,
+                },
+            )
+        reconstruction = WorkingReconstruction.create(
+            name="fol-12 trial B",
+            assembly_id=assembly_id,
+            chosen_reading_ids=None,
+            operator_id=LOCAL_OPERATOR,
+            session_id="session-export",
+            supersedes_id=None,
+            created_at="2026-12-20T00:00:00Z",
+        )
+        commit_working_reconstruction(store, reconstruction, actor=LOCAL_OPERATOR)
+        store.append_restriction_note("Museum loan. Do not circulate.")
+    finally:
+        store.close()
+
+
+def _jsonl(path: Path) -> list[dict[str, object]]:
+    text = path.read_text(encoding="utf-8")
+    if text == "":
+        return []
+    rows = []
+    for line in text.splitlines():
+        loaded = json.loads(line)
+        assert isinstance(loaded, dict)
+        rows.append(loaded)
+    return rows
+
+
+def test_dry_run_lists_hashes_and_writes_nothing(tmp_path: Path) -> None:
+    home, project, _fragments = _project(tmp_path)
+    out = tmp_path / "bundle"
+    dry = _run(
+        home,
+        "export",
+        "--project",
+        str(project),
+        "--out",
+        str(out),
+        "--dry-run",
+    )
+    assert dry.returncode == 0, dry.stderr
+    payload = json.loads(dry.stdout)
+    assert payload["record"] == "Export"
+    assert payload["dry_run"] is True
+    assert payload["written"] is False
+    assert payload["export_type"] == "metadata-only"
+    assert payload["label"] == "non-auditable"
+    assert payload["actor_strings"] == "omitted"
+    assert payload["restriction_note"] == "Museum loan. Do not circulate."
+    assert payload["banner"] == HYPOTHESIS_BANNER
+    assert payload["coverage"]["mode"] == "all"
+    assert payload["editorial_convention"] == "leiden"
+    assert [item["path"] for item in payload["files"]] == list(_LAYOUT)
+    assert not out.exists()
+    assert not (project / "exports" / "bundle_manifest.json").exists()
+    for item in payload["files"]:
+        assert item["sha256"].startswith("sha256:")
+        assert isinstance(item["byte_count"], int)
+
+
+def test_write_prints_the_same_list_then_writes(tmp_path: Path) -> None:
+    home, project, _fragments = _project(tmp_path)
+    out = tmp_path / "bundle"
+    dry = _run(
+        home,
+        "export",
+        "--project",
+        str(project),
+        "--out",
+        str(out),
+        "--dry-run",
+    )
+    written = _run(home, "export", "--project", str(project), "--out", str(out))
+    assert dry.returncode == 0, dry.stderr
+    assert written.returncode == 0, written.stderr
+    dry_payload = json.loads(dry.stdout)
+    write_payload = json.loads(written.stdout)
+    assert write_payload["written"] is True
+    assert write_payload["files"] == dry_payload["files"]
+    assert (out / "sources").exists() is False
+    for item in write_payload["files"]:
+        path = out / item["path"]
+        data = path.read_bytes()
+        assert len(data) == item["byte_count"]
+        assert hash_value(data) == item["sha256"]
+    readme = (out / "README").read_text(encoding="utf-8")
+    assert HYPOTHESIS_BANNER in readme
+    assert "non-auditable" in readme
+    assert "actor_strings: omitted" in readme
+    assert "Museum loan. Do not circulate." in readme
+    assert "every hypothesis" in readme
+    assert "Working reconstruction (hypothesis): fol-12 trial B" in readme
+    assert "Q-SCI-15" in readme
+    manifest = json.loads((out / "bundle_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["label"] == "non-auditable"
+    assert manifest["actor_strings"] == "omitted"
+    assert manifest["editorial_convention"] == "leiden"
+    assert manifest["row_counts"]["gap_region"] == 0
+    assert manifest["row_counts"]["scholarly_restoration"] == 0
+    assert (out / "records" / "gap_region.jsonl").read_bytes() == b""
+    assert (out / "records" / "scholarly_restoration.jsonl").read_bytes() == b""
+    sources = _jsonl(out / "records" / "source_image.jsonl")
+    assert sources
+    assert str(sources[0]["content_hash"]).startswith("sha256:")
+    joins = _jsonl(out / "records" / "join_hypothesis.jsonl")
+    assert len(joins) == 32
+    assert joins[0]["epistemic_class"] == "hypothesis"
+    assert joins[0]["producer"] == "machine"
+    scores = joins[0]["scores"]
+    assert isinstance(scores, list) and scores
+    score = scores[0]
+    assert isinstance(score, dict)
+    assert score["channel"] == "physical"
+    assert score["hypothesis_type"] == "join"
+    assert "run_id" in score
+    events = _jsonl(out / "records" / "status_event.jsonl")
+    assert events
+    assert "actor" not in events[0]
+    decisions = _jsonl(out / "records" / "validation_decision.jsonl")
+    assert decisions
+    assert "actor" not in decisions[0]
+    reconstructions = _jsonl(out / "records" / "working_reconstruction.jsonl")
+    assert reconstructions[0]["label"] == (
+        "Working reconstruction (hypothesis): fol-12 trial B"
+    )
+    assert reconstructions[0]["assembly_status"] == "proposed"
+    assert "operator_id" not in reconstructions[0]
+    assert "session_id" not in reconstructions[0]
+    stored = open_project(project, home=home, env=_env(home), platform="linux")
+    try:
+        decision = stored.list_rows("validation_decision")[0]
+        assert decision["actor"] == LOCAL_OPERATOR
+    finally:
+        stored.close()
+
+
+def test_missing_restriction_note_is_stated(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    fragments = _leaf(tmp_path)
+    project = tmp_path / "project"
+    init = _run(home, "project", "init", str(project))
+    assert init.returncode == 0, init.stderr
+    ranked = _run(home, *_rank_args(fragments, project))
+    assert ranked.returncode == 0, ranked.stderr
+    out = tmp_path / "bundle-no-note"
+    dry = _run(
+        home,
+        "export",
+        "--project",
+        str(project),
+        "--out",
+        str(out),
+        "--dry-run",
+    )
+    assert dry.returncode == 0, dry.stderr
+    payload = json.loads(dry.stdout)
+    assert payload["restriction_note"] == "No restriction note is stored."
+    assert payload["restriction_note_stored"] is False
+    assert not out.exists()
+
+
+def test_include_actor_strings_copies_stored_values(tmp_path: Path) -> None:
+    home, project, _fragments = _project(tmp_path)
+    out = tmp_path / "bundle-actors"
+    written = _run(
+        home,
+        "export",
+        "--project",
+        str(project),
+        "--out",
+        str(out),
+        "--include-actor-strings",
+    )
+    assert written.returncode == 0, written.stderr
+    payload = json.loads(written.stdout)
+    assert payload["actor_strings"] == "included"
+    events = _jsonl(out / "records" / "status_event.jsonl")
+    assert any(event["actor"] == LOCAL_OPERATOR for event in events)
+    decisions = _jsonl(out / "records" / "validation_decision.jsonl")
+    assert decisions[0]["actor"] == LOCAL_OPERATOR
+    reconstructions = _jsonl(out / "records" / "working_reconstruction.jsonl")
+    assert reconstructions[0]["operator_id"] == LOCAL_OPERATOR
+    readme = (out / "README").read_text(encoding="utf-8")
+    assert "actor_strings: included" in readme
+
+
+def test_top_n_cuts_one_type_and_keeps_the_others(tmp_path: Path) -> None:
+    home, project, _fragments = _project(tmp_path)
+    out = tmp_path / "bundle-top"
+    written = _run(
+        home,
+        "export",
+        "--project",
+        str(project),
+        "--out",
+        str(out),
+        "--coverage",
+        "top-n",
+        "--hypothesis-type",
+        "join",
+        "--channel",
+        "physical",
+        "--top-n",
+        "5",
+    )
+    assert written.returncode == 0, written.stderr
+    payload = json.loads(written.stdout)
+    coverage = payload["coverage"]
+    assert coverage["mode"] == "top-n"
+    assert coverage["hypothesis_type"] == "join"
+    assert coverage["channel"] == "physical"
+    assert coverage["top_n"] == 5
+    assert coverage["other_hypothesis_types"] == "complete"
+    assert coverage["cross_type_total_order"] is False
+    joins = _jsonl(out / "records" / "join_hypothesis.jsonl")
+    assert len(joins) == 5
+    assemblies = _jsonl(out / "records" / "assembly_hypothesis.jsonl")
+    assert len(assemblies) == payload["row_counts"]["assembly_hypothesis"]
+    readme = (out / "README").read_text(encoding="utf-8")
+    assert "top-5 join hypotheses on the physical channel" in readme
+    assert "other hypothesis types stay complete" in readme
+
+
+def test_refuses_audit_nonempty_and_incomplete_top_n(tmp_path: Path) -> None:
+    home, project, _fragments = _project(tmp_path)
+    audit = _run(
+        home,
+        "export",
+        "--project",
+        str(project),
+        "--out",
+        str(tmp_path / "audit"),
+        "--type",
+        "audit",
+    )
+    assert audit.returncode == 2
+    assert "metadata-only" in audit.stderr
+    missing = _run(
+        home,
+        "export",
+        "--project",
+        str(project),
+        "--out",
+        str(tmp_path / "cut"),
+        "--coverage",
+        "top-n",
+    )
+    assert missing.returncode == 2
+    occupied = tmp_path / "occupied"
+    occupied.mkdir()
+    (occupied / "keep.txt").write_text("stay", encoding="utf-8")
+    nonempty = _run(
+        home,
+        "export",
+        "--project",
+        str(project),
+        "--out",
+        str(occupied),
+    )
+    assert nonempty.returncode == 2
+    assert "not empty" in nonempty.stderr
+    assert (occupied / "keep.txt").read_text(encoding="utf-8") == "stay"
+
+
+def test_sync_warning_does_not_refuse_export(tmp_path: Path) -> None:
+    home, project, _fragments = _project(tmp_path)
+    dropbox = home / "Dropbox"
+    dropbox.mkdir()
+    out = dropbox / "bundle"
+    written = _run(home, "export", "--project", str(project), "--out", str(out))
+    assert written.returncode == 0, written.stderr
+    assert "Dropbox" in written.stderr
+    assert (out / "bundle_manifest.json").is_file()
+
+
+def test_export_help_names_the_flags() -> None:
+    completed = subprocess.run(
+        [sys.executable, "-m", "prw.cli", "export", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0
+    for flag in (
+        "--project",
+        "--out",
+        "--type",
+        "--coverage",
+        "--hypothesis-type",
+        "--channel",
+        "--top-n",
+        "--include-actor-strings",
+        "--dry-run",
+    ):
+        assert flag in completed.stdout

@@ -75,7 +75,7 @@ project/
 - `records.sqlite` stores every current entity. Hypothesis tables reject UPDATE and DELETE.
 - `originals/` stores the authoritative immutable bytes under a content-addressed name derived from the SHA-256. After ingest, later reads use this copy. The path does not encode a join, a page, or a reading.
 - `observations/`, `runs/`, and `validations/` are directories in this layout. Schema version 1 stores those records in `records.sqlite`, not as files in the directories.
-- `exports/` is the directory a later export would write. This build does not write an export.
+- `exports/` is a directory the operator may name as `prw export --out`. Export does not write there unless that path is named.
 
 A path is an address. Scientific conclusions live in records, not in path segments.
 

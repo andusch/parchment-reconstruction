@@ -10,7 +10,8 @@ The use cases are ``prw.ingest``, ``prw.frames``, ``prw.provenance``,
 ``prw.line_detect``, ``prw.line_detection_report``, ``prw.language``,
 ``prw.synthetic_language_quality``, ``prw.language_quality``,
 ``prw.declared_weighted_sum``, ``prw.declared_sum_comparison``,
-``prw.syncroot``, ``prw.store``, ``prw.validation``, and ``prw.model_cache``.
+``prw.syncroot``, ``prw.store``, ``prw.validation``, ``prw.export``,
+and ``prw.model_cache``.
 Command names and flags are unfrozen. They are not a stable interface.
 The project format is ADR-0007 option 3. ``project init`` writes
 ``manifest.json``, content-addressed ``originals/``, and ``records.sqlite``.
@@ -19,7 +20,9 @@ existing project. ``decide`` records accept, reject, or defer on a
 hypothesis already stored in that project. ``readings add`` appends a
 human reading in that project, and ``readings list`` prints the readings
 it stores. ``project restriction`` prints the current free-text restriction
-note, or appends one row. Without ``--project``, rank and
+note, or appends one row. ``export`` writes a metadata-only bundle
+labeled non-auditable, or lists that bundle on ``--dry-run``.
+Without ``--project``, rank and
 the other commands stay in memory. This module does not import Qt and does
 not start a worker. ``model fetch`` is the only command that opens a
 network connection.
@@ -79,6 +82,12 @@ from prw.declared_weighted_sum import (
     run_declared_weighted_sum,
 )
 from prw.edge_chord import ChordEdges, EdgeChordLog, FailedEdgeChord
+from prw.export import (
+    ExportError,
+    ExportRequest,
+    export_bundle,
+    export_payload,
+)
 from prw.frames import CoordinateFrame
 from prw.htr_lines import (
     LineHtrBatch,
@@ -248,6 +257,7 @@ def _parser() -> argparse.ArgumentParser:
             "scoring, language-score quality, the declared weighted "
             "sum, the sync-folder check, "
             "project init, info, verify, and restriction, "
+            "metadata-only export, "
             "validation decisions on stored hypotheses, and the "
             "pinned model cache. "
             "Command names are unfrozen and are not a stable "
@@ -626,6 +636,68 @@ def _parser() -> argparse.ArgumentParser:
         "--anchor",
         default=None,
         help="List readings for this fragment or assembly id.",
+    )
+
+    export_command = commands.add_parser(
+        "export",
+        help=(
+            "Write a metadata-only bundle labeled non-auditable, or list "
+            "that bundle on --dry-run. Every join is a hypothesis. Rank 1 "
+            "is not a mate. Unfrozen; not a stable interface."
+        ),
+    )
+    export_command.add_argument(
+        "--project",
+        type=Path,
+        required=True,
+        help="Existing project. A schema version 1 or 2 project is migrated.",
+    )
+    export_command.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Bundle destination directory. A non-empty destination is refused.",
+    )
+    export_command.add_argument(
+        "--type",
+        dest="export_type",
+        choices=("metadata-only", "audit"),
+        default="metadata-only",
+        help="metadata-only, or audit. This build accepts metadata-only.",
+    )
+    export_command.add_argument(
+        "--coverage",
+        choices=("all", "top-n"),
+        default="all",
+        help="every hypothesis, or a top-N cut of one type and channel.",
+    )
+    export_command.add_argument(
+        "--hypothesis-type",
+        choices=("join", "assembly", "reading"),
+        default=None,
+        help="Required when coverage is top-n.",
+    )
+    export_command.add_argument(
+        "--channel",
+        choices=("physical", "htr", "language"),
+        default=None,
+        help="Required when coverage is top-n.",
+    )
+    export_command.add_argument(
+        "--top-n",
+        type=int,
+        default=None,
+        help="Positive integer. Required when coverage is top-n.",
+    )
+    export_command.add_argument(
+        "--include-actor-strings",
+        action="store_true",
+        help="Copy stored actor, operator_id, session_id, and recorded_by.",
+    )
+    export_command.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="List every file, byte count, and hash. Write nothing.",
     )
 
     sync_check = commands.add_parser(
@@ -2979,6 +3051,54 @@ def _sync_payload(notices: tuple[SyncNotice, ...]) -> list[dict[str, Any]]:
     return payload
 
 
+def _cmd_export(args: argparse.Namespace) -> int:
+    """Plan or write one metadata-only bundle. A sync warning does not refuse."""
+    request = ExportRequest(
+        project=args.project,
+        out=args.out,
+        export_type=args.export_type,
+        coverage=args.coverage,
+        hypothesis_type=args.hypothesis_type,
+        channel=args.channel,
+        top_n=args.top_n,
+        include_actor_strings=bool(args.include_actor_strings),
+        dry_run=bool(args.dry_run),
+    )
+    try:
+        result = export_bundle(
+            request,
+            home=Path.home(),
+            env=os.environ,
+            platform=current_platform(),
+        )
+    except StoreError as exc:
+        _emit_sync_notices(_notices_from(exc))
+        print(str(exc), file=sys.stderr)
+        return 2
+    except ExportError as exc:
+        match = detect(
+            args.out,
+            home=Path.home(),
+            env=os.environ,
+            platform=current_platform(),
+        )
+        if match is None:
+            print(NO_MATCH_MESSAGE, file=sys.stderr)
+        else:
+            print(warning_message(match), file=sys.stderr)
+        print(str(exc), file=sys.stderr)
+        return 2
+    _emit_sync_notices(
+        tuple(item for item in result.notices if isinstance(item, SyncNotice))
+    )
+    payload = export_payload(result)
+    payload["sync"] = _sync_payload(
+        tuple(item for item in result.notices if isinstance(item, SyncNotice))
+    )
+    _print_record(payload)
+    return 0
+
+
 def _cmd_sync_check(args: argparse.Namespace) -> int:
     match = detect(
         args.path,
@@ -3099,6 +3219,7 @@ _COMMANDS = {
     "declared-sum": _cmd_declared_sum,
     "model": _cmd_model,
     "project": _cmd_project,
+    "export": _cmd_export,
     "sync-check": _cmd_sync_check,
     "decide": _cmd_decide,
     "detect-lines": _cmd_detect_lines,

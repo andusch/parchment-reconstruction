@@ -12,7 +12,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 - Require the line `prw-verify ready <run-id>` before exporting variables or driving a feature.
 - The instance is `$TMPDIR/prw-verify/<run-id>/`. It is outside the checkout. Its seed is one synthetic leaf: missing-fragment percentage `0`, edge erosion `0`, rotation `0`, lighting variation `0`, random seed `3`, and `code-version` equal to `git rev-parse HEAD` at launch.
 - Export doctor fields with `eval "$(uv run python .cursor/skills/verify-prw/verify_prw.py exports --run RUN_ID)"`.
-- Run `doctor --run "$RUN_ID"` and require `prw-verify doctor ok`, version `0.0.0`, and a `commands` line of `agree,assemble,assembly-rank,character-error,decide,declared-sum,detect-lines,edge,frame,generate,join-presence,language,language-quality,model,placement-error,project,provenance,rank,readings,recall,recognize,recognize-lines,segment,sync-check,verify`.
+- Run `doctor --run "$RUN_ID"` and require `prw-verify doctor ok`, version `0.0.0`, and a `commands` line of `agree,assemble,assembly-rank,character-error,decide,declared-sum,detect-lines,edge,export,frame,generate,join-presence,language,language-quality,model,placement-error,project,provenance,rank,readings,recall,recognize,recognize-lines,segment,sync-check,verify`.
 - Drive only the instance this launch created. A second run id is a second instance. The same run id refuses a concurrent drive.
 - There is no port and no account. The seeded instance is not a project database. The project-store feature creates one under scratch. Do not open `data/`, `scans/`, `real_data/`, or a TIFF inside the checkout.
 - `prw-review` and `prw-workbench` are separate console scripts. They are not names on the `commands` line. The review-window and workbench-window features drive them. `--program` defaults to `prw`.
@@ -65,6 +65,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Write placement error](./placement-error.md) covers the first placement-error report and a rejected `--claimed-ppi`.
 - [Write join presence](./join-presence.md) covers the first end-to-end join-presence report and a rejected `--claimed-ppi`.
 - [Create a project](./project-store.md) covers a clean init and verify, a Dropbox warning for the project, an export directory, and a model cache, and the restriction note read and append. It does not create the extra paths.
+- [Export a metadata-only bundle](./export.md) covers `prw export --dry-run` and a metadata-only write labeled non-auditable.
 - [Record provenance](./provenance-envelope.md) covers a deterministic envelope, a seeded envelope, and a rejected parameter.
 - [Recognize a line](./recognize-line.md) covers a missing weight path and a missing htr group. It does not download weights.
 - [Report character error](./character-error.md) covers the frozen synthetic line fixture, the first character-error report, and a missing weight path. It does not download weights.
