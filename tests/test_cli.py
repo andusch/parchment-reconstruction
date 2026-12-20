@@ -53,6 +53,7 @@ def test_help_names_the_commands() -> None:
         "detect-lines",
         "edge",
         "export",
+        "export-verify",
         "frame",
         "generate",
         "join-presence",
@@ -92,6 +93,9 @@ def test_help_names_the_commands() -> None:
     assert "--out" in export_help.stdout
     assert "--dry-run" in export_help.stdout
     assert "--include-actor-strings" in export_help.stdout
+    export_verify_help = _run("export-verify", "--help")
+    assert export_verify_help.returncode == 0
+    assert "bundle" in export_verify_help.stdout
     project_help = _run("project", "--help")
     assert project_help.returncode == 0
     assert "restriction" in project_help.stdout

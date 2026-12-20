@@ -668,3 +668,105 @@ def test_audit_keeps_coverage_actors_and_sync_warning(tmp_path: Path) -> None:
     readme = (out / "README").read_text(encoding="utf-8")
     assert "top-5 join hypotheses on the physical channel" in readme
     assert "actor_strings: included" in readme
+
+
+def test_export_verify_matches_a_written_metadata_bundle(tmp_path: Path) -> None:
+    home, project, _fragments = _project(tmp_path)
+    out = tmp_path / "bundle"
+    written = _run(home, "export", "--project", str(project), "--out", str(out))
+    assert written.returncode == 0, written.stderr
+    verified = _run(home, "export-verify", str(out))
+    assert verified.returncode == 0, verified.stderr
+    payload = json.loads(verified.stdout)
+    assert payload["record"] == "ExportVerify"
+    assert payload["ok"] is True
+    assert payload["export_type"] == "metadata-only"
+    assert payload["label"] == "non-auditable"
+    assert payload["banner"] == HYPOTHESIS_BANNER
+    assert payload["problems"] == []
+    assert payload["restriction_note"] == "Museum loan. Do not circulate."
+    listed = {item["path"] for item in payload["files"]}
+    assert listed == set(_LAYOUT) - {"bundle_manifest.json"}
+    assert all(item["match"] is True for item in payload["files"])
+    assert all(item["sha256"].startswith("sha256:") for item in payload["files"])
+    assert "bundle_manifest.json" not in listed
+
+
+def test_export_verify_matches_a_written_audit_bundle(tmp_path: Path) -> None:
+    home, project, _fragments = _project(tmp_path)
+    out = tmp_path / "audit-bundle"
+    written = _run(
+        home,
+        "export",
+        "--project",
+        str(project),
+        "--out",
+        str(out),
+        "--type",
+        "audit",
+    )
+    assert written.returncode == 0, written.stderr
+    verified = _run(home, "export-verify", str(out))
+    assert verified.returncode == 0, verified.stderr
+    payload = json.loads(verified.stdout)
+    assert payload["ok"] is True
+    assert payload["export_type"] == "audit"
+    assert payload["label"] == "audit"
+    names = _original_names(project)
+    for name in names:
+        item = next(row for row in payload["files"] if row["path"] == f"sources/{name}")
+        assert item["match"] is True
+        assert item["sha256"] == f"sha256:{name}"
+
+
+def test_export_verify_names_a_hash_mismatch(tmp_path: Path) -> None:
+    home, project, _fragments = _project(tmp_path)
+    out = tmp_path / "bundle"
+    written = _run(home, "export", "--project", str(project), "--out", str(out))
+    assert written.returncode == 0, written.stderr
+    readme = out / "README"
+    readme.write_bytes(readme.read_bytes() + b"tampered\n")
+    verified = _run(home, "export-verify", str(out))
+    assert verified.returncode == 1
+    payload = json.loads(verified.stdout)
+    assert payload["ok"] is False
+    assert "Hash mismatch: README" in payload["problems"]
+    assert "README" in verified.stderr
+    item = next(row for row in payload["files"] if row["path"] == "README")
+    assert item["match"] is False
+    assert item["sha256"] != item["recorded_sha256"]
+
+
+def test_export_verify_names_a_missing_listed_file(tmp_path: Path) -> None:
+    home, project, _fragments = _project(tmp_path)
+    out = tmp_path / "bundle"
+    written = _run(home, "export", "--project", str(project), "--out", str(out))
+    assert written.returncode == 0, written.stderr
+    (out / "records" / "gap_region.jsonl").unlink()
+    verified = _run(home, "export-verify", str(out))
+    assert verified.returncode == 1
+    payload = json.loads(verified.stdout)
+    assert payload["ok"] is False
+    assert "Listed file is missing: records/gap_region.jsonl" in payload["problems"]
+    assert "records/gap_region.jsonl" in verified.stderr
+
+
+def test_export_verify_refuses_a_missing_bundle(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    missing = _run(home, "export-verify", str(tmp_path / "no-bundle"))
+    assert missing.returncode == 2
+    assert missing.stdout == ""
+    assert "not a directory" in missing.stderr
+
+
+def test_export_verify_help_names_the_bundle() -> None:
+    completed = subprocess.run(
+        [sys.executable, "-m", "prw.cli", "export-verify", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0
+    assert "bundle" in completed.stdout
+    assert "bundle_manifest.json" in completed.stdout

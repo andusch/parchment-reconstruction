@@ -1,4 +1,4 @@
-"""Headless export of one project bundle.
+"""Headless export of one project bundle, and verify of a written bundle.
 
 The use case writes a directory bundle. It does not write a zip.
 Metadata-only records ``SourceImage`` rows, including each ``content_hash``,
@@ -7,7 +7,9 @@ copies master bytes from ``originals/`` into ``sources/``, named by the
 lowercase SHA-256 hex digest, and records those hashes. A missing cited
 original or a checksum mismatch fails the audit export. It does not fall
 back to metadata-only. Actor strings are omitted unless the caller opts in.
-The restriction note is displayed and does not block export. Every join is a
+The restriction note is displayed and does not block export. Verify
+recomputes every hash recorded in ``bundle_manifest.json``. The manifest
+does not hash itself. A mismatch names the file. Every join is a
 hypothesis. Rank 1 is not a mate. The bundle is not a claim that a join or
 a reading is historically correct.
 
@@ -17,10 +19,11 @@ and flags are unfrozen.
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
 import prw
@@ -48,6 +51,11 @@ NONEMPTY_DESTINATION = "The export destination is not empty."
 MISSING_PARENT = "The export destination's parent directory does not exist."
 MISSING_ORIGINAL = "A cited original is missing."
 CHECKSUM_FAILED = "A cited original failed its checksum."
+MANIFEST_NAME = "bundle_manifest.json"
+MISSING_BUNDLE = "The export bundle is not a directory."
+MISSING_MANIFEST = "The export bundle has no bundle_manifest.json."
+INVALID_MANIFEST = "bundle_manifest.json is not a readable export manifest."
+MANIFEST_LISTS_ITSELF = "bundle_manifest.json does not hash itself."
 _HEX_DIGEST = frozenset("0123456789abcdef")
 TOP_N_REQUIRED = (
     "A top-N cut requires --coverage top-n, --hypothesis-type, --channel, and --top-n."
@@ -95,7 +103,7 @@ RUN_FILES: tuple[tuple[str, str], ...] = (
     ("algorithm_run", "runs/algorithm_run.jsonl"),
 )
 BUNDLE_PATHS: tuple[str, ...] = (
-    "bundle_manifest.json",
+    MANIFEST_NAME,
     "README",
     *(path for _table, path in RECORD_FILES),
     *(path for _table, path in RUN_FILES),
@@ -104,6 +112,10 @@ BUNDLE_PATHS: tuple[str, ...] = (
 
 class ExportError(ValueError):
     """The export request was refused."""
+
+
+class ExportVerifyError(ValueError):
+    """The written bundle could not be read for verification."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,6 +170,33 @@ class ExportResult:
     out: Path
     notices: tuple[object, ...]
     dry_run: bool
+
+
+@dataclass(frozen=True, slots=True)
+class VerifiedFile:
+    """One listed file after its bytes were hashed."""
+
+    path: str
+    byte_count: int
+    sha256: str
+    recorded_byte_count: int
+    recorded_sha256: str
+    match: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ExportVerifyResult:
+    """The recomputed hashes of one written bundle."""
+
+    bundle: Path
+    ok: bool
+    export_type: str
+    label: str
+    coverage: dict[str, object]
+    actor_strings: str
+    restriction_note: str
+    files: tuple[VerifiedFile, ...]
+    problems: tuple[str, ...]
 
 
 def export_bundle(
@@ -254,10 +293,10 @@ def plan_export(store: ProjectStore, request: ExportRequest) -> ExportPlan:
         files=listed,
         row_counts=row_counts,
     )
-    payloads["bundle_manifest.json"] = manifest
+    payloads[MANIFEST_NAME] = manifest
     files = (
         BundleFile(
-            "bundle_manifest.json",
+            MANIFEST_NAME,
             len(manifest),
             hash_value(manifest),
         ),
@@ -604,7 +643,7 @@ def _coverage_statement(coverage: Mapping[str, object]) -> str:
 def _file_list(payloads: Mapping[str, bytes]) -> tuple[BundleFile, ...]:
     listed: list[BundleFile] = []
     for path in BUNDLE_PATHS:
-        if path == "bundle_manifest.json":
+        if path == MANIFEST_NAME:
             continue
         data = payloads[path]
         listed.append(BundleFile(path, len(data), hash_value(data)))
@@ -767,3 +806,195 @@ def _type_for_table(table: str) -> HypothesisType:
         if stored == table:
             return name
     raise ExportError(f"{table} is not a ranked hypothesis table.")
+
+
+def verify_bundle(bundle: Path) -> ExportVerifyResult:
+    """Recompute every hash recorded in ``bundle_manifest.json``.
+
+    The manifest does not hash itself. A missing listed file, a byte-count
+    mismatch, a hash mismatch, or an unlisted file is a problem that names
+    the file. Metadata-only source hashes stay recorded and are not
+    recomputed from bytes, because those bytes are omitted.
+    """
+    root = _verify_root(bundle)
+    manifest = _read_manifest(root)
+    listed = _manifest_files(manifest)
+    present = _present_files(root)
+    problems: list[str] = []
+    verified: list[VerifiedFile] = []
+    listed_paths = {item.path for item in listed}
+    for item in listed:
+        verified.append(_verify_listed_file(root, item, problems))
+    for path in sorted(present - listed_paths - {MANIFEST_NAME}):
+        problems.append(f"Unlisted file: {path}")
+    export_type = manifest.get("export_type")
+    label = manifest.get("label")
+    coverage = manifest.get("coverage")
+    actor_strings = manifest.get("actor_strings")
+    restriction_note = manifest.get("restriction_note")
+    if not isinstance(export_type, str):
+        raise ExportVerifyError(INVALID_MANIFEST)
+    if not isinstance(label, str):
+        raise ExportVerifyError(INVALID_MANIFEST)
+    if not isinstance(coverage, dict):
+        raise ExportVerifyError(INVALID_MANIFEST)
+    if not isinstance(actor_strings, str):
+        raise ExportVerifyError(INVALID_MANIFEST)
+    if not isinstance(restriction_note, str):
+        raise ExportVerifyError(INVALID_MANIFEST)
+    return ExportVerifyResult(
+        bundle=root,
+        ok=not problems,
+        export_type=export_type,
+        label=label,
+        coverage=dict(coverage),
+        actor_strings=actor_strings,
+        restriction_note=restriction_note,
+        files=tuple(verified),
+        problems=tuple(problems),
+    )
+
+
+def verify_payload(result: ExportVerifyResult) -> dict[str, Any]:
+    """Return the CLI JSON object for one verified bundle."""
+    return {
+        "record": "ExportVerify",
+        "bundle": str(result.bundle),
+        "ok": result.ok,
+        "export_type": result.export_type,
+        "label": result.label,
+        "coverage": result.coverage,
+        "actor_strings": result.actor_strings,
+        "restriction_note": result.restriction_note,
+        "banner": STANDING_BANNER,
+        "q_sci_15": Q_SCI_15,
+        "files": [
+            {
+                "path": item.path,
+                "byte_count": item.byte_count,
+                "sha256": item.sha256,
+                "recorded_byte_count": item.recorded_byte_count,
+                "recorded_sha256": item.recorded_sha256,
+                "match": item.match,
+            }
+            for item in result.files
+        ],
+        "problems": list(result.problems),
+    }
+
+
+def _verify_root(bundle: Path) -> Path:
+    if bundle.is_symlink() or not bundle.is_dir():
+        raise ExportVerifyError(MISSING_BUNDLE)
+    return bundle
+
+
+def _read_manifest(root: Path) -> dict[str, object]:
+    path = root / MANIFEST_NAME
+    if path.is_symlink() or not path.is_file():
+        raise ExportVerifyError(MISSING_MANIFEST)
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ExportVerifyError(INVALID_MANIFEST) from exc
+    if not isinstance(loaded, dict):
+        raise ExportVerifyError(INVALID_MANIFEST)
+    return loaded
+
+
+def _manifest_files(manifest: Mapping[str, object]) -> tuple[BundleFile, ...]:
+    raw = manifest.get("files")
+    if isinstance(raw, str | bytes) or not isinstance(raw, Sequence):
+        raise ExportVerifyError(INVALID_MANIFEST)
+    listed: list[BundleFile] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, Mapping):
+            raise ExportVerifyError(INVALID_MANIFEST)
+        path = item.get("path")
+        byte_count = item.get("byte_count")
+        sha256 = item.get("sha256")
+        if not isinstance(path, str) or path == "":
+            raise ExportVerifyError(INVALID_MANIFEST)
+        if path == MANIFEST_NAME:
+            raise ExportVerifyError(MANIFEST_LISTS_ITSELF)
+        if not _safe_relative(path):
+            raise ExportVerifyError(f"Listed path is not inside the bundle: {path}")
+        if path in seen:
+            raise ExportVerifyError(f"Listed path is repeated: {path}")
+        if isinstance(byte_count, bool) or not isinstance(byte_count, int):
+            raise ExportVerifyError(INVALID_MANIFEST)
+        if byte_count < 0:
+            raise ExportVerifyError(INVALID_MANIFEST)
+        if not isinstance(sha256, str) or not sha256.startswith("sha256:"):
+            raise ExportVerifyError(INVALID_MANIFEST)
+        digest = sha256.removeprefix("sha256:")
+        if not _is_hex_digest(digest):
+            raise ExportVerifyError(INVALID_MANIFEST)
+        seen.add(path)
+        listed.append(BundleFile(path, byte_count, sha256))
+    return tuple(listed)
+
+
+def _safe_relative(path: str) -> bool:
+    relative = PurePosixPath(path)
+    if relative.is_absolute() or path.startswith("/") or "\\" in path:
+        return False
+    parts = relative.parts
+    if not parts or any(part in {"", ".", ".."} for part in parts):
+        return False
+    return relative.as_posix() == path
+
+
+def _present_files(root: Path) -> set[str]:
+    found: set[str] = set()
+    for path in root.rglob("*"):
+        if path.is_symlink():
+            relative = path.relative_to(root).as_posix()
+            found.add(relative)
+            continue
+        if path.is_file():
+            found.add(path.relative_to(root).as_posix())
+    return found
+
+
+def _verify_listed_file(
+    root: Path, item: BundleFile, problems: list[str]
+) -> VerifiedFile:
+    target = root / item.path
+    if target.is_symlink() or not target.is_file():
+        problems.append(f"Listed file is missing: {item.path}")
+        return VerifiedFile(
+            path=item.path,
+            byte_count=0,
+            sha256="",
+            recorded_byte_count=item.byte_count,
+            recorded_sha256=item.sha256,
+            match=False,
+        )
+    try:
+        data = target.read_bytes()
+    except OSError:
+        problems.append(f"Listed file is missing: {item.path}")
+        return VerifiedFile(
+            path=item.path,
+            byte_count=0,
+            sha256="",
+            recorded_byte_count=item.byte_count,
+            recorded_sha256=item.sha256,
+            match=False,
+        )
+    digest = hash_value(data)
+    match = digest == item.sha256 and len(data) == item.byte_count
+    if len(data) != item.byte_count:
+        problems.append(f"Byte count mismatch: {item.path}")
+    if digest != item.sha256:
+        problems.append(f"Hash mismatch: {item.path}")
+    return VerifiedFile(
+        path=item.path,
+        byte_count=len(data),
+        sha256=digest,
+        recorded_byte_count=item.byte_count,
+        recorded_sha256=item.sha256,
+        match=match,
+    )

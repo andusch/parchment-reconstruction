@@ -48,6 +48,7 @@ EXPECTED_COMMANDS = (
     "detect-lines",
     "edge",
     "export",
+    "export-verify",
     "frame",
     "generate",
     "join-presence",
