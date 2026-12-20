@@ -1,8 +1,9 @@
-"""Rank, assemble, and recognize jobs for the worker process.
+"""Rank, assemble, recognize, and export jobs for the worker process.
 
 Rank calls ``load_ranked_joins``, the same use case as ``prw rank`` and
 the workbench. Assemble calls ``run_assembly``. Recognize crops supplied
-lines and runs ``greek_line_htr`` version 1 on each crop. A cancel between
+lines and runs ``greek_line_htr`` version 1 on each crop. Export calls
+``export_bundle``, the same use case as ``prw export``. A cancel between
 stages keeps the rows already produced. Pixel bytes stay in the child.
 This module imports no PySide6. It does not import Kraken or torch until
 a recognize job calls the predictor.
@@ -10,6 +11,7 @@ a recognize job calls the predictor.
 
 from __future__ import annotations
 
+import os
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -30,6 +32,17 @@ from prw.assembly_view import (
     rows_for_search,
     rows_from_view,
     view_from_rows,
+)
+from prw.export import (
+    CoverageMode,
+    ExportError,
+    ExportRequest,
+    ExportResult,
+    ExportType,
+    HypothesisType,
+    ScoreChannel,
+    export_bundle,
+    export_payload,
 )
 from prw.frames import CoordinateFrame
 from prw.htr_lines import (
@@ -57,6 +70,9 @@ from prw.review import (
     failure_line,
     load_ranked_joins,
 )
+from prw.schema import StoreError
+from prw.store import SyncNotice
+from prw.syncroot import current_platform
 
 type RankEvent = Literal["result", "failure", "cancelled"]
 
@@ -788,3 +804,138 @@ def _recognize_view(batch: LineHtrBatch) -> dict[str, Any]:
         "model_label": batch.model_label,
         "ranking": UNRANKED,
     }
+
+
+@dataclass(frozen=True, slots=True)
+class ExportJob:
+    """What one export job finished with. Payloads stay on disk."""
+
+    event: RankEvent
+    view: dict[str, Any] | None = None
+    reason: str | None = None
+    stage: str | None = None
+
+
+def params_from_export(request: ExportRequest) -> dict[str, Any]:
+    """Job params. Paths are absolute. Bundle bytes are not included."""
+    params: dict[str, Any] = {
+        "coverage": request.coverage,
+        "dry_run": request.dry_run,
+        "export_type": request.export_type,
+        "include_actor_strings": request.include_actor_strings,
+        "out": str(request.out.resolve()),
+        "project": str(request.project.resolve()),
+    }
+    if request.hypothesis_type is not None:
+        params["hypothesis_type"] = request.hypothesis_type
+    if request.channel is not None:
+        params["channel"] = request.channel
+    if request.top_n is not None:
+        params["top_n"] = request.top_n
+    return params
+
+
+def export_request_from_params(params: Mapping[str, Any]) -> ExportRequest:
+    """Build the export request a worker job received."""
+    if not isinstance(params, Mapping):
+        raise TypeError("Export params are an object.")
+    project = _required_text(params.get("project"), "project")
+    out = _required_text(params.get("out"), "out")
+    raw_type = params.get("export_type", "metadata-only")
+    raw_coverage = params.get("coverage", "all")
+    export_type = _export_type(raw_type)
+    coverage = _coverage_mode(raw_coverage)
+    include_actors = params.get("include_actor_strings", False)
+    dry_run = params.get("dry_run", False)
+    if not isinstance(include_actors, bool) or not isinstance(dry_run, bool):
+        raise TypeError("include_actor_strings and dry_run are booleans.")
+    hypothesis_type = _hypothesis_type(params.get("hypothesis_type"))
+    channel = _score_channel(params.get("channel"))
+    top_n = params.get("top_n")
+    if top_n is not None and (isinstance(top_n, bool) or not isinstance(top_n, int)):
+        raise TypeError("top_n is an integer.")
+    return ExportRequest(
+        project=Path(project),
+        out=Path(out),
+        export_type=export_type,
+        coverage=coverage,
+        hypothesis_type=hypothesis_type,
+        channel=channel,
+        top_n=top_n,
+        include_actor_strings=include_actors,
+        dry_run=dry_run,
+    )
+
+
+def _export_type(value: object) -> ExportType:
+    if value == "metadata-only" or value == "audit":
+        return value
+    raise ValueError("Export type is metadata-only or audit.")
+
+
+def _coverage_mode(value: object) -> CoverageMode:
+    if value == "all" or value == "top-n":
+        return value
+    raise ValueError("Coverage is all or top-n.")
+
+
+def _hypothesis_type(value: object) -> HypothesisType | None:
+    if value is None:
+        return None
+    if value == "join" or value == "assembly" or value == "reading":
+        return value
+    raise ValueError("hypothesis_type is join, assembly, or reading.")
+
+
+def _score_channel(value: object) -> ScoreChannel | None:
+    if value is None:
+        return None
+    if value == "physical" or value == "htr" or value == "language":
+        return value
+    raise ValueError("channel is physical, htr, or language.")
+
+
+def execute_export(
+    params: Mapping[str, Any],
+    *,
+    should_cancel: Callable[[], bool] | None = None,
+    on_stage: Callable[[str], None] | None = None,
+) -> ExportJob:
+    """Plan or write one bundle. Cancel before the write keeps nothing."""
+    if on_stage is not None:
+        on_stage("export")
+    if should_cancel is not None and should_cancel():
+        return ExportJob(event="cancelled", stage="export", reason="cancelled")
+    request = export_request_from_params(params)
+    try:
+        result = export_bundle(
+            request,
+            home=Path.home(),
+            env=os.environ,
+            platform=current_platform(),
+        )
+    except (ExportError, StoreError, OSError, ValueError, RecursionError) as exc:
+        return ExportJob(event="failure", reason=str(exc))
+    return ExportJob(event="result", view=_export_view(result))
+
+
+def export_job_from_view(view: Mapping[str, Any]) -> ExportJob:
+    """Rebuild an export result from the display view. Bytes stay on disk."""
+    if not isinstance(view, Mapping):
+        raise TypeError("An export view is an object.")
+    return ExportJob(event="result", view=dict(view))
+
+
+def _export_view(result: ExportResult) -> dict[str, Any]:
+    payload = export_payload(result)
+    payload["sync"] = [
+        {
+            "message": item.message,
+            "path": item.path,
+            "provider": item.provider,
+            "role": item.role,
+        }
+        for item in result.notices
+        if isinstance(item, SyncNotice)
+    ]
+    return payload

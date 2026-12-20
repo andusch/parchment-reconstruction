@@ -15,7 +15,12 @@ from typing import Any
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal
 
 from prw.review import RankRequest
-from prw.worker.jobs import AssembleJob, RecognizeJob, params_from_request
+from prw.worker.jobs import (
+    AssembleJob,
+    ExportJob,
+    RecognizeJob,
+    params_from_request,
+)
 from prw.worker.protocol import (
     PROTOCOL_VERSION,
     WORKER_TERMINATED,
@@ -27,6 +32,7 @@ from prw.worker_client import (
     GRACE_PERIOD_S,
     WorkerResult,
     assemble_result_from_message,
+    export_result_from_message,
     recognize_result_from_message,
     result_from_message,
     terminated_run,
@@ -86,6 +92,12 @@ class WorkerBridge(QObject):
         self._request = None
         self._job = "recognize"
         self._begin("recognize", dict(params))
+
+    def start_export(self, params: Mapping[str, Any]) -> None:
+        """Spawn the worker and send one export job. Bundle bytes stay on disk."""
+        self._request = None
+        self._job = "export"
+        self._begin("export", dict(params))
 
     def _begin(self, job: str, params: Mapping[str, Any]) -> None:
         if self.is_running():
@@ -199,17 +211,21 @@ class WorkerBridge(QObject):
 
     def _result(
         self, message: dict[str, Any]
-    ) -> WorkerResult | AssembleJob | RecognizeJob:
+    ) -> WorkerResult | AssembleJob | RecognizeJob | ExportJob:
         try:
             if self._job == "assemble":
                 return assemble_result_from_message(message, "".join(self._stderr))
             if self._job == "recognize":
                 return recognize_result_from_message(message, "".join(self._stderr))
+            if self._job == "export":
+                return export_result_from_message(message, "".join(self._stderr))
             return result_from_message(message, "".join(self._stderr))
         except ProtocolError as exc:
             return WorkerResult(event="failure", reason=str(exc))
 
-    def _complete(self, result: WorkerResult | AssembleJob | RecognizeJob) -> None:
+    def _complete(
+        self, result: WorkerResult | AssembleJob | RecognizeJob | ExportJob
+    ) -> None:
         if self._done:
             return
         self._done = True

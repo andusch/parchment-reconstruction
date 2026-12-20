@@ -16,6 +16,9 @@ arguments:
 * ``--assemblies`` does the same with the images, then shows the
   Assemblies dock from its View menu action and presses Search assemblies.
   It does not press Rank joins.
+* ``--export PROJECT OUT`` opens an existing project, shows the Export
+  dialog from the View menu, lists the dry-run files, then writes. It
+  does not press Rank joins.
 
 Offscreen Qt can segfault while the process tears the platform plugin
 down. The report is flushed and the process exits with ``os._exit`` so
@@ -55,9 +58,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     load_synthetic = "--load-synthetic" in args
     click_rank = "--click-rank" in args
     assemblies = "--assemblies" in args
+    export_project: Path | None = None
+    export_out: Path | None = None
+    if "--export" in args:
+        index = args.index("--export")
+        if index + 2 >= len(args):
+            print("--export needs PROJECT and OUT.", file=sys.stderr)
+            return 2
+        export_project = Path(args[index + 1])
+        export_out = Path(args[index + 2])
+        del args[index : index + 3]
     if assemblies and (load_synthetic or click_rank):
         print(
             "--assemblies does not combine with --load-synthetic or --click-rank.",
+            file=sys.stderr,
+        )
+        return 2
+    if export_project is not None and (load_synthetic or click_rank or assemblies):
+        print(
+            "--export does not combine with --load-synthetic, --click-rank, "
+            "or --assemblies.",
             file=sys.stderr,
         )
         return 2
@@ -80,6 +100,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         load_synthetic=load_synthetic,
         pending=pending,
         assemblies=assemblies,
+        export_project=export_project,
+        export_out=export_out,
     )
     return workbench_main(args)
 
@@ -103,6 +125,8 @@ def _install_hooks(
     load_synthetic: bool,
     pending: list[tuple[str, Path]],
     assemblies: bool,
+    export_project: Path | None,
+    export_out: Path | None,
 ) -> None:
     original_show = WorkbenchWindow.show
     original_rank = WorkbenchWindow.rank
@@ -114,6 +138,8 @@ def _install_hooks(
             QTimer.singleShot(0, lambda: _kick_synthetic(self))
         elif assemblies:
             QTimer.singleShot(0, lambda: _kick_assemblies(self, pending))
+        elif export_project is not None and export_out is not None:
+            QTimer.singleShot(0, lambda: _kick_export(self, export_project, export_out))
         elif pending:
             QTimer.singleShot(0, lambda: _kick_button(self, pending))
 
@@ -163,6 +189,85 @@ def _view_lists_assemblies(window: WorkbenchWindow) -> bool:
             continue
         return any(item.text() == "Assemblies" for item in menu.actions())
     return False
+
+
+def _kick_export(window: WorkbenchWindow, project: Path, out: Path) -> None:
+    visible_before = window.export_dialog_visible()
+    window.open_project_at(project, create=False)
+    window.open_export_dialog()
+    dialog = window._export_dialog
+    if dialog is None:
+        print("Export dialog did not open.", file=sys.stderr)
+        os._exit(4)
+    dialog.destination.field.setText(str(out))
+    dialog.settled.connect(lambda: _on_export_listed(window, visible_before, out))
+    dialog.list_files()
+
+
+def _on_export_listed(window: WorkbenchWindow, visible_before: bool, out: Path) -> None:
+    dialog = window._export_dialog
+    if dialog is None:
+        print("Export dialog did not open.", file=sys.stderr)
+        os._exit(4)
+    if dialog.status.text().startswith("Listing "):
+        return
+    if dialog.status.text() != "The dry-run list is ready. Confirm before writing.":
+        print(dialog.status.text(), file=sys.stderr)
+        os._exit(4)
+    listed = {
+        "actor_line": dialog.actor_line.text(),
+        "banner": dialog.banner.text(),
+        "coverage": dialog.coverage_line.text(),
+        "export_visible": window.export_dialog_visible(),
+        "export_visible_before": visible_before,
+        "file_lines": dialog.file_lines(),
+        "include_actors": dialog.include_actors.isChecked(),
+        "label": dialog.label_line.text(),
+        "restriction": dialog.restriction.text(),
+        "status_listed": dialog.status.text(),
+        "thread_id": dialog.last_thread_id,
+        "wrote_before_confirm": out.exists(),
+    }
+    dialog.settled.disconnect()
+    dialog.settled.connect(lambda: _on_export_written(window, listed, out))
+    dialog.write_bundle()
+
+
+def _on_export_written(
+    window: WorkbenchWindow, listed: dict[str, object], out: Path
+) -> None:
+    global _FINISHED
+    if _FINISHED:
+        return
+    dialog = window._export_dialog
+    if dialog is None:
+        print("Export dialog did not open.", file=sys.stderr)
+        os._exit(4)
+    if dialog.status.text().startswith("Writing "):
+        return
+    _FINISHED = True
+    report = {
+        **listed,
+        "bundle_manifest": (out / "bundle_manifest.json").is_file(),
+        "buttons": sorted(button.text() for button in window.findChildren(QPushButton)),
+        "docks": [
+            window.fragments_dock.windowTitle(),
+            window.joins_dock.windowTitle(),
+            window.inspector_dock.windowTitle(),
+        ],
+        "readme_has_banner": (
+            (out / "README").is_file()
+            and "Every join is a hypothesis. Rank 1 is not a mate."
+            in (out / "README").read_text(encoding="utf-8")
+        ),
+        "reminder": window.hypothesis_label.text(),
+        "sources_exist": (out / "sources").exists(),
+        "status_after_write": dialog.status.text(),
+        "ui_thread_id": threading.get_ident(),
+    }
+    print(json.dumps(report, sort_keys=True), flush=True)
+    sys.stdout.flush()
+    os._exit(0)
 
 
 def _kick_button(window: WorkbenchWindow, pending: list[tuple[str, Path]]) -> None:
@@ -290,6 +395,7 @@ def _capture(window: WorkbenchWindow) -> dict[str, object]:
         "caption": window.caption.text(),
         "code_version": window.code_version.text(),
         "decision_note": window.decision_note.text(),
+        "export_dialog_visible": window.export_dialog_visible(),
         "docks": [
             window.fragments_dock.windowTitle(),
             window.joins_dock.windowTitle(),

@@ -63,6 +63,7 @@ SCANNED_MODULES: tuple[str, ...] = (
     "prw.ui.docks.assemblies",
     "prw.ui.docks.readings",
     "prw.ui.docks.reconstructions",
+    "prw.ui.export_dialog",
     "prw.worker.jobs",
     "prw.ui.showcase",
     "prw.workbench",
@@ -92,6 +93,7 @@ REQUIRED_PHRASES: dict[str, tuple[str, ...]] = {
         "ranked joins. Rank 1 is not a mate.",
     ),
     "prw.export": (STANDING_HYPOTHESIS,),
+    "prw.ui.export_dialog": (STANDING_HYPOTHESIS,),
     "prw.validation": (STANDING_HYPOTHESIS,),
     "prw.workbench_qt": (STANDING_HYPOTHESIS,),
 }
