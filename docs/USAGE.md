@@ -3,7 +3,7 @@
 - Status: Active
 - Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is not started.
 
-This guide runs the commands that exist in version `0.0.0`. The headless console is `prw`. The review window is `prw-review`. The workbench window is `prw-workbench`. Command names and flags are unfrozen. They are not a stable interface. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3: SQLite records and content-addressed originals. `prw project init` writes that directory. `prw rank --project` writes that rank and its validation decisions into an existing project. `prw decide` appends one decision on a hypothesis that project already stores. `prw readings add` appends a human reading in that project. `prw readings list` prints the readings it stores. `prw project restriction` prints or appends the free-text restriction note. `prw export` writes a metadata-only bundle labeled non-auditable, or an audit bundle with master bytes. Without `--project`, rank and the other commands stay in memory.
+This guide runs the commands that exist in version `0.0.0`. The headless console is `prw`. The review window is `prw-review`. The workbench window is `prw-workbench`. Command names and flags are unfrozen. They are not a stable interface. The project format is [ADR-0007](adr/0007-project-persistence.md) option 3: SQLite records and content-addressed originals. `prw project init` writes that directory. `prw rank --project` writes that rank and its validation decisions into an existing project. `prw decide` appends one decision on a hypothesis that project already stores. `prw readings add` appends a human reading in that project. `prw readings list` prints the readings it stores. `prw project restriction` prints or appends the free-text restriction note. `prw export` writes a metadata-only bundle labeled non-auditable, or an audit bundle with master bytes. `prw export-verify` recomputes every hash recorded in that bundle. Without `--project`, rank and the other commands stay in memory.
 
 Terms are defined in the [glossary](DATA_MODEL.md#glossary). A ranked row is a hypothesis. The first row is the highest score in that list.
 
@@ -37,7 +37,7 @@ Stdout of each command below is one JSON object, with sorted keys and no insigni
 uv run prw --help
 ```
 
-The help text names these twenty-six commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `decide`, `declared-sum`, `detect-lines`, `edge`, `export`, `frame`, `generate`, `join-presence`, `language`, `language-quality`, `model`, `placement-error`, `project`, `provenance`, `rank`, `readings`, `recall`, `recognize`, `recognize-lines`, `segment`, `sync-check`, `verify`.
+The help text names these twenty-seven commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `decide`, `declared-sum`, `detect-lines`, `edge`, `export`, `export-verify`, `frame`, `generate`, `join-presence`, `language`, `language-quality`, `model`, `placement-error`, `project`, `provenance`, `rank`, `readings`, `recall`, `recognize`, `recognize-lines`, `segment`, `sync-check`, `verify`.
 
 ## 2. Generate a synthetic leaf
 
@@ -798,6 +798,17 @@ uv run prw export \
 
 The dry run exits `0`. `record` is `Export`. `dry_run` is true. `written` is false. `label` is `non-auditable`. `actor_strings` is `omitted`. `$DEMO/bundle` does not exist. The write exits `0`. `written` is true. `$DEMO/bundle/bundle_manifest.json`, `$DEMO/bundle/README`, `$DEMO/bundle/records/`, and `$DEMO/bundle/runs/` exist. `$DEMO/bundle/sources` does not exist. `records/source_image.jsonl` records each stored `content_hash`. A stored working reconstruction is listed as `Working reconstruction (hypothesis): NAME` with the cited assembly's current status. The audit write exits `0`. `export_type` is `audit`. `$DEMO/audit-bundle/sources/` holds one file per master in `originals/`, named by the lowercase SHA-256 hex digest. Each listed hash matches those bytes.
 
+## 26. Verify a written bundle
+
+`export-verify` reads a written bundle and recomputes every hash recorded in `bundle_manifest.json`. It is unfrozen and is not a stable interface. The manifest does not hash itself. A matching bundle exits `0`. A hash mismatch, a byte-count mismatch, a missing listed file, or an unlisted file exits `1` and names the file. A missing bundle or an unreadable manifest exits `2`. Metadata-only source hashes stay recorded. They are not recomputed from bytes, because those bytes are omitted and the bundle stays labeled non-auditable. An audit bundle's `sources/` hashes are recomputed from the copied master bytes. Every join is a hypothesis. Rank 1 is not a mate. A matching hash is not a claim that a join or a reading is historically correct.
+
+```bash
+uv run prw export-verify "$DEMO/bundle"
+uv run prw export-verify "$DEMO/audit-bundle"
+```
+
+Each command exits `0`. `record` is `ExportVerify`. `ok` is true. `problems` is empty. `label` is `non-auditable` for the metadata-only bundle and `audit` for the audit bundle. Each listed file's recomputed `sha256` matches the hash recorded in `bundle_manifest.json`.
+
 ## What this build leaves for later
 
 P7's official exit criteria are met. P6 is Done. P8 is not started. [Q-SCI-15](EVALUATION.md#q-sci-15) still blocks an accuracy claim on a real manuscript.
@@ -807,7 +818,7 @@ P7's official exit criteria are met. P6 is Done. P8 is not started. [Q-SCI-15](E
 - `recognize` stores a machine reading and does not score it. `language` scores graphemes you already have. It does not detect lines. `language-quality` reports the synthetic-fixture fraction in [EVALUATION.md](EVALUATION.md). That fraction is not character error rate. `character-error` reports the synthetic-fixture rate under the frozen abbreviation policy. That rate is not a handwriting measurement and it is not the language-score quality metric. `detect-lines` scores region intersection-over-union on a synthetic page. That score is not an accuracy claim on a real manuscript.
 - The readings dock draws lines the operator supplies. It does not detect lines. `detect-lines` is headless. The review window shows ranked joins only. The workbench can rank in a worker process with `--executor process`. The default launch still uses the Qt thread.
 - Scholarly restoration authoring. Supplied text stays on a scholarly restoration. `prw readings` does not write one. Metadata-only export records `editorial_convention` `leiden` and fills no marker text while that table is empty.
-- `prw export-verify` and the workbench Export dialog. `prw export` writes a metadata-only bundle or an audit bundle. `prw model status` and `prw model fetch` are the weight cache. The workbench does not fetch on launch. Passing `--export-dir` or `--model-cache` to `project` only runs the sync-folder check.
+- The workbench Export dialog. `prw export` writes a metadata-only bundle or an audit bundle. `prw export-verify` recomputes every hash recorded in that bundle. `prw model status` and `prw model fetch` are the weight cache. The workbench does not fetch on launch. Passing `--export-dir` or `--model-cache` to `project` only runs the sync-folder check.
 
 Human outline correction is a stored record in [ADR-0013](adr/0013-human-outline-correction.md). This CLI has no command that writes one. Validation decisions are specified in the [product requirements](PRD.md). `prw rank --project --decision RANK=accept|reject|defer` records one on a join in that rank. `prw decide` records one on a stored hypothesis id and applies the assembly rules in section 19.
 

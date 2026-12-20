@@ -22,7 +22,8 @@ human reading in that project, and ``readings list`` prints the readings
 it stores. ``project restriction`` prints the current free-text restriction
 note, or appends one row. ``export`` writes a metadata-only bundle
 labeled non-auditable, or an audit bundle with master bytes, or lists
-that bundle on ``--dry-run``.
+that bundle on ``--dry-run``. ``export-verify`` recomputes every hash
+recorded in ``bundle_manifest.json``.
 Without ``--project``, rank and
 the other commands stay in memory. This module does not import Qt and does
 not start a worker. ``model fetch`` is the only command that opens a
@@ -86,8 +87,11 @@ from prw.edge_chord import ChordEdges, EdgeChordLog, FailedEdgeChord
 from prw.export import (
     ExportError,
     ExportRequest,
+    ExportVerifyError,
     export_bundle,
     export_payload,
+    verify_bundle,
+    verify_payload,
 )
 from prw.frames import CoordinateFrame
 from prw.htr_lines import (
@@ -258,7 +262,7 @@ def _parser() -> argparse.ArgumentParser:
             "scoring, language-score quality, the declared weighted "
             "sum, the sync-folder check, "
             "project init, info, verify, and restriction, "
-            "metadata-only or audit export, "
+            "metadata-only or audit export, export-verify, "
             "validation decisions on stored hypotheses, and the "
             "pinned model cache. "
             "Command names are unfrozen and are not a stable "
@@ -700,6 +704,24 @@ def _parser() -> argparse.ArgumentParser:
         "--dry-run",
         action="store_true",
         help="List every file, byte count, and hash. Write nothing.",
+    )
+
+    export_verify = commands.add_parser(
+        "export-verify",
+        help=(
+            "Recompute every hash recorded in bundle_manifest.json. "
+            "A mismatch names the file. Unfrozen; not a stable interface."
+        ),
+        description=(
+            "Recompute every hash recorded in bundle_manifest.json. "
+            "The manifest does not hash itself. A mismatch names the file. "
+            "Unfrozen; not a stable interface."
+        ),
+    )
+    export_verify.add_argument(
+        "bundle",
+        type=Path,
+        help="Written bundle directory.",
     )
 
     sync_check = commands.add_parser(
@@ -3101,6 +3123,21 @@ def _cmd_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_export_verify(args: argparse.Namespace) -> int:
+    """Recompute every recorded hash in one written bundle."""
+    try:
+        result = verify_bundle(args.bundle)
+    except ExportVerifyError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    _print_record(verify_payload(result))
+    if result.ok:
+        return 0
+    for problem in result.problems:
+        print(problem, file=sys.stderr)
+    return 1
+
+
 def _cmd_sync_check(args: argparse.Namespace) -> int:
     match = detect(
         args.path,
@@ -3222,6 +3259,7 @@ _COMMANDS = {
     "model": _cmd_model,
     "project": _cmd_project,
     "export": _cmd_export,
+    "export-verify": _cmd_export_verify,
     "sync-check": _cmd_sync_check,
     "decide": _cmd_decide,
     "detect-lines": _cmd_detect_lines,
