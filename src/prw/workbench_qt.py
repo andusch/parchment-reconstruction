@@ -94,6 +94,7 @@ from prw.ui.components import (
 from prw.ui.docks.assemblies import AssembliesDock
 from prw.ui.docks.readings import ReadingsDock
 from prw.ui.docks.reconstructions import ReconstructionsDock
+from prw.ui.export_dialog import ExportDialog
 from prw.ui.qt_exit import install_hard_exit
 from prw.ui.theme import apply_theme, current_mode, modes
 from prw.ui.tokens import DEFAULT_MODE, SPACE
@@ -178,6 +179,7 @@ class WorkbenchWindow(QMainWindow):
         self._review_count = HUMAN_REVIEW_COUNT
         self._project: ProjectStore | None = None
         self._ranked_sources: tuple[Path, ...] = ()
+        self._export_dialog: ExportDialog | None = None
 
         self.banner = BannerCard(REVIEW_BANNER)
         self.canvas = FragmentCanvas()
@@ -487,6 +489,9 @@ class WorkbenchWindow(QMainWindow):
         self.assemblies_dock.set_project(store)
         self.reconstructions_dock.set_project(store)
         self.readings_dock.set_project(store)
+        dialog = self._export_dialog
+        if dialog is not None:
+            dialog.set_project(store)
         self._show_project_notice(store.notices)
 
     def _show_project_notice(self, notices: tuple[object, ...]) -> None:
@@ -522,6 +527,11 @@ class WorkbenchWindow(QMainWindow):
         ):
             menu.addAction(dock.toggleViewAction())
         menu.addSeparator()
+        export_action = QAction("Export", self)
+        export_action.setObjectName("exportAction")
+        export_action.triggered.connect(self.open_export_dialog)
+        menu.addAction(export_action)
+        menu.addSeparator()
         home = QAction("Home view", self)
         home.triggered.connect(self.canvas.home_view)
         menu.addAction(home)
@@ -534,6 +544,22 @@ class WorkbenchWindow(QMainWindow):
                 lambda checked=False, m=mode: self._switch_theme(m)
             )
             menu.addAction(action)
+
+    def open_export_dialog(self) -> None:
+        """Show the Export dialog. The default launch does not open it."""
+        dialog = self._export_dialog
+        if dialog is None:
+            dialog = ExportDialog(self, executor=self._executor)
+            self._export_dialog = dialog
+        dialog.set_project(self._project)
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def export_dialog_visible(self) -> bool:
+        """True when the Export dialog is open. False on the default launch."""
+        dialog = self._export_dialog
+        return dialog is not None and dialog.isVisible()
 
     def _switch_theme(self, mode: str) -> None:
         app = QApplication.instance()
@@ -639,6 +665,9 @@ class WorkbenchWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:
         self.assemblies_dock.shutdown()
         self.readings_dock.shutdown()
+        dialog = self._export_dialog
+        if dialog is not None:
+            dialog.shutdown()
         bridge = self._bridge
         if bridge is not None:
             bridge.shutdown()
@@ -651,6 +680,8 @@ class WorkbenchWindow(QMainWindow):
         if self._project is not None:
             self._project.close()
             self._project = None
+            if dialog is not None:
+                dialog.set_project(None)
         event.accept()
 
     # ---- load callbacks ----
