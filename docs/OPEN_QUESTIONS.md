@@ -18,7 +18,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Owning document.** [PRD.md](PRD.md#q-prd-01)
 - **Question.** Are scholar, imaging operator, and benchmark operator separate roles in v1, or one operator?
 - **Decision.** No role field at all. Scholar, imaging operator, and benchmark operator are jobs one person may do. They are not stored roles. The actor string `local-operator` is not a role and stays. This close-out does not remove it from code and does not add a role field. The workbench status bar shows `local-operator` and that window's session id.
-- **Blocks.** Nothing further for roles. Role-specific UI is not a P7 requirement. Export rules for operator names remain [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02).
+- **Blocks.** Nothing further for roles. Role-specific UI is not a P7 requirement. Export rules for operator names are [ADR-0021](adr/0021-export-omits-actor-strings.md), which closes [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02).
 
 ### Q-PRD-02
 
@@ -49,7 +49,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Status.** Closed by [ADR-0012](adr/0012-export-types.md).
 - **Owning document.** [PRD.md](PRD.md#q-prd-05)
 - **Decision.** An audit export includes master bytes or rendered composites and recomputable hashes. A metadata-only export is labeled non-auditable. Both state whether they contain every hypothesis or a top-N cut of one type and one channel. Leiden-style markers are the editorial convention. The marker text is filled at export time.
-- **Blocks.** Nothing further for the export type. P8 remains blocked by the privacy questions.
+- **Blocks.** Nothing further for the export type. [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02) is closed by [ADR-0021](adr/0021-export-omits-actor-strings.md). [Q-PRI-03](SECURITY_AND_PRIVACY.md#q-pri-03) is closed by [ADR-0022](adr/0022-free-text-restriction-note.md). P8 is not started. This checkout still writes no export.
 
 ### Q-PRD-06
 
@@ -189,7 +189,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Question.** What does a `GapRegion` denote: absent support, absent ink, or an editorial lacuna?
 - **Why it matters.** `missing` is not a grapheme status. A gap is a `GapRegion` on a page hypothesis. The three situations remain different, and the stored schema does not store a separate label for each.
 - **Options.** Leave the `GapRegion` unlabeled as to which of the three it denotes; store that distinction on the `GapRegion`.
-- **Blocks.** Storing the distinction. P5 and P8 need a closed question before they emit lacunae as a distinct label. They do not emit a grapheme status `missing`.
+- **Blocks.** Storing the distinction. [ADR-0023](adr/0023-unlabeled-gap-markers.md) lifts the P8 block on emitting lacunae as a distinct label for unlabeled markers only. Emitting lacunae as a distinct label still needs this question closed. P5 and P8 do not emit a grapheme status `missing`.
 
 ### Q-SCI-14
 
@@ -257,19 +257,19 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 
 ### Q-PRI-02
 
+- **Status.** Closed by [ADR-0021](adr/0021-export-omits-actor-strings.md). Andu accepted D12 on 2026-12-16 and confirmed the ADR text on 2026-12-20.
 - **Owning document.** [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md#q-pri-02)
 - **Question.** Must exports be able to omit operator names?
-- **Why it matters.** Names in decisions and sidecars identify who recorded evidence. They are also personal data in a bundle that may be shared.
-- **Options.** Exports include actor strings; exports have a switch that omits them; actor strings are never stored.
-- **Blocks.** P8. Until it closes, the data model allows an actor field and the privacy policy treats the name as optional personal data.
+- **Decision.** Exports omit actor strings by default. An opt-in switch includes them. The omitted fields are `ValidationDecision.actor`, `StatusEvent.actor`, `ScholarlyRestoration.actor`, `operator_id`, `session_id`, and `ProtocolException.recorded_by`. Omission drops those fields from the exported records. Stored project rows stay unchanged. Actor strings stay stored. This close-out does not add an operator name field and does not write an export. The switch name is a later public-API choice.
+- **Blocks.** Nothing further for the export rule on actor strings. Until an export writer exists, this checkout still writes no bundle.
 
 ### Q-PRI-03
 
+- **Status.** Closed by [ADR-0022](adr/0022-free-text-restriction-note.md). Andu accepted D12 on 2026-12-16 and confirmed the ADR text on 2026-12-20.
 - **Owning document.** [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md#q-pri-03)
 - **Question.** Do museum or archive agreements need an access-restriction field on a project?
-- **Why it matters.** Some captures may be stored locally and still be contractually barred from export or from being shown to a wider group.
-- **Options.** No field, with restrictions handled outside the tool; a free-text restriction note that export must display; a structured flag that blocks export until the operator confirms.
-- **Blocks.** Any P8 access-control behavior. No restriction field is stored.
+- **Decision.** A project may store a free-text restriction note. Every export displays that note. When no note is stored, every export states that no restriction note is stored. The note does not block export. There is no structured flag that refuses export until the operator confirms. The storage shape of the note is a later project-format choice. This close-out does not add the field and does not write an export.
+- **Blocks.** Nothing further for the access-restriction policy. No restriction field is stored on this checkout. A later ticket that stores the note is a project-format change.
 
 ## Engineering
 

@@ -95,7 +95,7 @@ Are scholar, imaging operator, and benchmark operator separate roles in v1, or o
 
 Closed on 9 December 2026 (Asia/Hong_Kong). Andu decided. No ADR: the decision does not touch evidence semantics, project format, a public API, or privacy policy. There is no role field to add or remove. The actor string already stored is not a role. No role field at all. Scholar, imaging operator, and benchmark operator are jobs one person may do. They are not stored roles. The actor string `local-operator` is not a role and stays. This close-out does not remove it from code and does not add a role field. The workbench status bar shows `local-operator` and that window's session id.
 
-- Blocks: nothing further for roles. Role-specific UI is not a P7 requirement. Export rules for operator names remain [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02).
+- Blocks: nothing further for roles. Role-specific UI is not a P7 requirement. Export rules for operator names are [ADR-0021](adr/0021-export-omits-actor-strings.md), which closes [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02).
 
 ### Q-PRD-02
 
@@ -130,7 +130,7 @@ Which export is required for a scholarly handoff?
 
 Closed by [ADR-0012](adr/0012-export-types.md). An audit export carries master bytes or rendered composites and recomputable hashes. A metadata-only export is labeled non-auditable. Both state whether they contain every hypothesis or a top-N cut of one type and one channel. Leiden-style markers are the editorial convention; the marker text is filled at export time.
 
-- Blocks: nothing further for the export type. P8 remains blocked by the privacy questions.
+- Blocks: nothing further for the export type. [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02) is closed by [ADR-0021](adr/0021-export-omits-actor-strings.md). [Q-PRI-03](SECURITY_AND_PRIVACY.md#q-pri-03) is closed by [ADR-0022](adr/0022-free-text-restriction-note.md). P8 is not started. This checkout still writes no export.
 
 ### Q-PRD-06
 

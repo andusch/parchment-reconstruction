@@ -57,3 +57,7 @@ Agent rules that are not given their own ADR remain in force from [AGENTS.md](..
 | [0018](0018-sync-root-warning.md) | Warn when a project path is under a known sync root | Accepted |
 | [0019](0019-htr-weight-fetch.md) | HTR weight fetch | Accepted |
 | [0020](0020-schema-version-2.md) | Schema version 2 | Accepted |
+| [0021](0021-export-omits-actor-strings.md) | Export omits actor strings by default | Accepted |
+| [0022](0022-free-text-restriction-note.md) | Free-text restriction note on export | Accepted |
+| [0023](0023-unlabeled-gap-markers.md) | Export emits unlabeled gap markers | Accepted |
+| [0024](0024-restoration-authoring-out-of-p8-v1.md) | Scholarly restoration authoring is out of P8 v1 | Accepted |

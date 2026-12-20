@@ -18,7 +18,7 @@ This record does not implement detection. Pilot-05 writes no project directory a
 - [Q-PRI-01](../OPEN_QUESTIONS.md#q-pri-01) is closed.
 - The P7 warning is not implemented by this record. `prw sync-check` and `prw project` warn and do not refuse. P7's official exit criteria are met.
 - The operator remains responsible for the directory. The warning does not make a folder safe.
-- [Q-PRI-02](../OPEN_QUESTIONS.md#q-pri-02) and [Q-PRI-03](../OPEN_QUESTIONS.md#q-pri-03) stay open.
+- [Q-PRI-02](../OPEN_QUESTIONS.md#q-pri-02) is closed by [ADR 0021](0021-export-omits-actor-strings.md). [Q-PRI-03](../OPEN_QUESTIONS.md#q-pri-03) is closed by [ADR 0022](0022-free-text-restriction-note.md). This record stays Accepted.
 
 ## Amendment
 

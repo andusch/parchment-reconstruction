@@ -106,7 +106,7 @@ uncertainty: <same units as pixels_per_mm, or absent>
 evidence_description: <what was measured, or absent>
 ```
 
-For CC0 and for a public-domain tag, `attribution` is `absent`. Commons asks for a courtesy credit, and the corpus note records that request. For CC BY, copy the author, the source, and the license URL from the file page. An operator name is optional personal data under [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02). Add a line `operator:` only when you choose to record one.
+For CC0 and for a public-domain tag, `attribution` is `absent`. Commons asks for a courtesy credit, and the corpus note records that request. For CC BY, copy the author, the source, and the license URL from the file page. An operator name is personal data. Exports omit actor strings by default ([ADR-0021](adr/0021-export-omits-actor-strings.md), which closes [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02)). Add a line `operator:` only when you choose to record one.
 
 ## What pixel commands do
 

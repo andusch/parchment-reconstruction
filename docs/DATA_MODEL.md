@@ -142,7 +142,7 @@ A protocol event that a capture deviated from the [scan protocol](SCAN_PROTOCOL.
 | `source_image_id` | Source the exception qualifies |
 | `rule_id` | Protocol rule that failed or was waived |
 | `description` | What was observed about the deviation |
-| `recorded_by` | Actor, subject to [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02) |
+| `recorded_by` | Actor. Export omits this field by default ([ADR-0021](adr/0021-export-omits-actor-strings.md)) |
 | `recorded_at` | UTC ISO-8601 timestamp |
 
 ### IntegrityFailure
@@ -355,7 +355,7 @@ A human revision has `producer: human`, no `run_id`, and all three of `supersede
 
 ### GapRegion
 
-A gap on a page hypothesis. Geometry, extent, and uncertainty. This is not a grapheme status. The epistemic class is `hypothesis`. When a run produced the gap, `run_id` is stored, and the id includes it.
+A gap on a page hypothesis. Geometry, extent, and uncertainty. This is not a grapheme status. The epistemic class is `hypothesis`. When a run produced the gap, `run_id` is stored, and the id includes it. The stored schema stores no separate label for absent support, absent ink, or an editorial lacuna ([Q-SCI-13](#q-sci-13) stays open for that storage question). When export includes a stored `GapRegion`, it emits an unlabeled gap marker ([ADR-0023](adr/0023-unlabeled-gap-markers.md)).
 
 | Field | Required content |
 | --- | --- |
@@ -479,7 +479,7 @@ Append-only. Hypothesis content rows do not store status. Every `JoinHypothesis`
 
 ### ScholarlyRestoration
 
-Supplied content lives only here. It may reference `GapRegion` ids and existing grapheme ids. It has no `run_id` and is not an `AlgorithmRun` output. The epistemic class is `hypothesis`. The editorial convention is Leiden-style markers. The convention name is stored now. The marker text is filled at export time. Export types are [ADR-0012](adr/0012-export-types.md).
+Supplied content lives only here. It may reference `GapRegion` ids and existing grapheme ids. It has no `run_id` and is not an `AlgorithmRun` output. The epistemic class is `hypothesis`. The editorial convention is Leiden-style markers. The convention name is stored now. The marker text is filled at export time. Export types are [ADR-0012](adr/0012-export-types.md). P8 v1 does not author a scholarly restoration ([ADR-0024](adr/0024-restoration-authoring-out-of-p8-v1.md)). No code on this checkout writes a `ScholarlyRestoration`.
 
 | Field | Required content |
 | --- | --- |
@@ -584,4 +584,4 @@ What does a `GapRegion` denote: absent support, absent ink, or an editorial lacu
 - **Editorial lacuna.** An inference that text once stood in a gap. Supplied text for that gap lives on a `ScholarlyRestoration`, which may reference the `GapRegion`.
 
 - Options: leave the `GapRegion` unlabeled as to which of the three it denotes; store that distinction on the `GapRegion`.
-- Blocks: storing the distinction. P5 and P8 need a closed question before they emit lacunae as a distinct label. They do not emit a grapheme status `missing`.
+- Blocks: storing the distinction. [ADR-0023](adr/0023-unlabeled-gap-markers.md) lifts the P8 block on emitting lacunae as a distinct label for unlabeled markers only. Emitting lacunae as a distinct label still needs this question closed. P5 and P8 do not emit a grapheme status `missing`. This question stays open.

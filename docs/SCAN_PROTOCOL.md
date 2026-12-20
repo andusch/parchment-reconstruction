@@ -65,7 +65,7 @@ Each source image has a sidecar, or equivalent project fields, recorded outside 
 
 - SHA-256 and byte length
 - Capture time
-- Operator name, which is optional personal data under [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02)
+- Operator name, which is personal data. Exports omit actor strings by default ([ADR-0021](adr/0021-export-omits-actor-strings.md), which closes [Q-PRI-02](SECURITY_AND_PRIVACY.md#q-pri-02))
 - Face label as recorded by the operator: `recto`, `verso`, or `unknown`
 - Protocol version
 - Claimed resolution in ppi, which is not calibration

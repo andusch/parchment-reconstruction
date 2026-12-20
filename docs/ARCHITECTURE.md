@@ -121,6 +121,10 @@ A runtime dependency is added only with a documented reason and license, and onl
 | Canvas edits as new placement revisions | [0017](adr/0017-canvas-placement-revisions.md) | Accepted |
 | Warn on a known sync root | [0018](adr/0018-sync-root-warning.md) | Accepted |
 | Explicit model-weight fetch | [0019](adr/0019-htr-weight-fetch.md) | Accepted |
+| Export omits actor strings by default | [0021](adr/0021-export-omits-actor-strings.md) | Accepted |
+| Free-text restriction note on export | [0022](adr/0022-free-text-restriction-note.md) | Accepted |
+| Export emits unlabeled gap markers | [0023](adr/0023-unlabeled-gap-markers.md) | Accepted |
+| Scholarly restoration authoring out of P8 v1 | [0024](adr/0024-restoration-authoring-out-of-p8-v1.md) | Accepted |
 
 ## Open questions
 
