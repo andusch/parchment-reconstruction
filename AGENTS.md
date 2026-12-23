@@ -44,6 +44,9 @@ physical and textual reconstruction hypotheses for fragmented parchment.
 The scaffold lives at `src/prw` (distribution `parchment-workbench`). The four
 checks below are in force. Do not invent results. The document set and the
 glossary live under `docs/`. Start with [docs/DATA_MODEL.md](docs/DATA_MODEL.md).
+Before editing, read this file, [docs/DATA_MODEL.md](docs/DATA_MODEL.md),
+[docs/ALGORITHM.md](docs/ALGORITHM.md), [docs/EVALUATION.md](docs/EVALUATION.md),
+and [docs/DIRECTION_BRIEF.md](docs/DIRECTION_BRIEF.md).
 
 # Stop and ask
 
