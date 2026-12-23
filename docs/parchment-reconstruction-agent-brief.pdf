@@ -1,0 +1,706 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R] /Count 6 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 6521 >>
+stream
+BT 0.070 0.200 0.280 rg /F2 25.00 Tf 1 0 0 1 48.00 766.00 Tm (Parchment Reconstruction) Tj ET
+0.100 0.550 0.550 RG 3.00 w 48.00 734.00 m 136.00 734.00 l S
+BT 0.200 0.290 0.350 rg /F1 12.00 Tf 1 0 0 1 48.00 710.00 Tm (Agent Direction Brief: findings, architecture decisions, and execution gates) Tj ET
+BT 0.350 0.400 0.440 rg /F1 8.50 Tf 1 0 0 1 48.00 686.00 Tm (Mangalia pilot -> Vesuvius Challenge | Audit basis: commit ff48ede on master) Tj ET
+0.910 0.960 0.960 rg 48.00 618.00 499.00 45.00 re f
+0.100 0.550 0.550 rg 48.00 618.00 4.00 45.00 re f
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 646.00 Tm (PURPOSE: Give the next engineering agent a binding direction for completing the project. This is not) Tj ET
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 633.50 Tm (permission to claim that reconstruction, historical accuracy, or competition readiness has already been achieved.) Tj ET
+BT 0.070 0.280 0.350 rg /F2 14.50 Tf 1 0 0 1 48.00 590.00 Tm (1. North-star goal) Tj ET
+0.700 0.820 0.830 RG 0.70 w 48.00 580.00 m 547.00 580.00 l S
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 558.00 Tm (Build a local-first, expert-in-the-loop system that accepts incomplete, damaged, and uncertain fragment evidence and) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 545.00 Tm (returns ranked, auditable physical and textual reconstruction hypotheses. A scholar must be able to inspect) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 532.00 Tm (alternatives, record decisions, and recompute the evidence chain.) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 512.00 Tm (The journey has two related but distinct tracks. Mangalia is the first proof that the system can handle real-world) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 499.00 Tm (2D fragment evidence under damage and missing metadata. Vesuvius is a separate CT-volume, surface, flattening,) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 486.00 Tm (ink-detection, and reading problem. Shared infrastructure does not make the algorithms interchangeable.) Tj ET
+0.910 0.960 0.960 rg 48.00 430.00 499.00 45.00 re f
+0.100 0.550 0.550 rg 48.00 430.00 4.00 45.00 re f
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 458.00 Tm (DIRECTION: Preserve the evidence kernel. Replace the brittle solver path. Earn each stage with measured) Tj ET
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 445.50 Tm (results. Do not start with more UI, documentation, language scoring, or presentation features.) Tj ET
+BT 0.070 0.280 0.350 rg /F2 14.50 Tf 1 0 0 1 48.00 402.00 Tm (2. Non-negotiable operating rules) Tj ET
+0.700 0.820 0.830 RG 0.70 w 48.00 392.00 m 547.00 392.00 l S
+0.100 0.550 0.550 rg 50.00 369.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 370.00 Tm (Original source bytes are immutable and checksum-verified. Never edit a master to make a result pass.) Tj ET
+0.100 0.550 0.550 rg 50.00 352.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 353.50 Tm (Keep source pixels, fragment-local millimetres, and page-global millimetres explicit. Never invent scale from a) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 341.00 Tm (file-header PPI claim.) Tj ET
+0.100 0.550 0.550 rg 50.00 323.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 324.50 Tm (Epistemic class is exactly observed, interpretation, or hypothesis. A reading is an interpretation with a producer;) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 312.00 Tm (acceptance writes a validation decision and does not re-type it.) Tj ET
+0.100 0.550 0.550 rg 50.00 294.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 295.50 Tm (Return ranked hypotheses, never algorithmic truth. Missing is not a grapheme status; supplied text belongs only on) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 283.00 Tm (a scholarly restoration.) Tj ET
+0.100 0.550 0.550 rg 50.00 265.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 266.50 Tm (No network or cloud call without explicit implementation approval. Keep real scans and model weights out of Git) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 254.00 Tm (and out of agent context.) Tj ET
+0.100 0.550 0.550 rg 50.00 236.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 237.50 Tm (Every derived artifact records source hashes, the full parameter blob and its SHA-256, algorithm name/version,) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 225.00 Tm (model hash, code version, and decoder name/version. Record random_seed only when randomness is used.) Tj ET
+0.100 0.550 0.550 rg 50.00 207.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 208.50 Tm (Expensive work stays off the Qt UI thread. Core algorithms must run headlessly through the same use cases as) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 196.00 Tm (the GUI.) Tj ET
+0.100 0.550 0.550 rg 50.00 178.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 179.50 Tm (No placeholders, fake results, silent exception handling, or TODO-only implementations. Do not add a runtime) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 167.00 Tm (dependency without documenting its reason and license.) Tj ET
+0.100 0.550 0.550 rg 50.00 149.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 150.50 Tm (Never weaken tests or alter benchmark ground truth to pass CI. Ground truth lives only in the separate) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 138.00 Tm (BenchmarkLabel store; solver paths never read it.) Tj ET
+0.100 0.550 0.550 rg 50.00 120.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 121.50 Tm (Every schema change needs a migration and migration tests. Every algorithm change needs a comparison against) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 109.00 Tm (the previous local benchmark record.) Tj ET
+0.100 0.550 0.550 rg 50.00 91.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 92.50 Tm (Stop and ask before changing public APIs, project format, privacy policy, or scientific evidence semantics. Read) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 80.00 Tm (AGENTS.md before editing.) Tj ET
+0.55 0.60 0.63 RG 0.4 w 48.00 43.00 m 547.00 43.00 l S
+BT 0.35 0.40 0.44 rg /F1 7.20 Tf 1 0 0 1 48.00 30.00 Tm (Local-first evidence. Ranked hypotheses. Measured progress.) Tj ET
+BT 0.35 0.40 0.44 rg /F1 7.20 Tf 1 0 0 1 505.00 30.00 Tm (Page 1) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 11080 >>
+stream
+BT 0.250 0.320 0.400 rg /F2 7.20 Tf 1 0 0 1 48.00 802.00 Tm (PARCHMENT RECONSTRUCTION  /  AGENT DIRECTION BRIEF) Tj ET
+0.750 0.800 0.830 RG 0.60 w 48.00 793.00 m 547.00 793.00 l S
+BT 0.070 0.280 0.350 rg /F2 14.50 Tf 1 0 0 1 48.00 749.00 Tm (3. What the current repository actually contains) Tj ET
+0.700 0.820 0.830 RG 0.70 w 48.00 739.00 m 547.00 739.00 l S
+0.840 0.910 0.920 rg 48.00 709.60 499.00 16.40 re f
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 54.00 715.00 Tm (Layer) Tj ET
+0.820 0.860 0.870 RG 0.35 w 137.82 709.60 m 137.82 726.00 l S
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 143.82 715.00 Tm (Important paths) Tj ET
+0.820 0.860 0.870 RG 0.35 w 307.48 709.60 m 307.48 726.00 l S
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 313.48 715.00 Tm (Verified reality) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 709.60 m 547.00 709.60 l S
+0.970 0.980 0.980 rg 48.00 683.80 499.00 25.80 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 698.60 Tm (CLI / orchestration) Tj ET
+0.820 0.860 0.870 RG 0.35 w 137.82 683.80 m 137.82 709.60 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 143.82 698.60 Tm (src/prw/cli.py; review.py; assembly_run.py) Tj ET
+0.820 0.860 0.870 RG 0.35 w 307.48 683.80 m 307.48 709.60 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 313.48 698.60 Tm (27 headless commands; many paths remain in memory unless) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 313.48 689.20 Tm (--project is used.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 683.80 m 547.00 683.80 l S
+0.970 0.980 0.980 rg 48.00 658.00 499.00 25.80 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 672.80 Tm (Evidence model) Tj ET
+0.820 0.860 0.870 RG 0.35 w 137.82 658.00 m 137.82 683.80 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 143.82 672.80 Tm (frames.py; outlines.py; joins.py;) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 143.82 663.40 Tm (provenance.py; readings.py) Tj ET
+0.820 0.860 0.870 RG 0.35 w 307.48 658.00 m 307.48 683.80 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 313.48 672.80 Tm (Explicit coordinate frames, epistemic classes, hashes,) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 313.48 663.40 Tm (provenance, and validation records.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 658.00 m 547.00 658.00 l S
+0.970 0.980 0.980 rg 48.00 632.20 499.00 25.80 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 647.00 Tm (Algorithms) Tj ET
+0.820 0.860 0.870 RG 0.35 w 137.82 632.20 m 137.82 658.00 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 143.82 647.00 Tm (segment.py; edge_chord.py; pairwise_join.py;) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 143.82 637.60 Tm (assembly_search.py; language.py) Tj ET
+0.820 0.860 0.870 RG 0.35 w 307.48 632.20 m 307.48 658.00 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 313.48 647.00 Tm (2D threshold segmentation, chord/rectangle heuristics, rigid) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 313.48 637.60 Tm (assembly, and code-point counting.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 632.20 m 547.00 632.20 l S
+0.970 0.980 0.980 rg 48.00 606.40 499.00 25.80 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 621.20 Tm (Adapters) Tj ET
+0.820 0.860 0.870 RG 0.35 w 137.82 606.40 m 137.82 632.20 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 143.82 621.20 Tm (ingest.py; lossless_tiff.py; store.py;) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 143.82 611.80 Tm (recognize.py; line_detect.py) Tj ET
+0.820 0.860 0.870 RG 0.35 w 307.48 606.40 m 307.48 632.20 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 313.48 621.20 Tm (Classic TIFF input, SQLite/content-addressed originals, optional) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 313.48 611.80 Tm (Kraken HTR.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 606.40 m 547.00 606.40 l S
+0.970 0.980 0.980 rg 48.00 580.60 499.00 25.80 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 595.40 Tm (UI / workers) Tj ET
+0.820 0.860 0.870 RG 0.35 w 137.82 580.60 m 137.82 606.40 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 143.82 595.40 Tm (review_qt.py; workbench_qt.py; ui/; worker/) Tj ET
+0.820 0.860 0.870 RG 0.35 w 307.48 580.60 m 307.48 606.40 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 313.48 595.40 Tm (Qt review shells; thread executor by default and optional) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 313.48 586.00 Tm (process worker.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 580.60 m 547.00 580.60 l S
+0.970 0.980 0.980 rg 48.00 554.80 499.00 25.80 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 569.60 Tm (Evaluation) Tj ET
+0.820 0.860 0.870 RG 0.35 w 137.82 554.80 m 137.82 580.60 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 143.82 569.60 Tm (synthetic_tear.py; join_recall.py;) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 143.82 560.20 Tm (placement_error.py; character_error.py) Tj ET
+0.820 0.860 0.870 RG 0.35 w 307.48 554.80 m 307.48 580.60 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 313.48 569.60 Tm (Primarily synthetic fixtures and synthetic labels, not) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 313.48 560.20 Tm (real-manuscript validation.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 554.80 m 547.00 554.80 l S
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 537.80 Tm (Scale at the audited commit: 84 Python source files \(about 40,374 lines\), 68 Python test files \(about 25,329) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 524.80 Tm (lines\), 607 collected tests, and about 11,656 lines of docs/tasks. The package is version 0.0.0; APIs are unfrozen) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 511.80 Tm (and no installer is built.) Tj ET
+BT 0.070 0.280 0.350 rg /F2 14.50 Tf 1 0 0 1 48.00 483.80 Tm (4. Evidence from the audit) Tj ET
+0.700 0.820 0.830 RG 0.70 w 48.00 473.80 m 547.00 473.80 l S
+BT 0.100 0.350 0.400 rg /F2 11.20 Tf 1 0 0 1 48.00 447.80 Tm (4.1 Real-image evidence is negative) Tj ET
+0.100 0.550 0.550 rg 50.00 427.80 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 428.80 Tm (The public-leaf pilot produced a whole-raster outline and an empty join list; assembly failed when calibrated scale) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 416.30 Tm (and page inputs were absent \(docs/pilot-first-run.md\).) Tj ET
+0.100 0.550 0.550 rg 50.00 398.80 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 399.80 Tm (The mounted-cutting retry is explicitly Blocked in tasks/PILOT-11.md: no outline and no join list were produced.) Tj ET
+0.100 0.550 0.550 rg 50.00 382.30 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 383.30 Tm (These are not edge-case inconveniences. They are direct evidence that the current segmentation path does not) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 370.80 Tm (satisfy the damaged-fragment goal.) Tj ET
+BT 0.100 0.350 0.400 rg /F2 11.20 Tf 1 0 0 1 48.00 346.30 Tm (4.2 Synthetic evidence is useful but limited) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 327.30 Tm (The current ragged synthetic record \(docs/ragged-synthetic-demo.md, Measured record\) contains four fragments and) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 314.30 Tm (12 join hypotheses. It reports recall@1 = 0.25, recall@3 = 0.75, placement RMSE values of approximately) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 301.30 Tm (17.69-46.95 mm, and four unplaced report rows. This is a regression fixture, not a successful reconstruction claim.) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 281.30 Tm (Real-manuscript accuracy remains blocked by Q-SCI-15. The only tracked file under benchmarks/ is a security-audit) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 268.30 Tm (comparison, not a broad independent evaluation.) Tj ET
+BT 0.100 0.350 0.400 rg /F2 11.20 Tf 1 0 0 1 48.00 244.30 Tm (4.3 Verification results) Tj ET
+0.840 0.910 0.920 rg 48.00 217.90 499.00 16.40 re f
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 54.00 223.30 Tm (Check) Tj ET
+0.820 0.860 0.870 RG 0.35 w 257.58 217.90 m 257.58 234.30 l S
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 263.58 223.30 Tm (Result) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 217.90 m 547.00 217.90 l S
+0.970 0.980 0.980 rg 48.00 201.50 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 206.90 Tm (uv run ruff check .) Tj ET
+0.820 0.860 0.870 RG 0.35 w 257.58 201.50 m 257.58 217.90 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 263.58 206.90 Tm (Passed) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 201.50 m 547.00 201.50 l S
+0.970 0.980 0.980 rg 48.00 185.10 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 190.50 Tm (uv run ruff format --check .) Tj ET
+0.820 0.860 0.870 RG 0.35 w 257.58 185.10 m 257.58 201.50 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 263.58 190.50 Tm (Passed; 296 files) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 185.10 m 547.00 185.10 l S
+0.970 0.980 0.980 rg 48.00 168.70 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 174.10 Tm (uv run mypy src) Tj ET
+0.820 0.860 0.870 RG 0.35 w 257.58 168.70 m 257.58 185.10 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 263.58 174.10 Tm (Passed; 84 source files) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 168.70 m 547.00 168.70 l S
+0.970 0.980 0.980 rg 48.00 152.30 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 157.70 Tm (Focused core tests) Tj ET
+0.820 0.860 0.870 RG 0.35 w 257.58 152.30 m 257.58 168.70 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 263.58 157.70 Tm (141 passed, 1 skipped) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 152.30 m 547.00 152.30 l S
+0.970 0.980 0.980 rg 48.00 135.90 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 141.30 Tm (Headless prw --help smoke) Tj ET
+0.820 0.860 0.870 RG 0.35 w 257.58 135.90 m 257.58 152.30 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 263.58 141.30 Tm (Passed) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 135.90 m 547.00 135.90 l S
+0.970 0.980 0.980 rg 48.00 119.50 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 124.90 Tm (Full pytest -m "not slow") Tj ET
+0.820 0.860 0.870 RG 0.35 w 257.58 119.50 m 257.58 135.90 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 263.58 124.90 Tm (571 passed, 27 failed, 3 skipped, 4 errors, 2 deselected) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 119.50 m 547.00 119.50 l S
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 102.50 Tm (Most full-suite failures in the audit sandbox were Qt library loading failures \(libglib-2.0.so.0 or libGL.so.1\). One) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 89.50 Tm (model-fetch test expected a zenodo.org network-denial message but received the sandbox proxy denial. Treat the) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 76.50 Tm (full suite as not green in that environment; do not misreport it as a product pass or as proof of a fetch defect.) Tj ET
+0.55 0.60 0.63 RG 0.4 w 48.00 43.00 m 547.00 43.00 l S
+BT 0.35 0.40 0.44 rg /F1 7.20 Tf 1 0 0 1 48.00 30.00 Tm (Local-first evidence. Ranked hypotheses. Measured progress.) Tj ET
+BT 0.35 0.40 0.44 rg /F1 7.20 Tf 1 0 0 1 505.00 30.00 Tm (Page 2) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 11325 >>
+stream
+BT 0.250 0.320 0.400 rg /F2 7.20 Tf 1 0 0 1 48.00 802.00 Tm (PARCHMENT RECONSTRUCTION  /  AGENT DIRECTION BRIEF) Tj ET
+0.750 0.800 0.830 RG 0.60 w 48.00 793.00 m 547.00 793.00 l S
+BT 0.070 0.280 0.350 rg /F2 14.50 Tf 1 0 0 1 48.00 749.00 Tm (5. Root-cause diagnosis and required changes) Tj ET
+0.700 0.820 0.830 RG 0.70 w 48.00 739.00 m 547.00 739.00 l S
+0.840 0.910 0.920 rg 48.00 709.60 499.00 16.40 re f
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 54.00 715.00 Tm (Finding) Tj ET
+0.820 0.860 0.870 RG 0.35 w 157.78 709.60 m 157.78 726.00 l S
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 163.78 715.00 Tm (Code / record evidence) Tj ET
+0.820 0.860 0.870 RG 0.35 w 352.39 709.60 m 352.39 726.00 l S
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 358.39 715.00 Tm (Required direction) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 709.60 m 547.00 709.60 l S
+0.970 0.980 0.980 rg 48.00 674.40 499.00 35.20 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 698.60 Tm (Damage handling fails) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 689.20 Tm (closed) Tj ET
+0.820 0.860 0.870 RG 0.35 w 157.78 674.40 m 157.78 709.60 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 698.60 Tm (segment.py rejects no foreground, multiple) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 689.20 Tm (components, holes, and degenerate boundaries;) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 679.80 Tm (PILOT-11 is blocked.) Tj ET
+0.820 0.860 0.870 RG 0.35 w 352.39 674.40 m 352.39 709.60 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 698.60 Tm (Produce candidate masks/outlines and structured) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 689.20 Tm (partial results. Preserve damage; never silently) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 679.80 Tm (merge or fill it.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 674.40 m 547.00 674.40 l S
+0.970 0.980 0.980 rg 48.00 639.20 499.00 35.20 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 663.40 Tm (Joining is too weak) Tj ET
+0.820 0.860 0.870 RG 0.35 w 157.78 639.20 m 157.78 674.40 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 663.40 Tm (pairwise_join.py has no residual cutoff; uses chord) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 654.00 Tm (lengths, minimum-area rectangles, eight samples,) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 644.60 Tm (and two orientations per edge pair.) Tj ET
+0.820 0.860 0.870 RG 0.35 w 352.39 639.20 m 352.39 674.40 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 663.40 Tm (Use multiscale contour, edge-normal, texture, ink,) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 654.00 Tm (and photometric evidence with calibrated candidate) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 644.60 Tm (thresholds.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 639.20 m 547.00 639.20 l S
+0.970 0.980 0.980 rg 48.00 604.00 499.00 35.20 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 628.20 Tm (Assembly is exponential) Tj ET
+0.820 0.860 0.870 RG 0.35 w 157.78 604.00 m 157.78 639.20 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 628.20 Tm (assembly_search.py enumerates every nonempty) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 618.80 Tm (subset of admitted joins and materializes the) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 609.40 Tm (collection.) Tj ET
+0.820 0.860 0.870 RG 0.35 w 352.39 604.00 m 352.39 639.20 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 628.20 Tm (Replace with graph pruning, connected components,) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 618.80 Tm (beam search, branch-and-bound, or constrained) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 609.40 Tm (optimization.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 604.00 m 547.00 604.00 l S
+0.970 0.980 0.980 rg 48.00 568.80 499.00 35.20 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 593.00 Tm (Scores are not scientific) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 583.60 Tm (probabilities) Tj ET
+0.820 0.860 0.870 RG 0.35 w 157.78 568.80 m 157.78 604.00 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 593.00 Tm (language.py counts eligible NFC code points;) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 583.60 Tm (declared_weighted_sum.py applies fixed) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 574.20 Tm (presentation weights.) Tj ET
+0.820 0.860 0.870 RG 0.35 w 352.39 568.80 m 352.39 604.00 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 593.00 Tm (Keep channels separate. Use validated) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 583.60 Tm (features/models and measure false joins and) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 574.20 Tm (reading quality; never call counts probabilities.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 568.80 m 547.00 568.80 l S
+0.970 0.980 0.980 rg 48.00 533.60 499.00 35.20 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 557.80 Tm (HTR evidence is) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 548.40 Tm (insufficient) Tj ET
+0.820 0.860 0.870 RG 0.35 w 157.78 533.60 m 157.78 568.80 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 557.80 Tm (Default tests use stubs/synthetic fixtures;) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 548.40 Tm (recognizer stores no confidence and uses) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 539.00 Tm (whole-line regions for graphemes.) Tj ET
+0.820 0.860 0.870 RG 0.35 w 352.39 533.60 m 352.39 568.80 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 557.80 Tm (Evaluate the actual licensed model on labeled real) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 548.40 Tm (lines; store alternatives and uncertainty honestly.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 533.60 m 547.00 533.60 l S
+0.970 0.980 0.980 rg 48.00 498.40 499.00 35.20 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 522.60 Tm (Input model excludes) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 513.20 Tm (Vesuvius) Tj ET
+0.820 0.860 0.870 RG 0.35 w 157.78 498.40 m 157.78 533.60 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 522.60 Tm (Classic TIFF only; 8-bit grayscale reduction; rolls,) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 513.20 Tm (3D geometry, and multispectral capture are) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 503.80 Tm (explicit non-goals.) Tj ET
+0.820 0.860 0.870 RG 0.35 w 352.39 498.40 m 352.39 533.60 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 522.60 Tm (Create a separate chunked volume/surface data) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 513.20 Tm (path. Do not force CT into the 2D page model.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 498.40 m 547.00 498.40 l S
+0.970 0.980 0.980 rg 48.00 463.20 499.00 35.20 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 487.40 Tm (Scope is ahead of) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 478.00 Tm (validation) Tj ET
+0.820 0.860 0.870 RG 0.35 w 157.78 463.20 m 157.78 498.40 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 487.40 Tm (cli.py is 3,271 lines and imports 42 internal) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 478.00 Tm (modules; substantial UI/export/docs exist while) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 163.78 468.60 Tm (real segmentation is blocked.) Tj ET
+0.820 0.860 0.870 RG 0.35 w 352.39 463.20 m 352.39 498.40 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 487.40 Tm (Cut scope to a headless vertical slice until the) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 358.39 478.00 Tm (evidence gate passes.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 463.20 m 547.00 463.20 l S
+0.910 0.960 0.960 rg 48.00 410.20 499.00 45.00 re f
+0.100 0.550 0.550 rg 48.00 410.20 4.00 45.00 re f
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 438.20 Tm (SCALE FACT: 20 admitted joins produce 1,048,575 nonempty subsets; 30 produce 1,073,741,823. This is both) Tj ET
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 425.70 Tm (a runtime and memory blocker. A larger contour budget is not a solution.) Tj ET
+BT 0.070 0.280 0.350 rg /F2 14.50 Tf 1 0 0 1 48.00 382.20 Tm (6. Target architecture) Tj ET
+0.700 0.820 0.830 RG 0.70 w 48.00 372.20 m 547.00 372.20 l S
+BT 0.100 0.350 0.400 rg /F2 11.20 Tf 1 0 0 1 48.00 346.20 Tm (6.1 Mangalia / 2D fragment track) Tj ET
+0.910 0.960 0.960 rg 48.00 278.70 499.00 57.50 re f
+0.100 0.550 0.550 rg 48.00 278.70 4.00 57.50 re f
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 319.20 Tm (Immutable source bytes -> integrity + metadata -> candidate segmentation -> contour/texture/ink descriptors ->) Tj ET
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 306.70 Tm (top-K join graph -> scalable assembly search -> optional line detection + HTR -> human validation -> auditable) Tj ET
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 294.20 Tm (export) Tj ET
+0.100 0.550 0.550 rg 50.00 257.70 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 258.70 Tm (Segmentation returns alternatives with quality and failure information, not one mandatory polygon.) Tj ET
+0.100 0.550 0.550 rg 50.00 241.20 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 242.20 Tm (Matching is recall-oriented at candidate generation, then precision-oriented at ranking. Every admitted candidate) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 229.70 Tm (remains a hypothesis.) Tj ET
+0.100 0.550 0.550 rg 50.00 212.20 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 213.20 Tm (Assembly uses cycle consistency, soft page constraints, explicit unplaced fragments, and predefined diversity rules.) Tj ET
+0.100 0.550 0.550 rg 50.00 195.70 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 196.70 Tm (Missing scale means pixel-space work or a structured limitation, never fabricated millimetres.) Tj ET
+0.100 0.550 0.550 rg 50.00 179.20 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 180.20 Tm (Language and HTR annotate physically admitted hypotheses; they never create a join that geometry rejected.) Tj ET
+BT 0.100 0.350 0.400 rg /F2 11.20 Tf 1 0 0 1 48.00 155.70 Tm (6.2 Vesuvius / CT-volume track) Tj ET
+0.910 0.960 0.960 rg 48.00 100.70 499.00 45.00 re f
+0.100 0.550 0.550 rg 48.00 100.70 4.00 45.00 re f
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 128.70 Tm (Official rules + baseline -> chunked volume ingest -> surface segmentation -> flattening/unrolling -> ink) Tj ET
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 116.20 Tm (detection -> line/text recognition -> official-metric evaluation -> valid submission) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 80.70 Tm (Reuse hashing, provenance, append-only review, export verification, and worker patterns. Build new volume, surface,) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 67.70 Tm (distortion, and ink representations. Start from the official baseline and make one measured improvement at a time.) Tj ET
+0.55 0.60 0.63 RG 0.4 w 48.00 43.00 m 547.00 43.00 l S
+BT 0.35 0.40 0.44 rg /F1 7.20 Tf 1 0 0 1 48.00 30.00 Tm (Local-first evidence. Ranked hypotheses. Measured progress.) Tj ET
+BT 0.35 0.40 0.44 rg /F1 7.20 Tf 1 0 0 1 505.00 30.00 Tm (Page 3) Tj ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 13 0 R >>
+endobj
+13 0 obj
+<< /Length 13703 >>
+stream
+BT 0.250 0.320 0.400 rg /F2 7.20 Tf 1 0 0 1 48.00 802.00 Tm (PARCHMENT RECONSTRUCTION  /  AGENT DIRECTION BRIEF) Tj ET
+0.750 0.800 0.830 RG 0.60 w 48.00 793.00 m 547.00 793.00 l S
+BT 0.070 0.280 0.350 rg /F2 14.50 Tf 1 0 0 1 48.00 749.00 Tm (7. Reuse / replace / defer contract) Tj ET
+0.700 0.820 0.830 RG 0.70 w 48.00 739.00 m 547.00 739.00 l S
+0.840 0.910 0.920 rg 48.00 709.60 499.00 16.40 re f
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 54.00 715.00 Tm (Reuse) Tj ET
+0.820 0.860 0.870 RG 0.35 w 212.67 709.60 m 212.67 726.00 l S
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 218.67 715.00 Tm (Replace) Tj ET
+0.820 0.860 0.870 RG 0.35 w 397.30 709.60 m 397.30 726.00 l S
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 403.30 715.00 Tm (Defer) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 709.60 m 547.00 709.60 l S
+0.970 0.980 0.980 rg 48.00 693.20 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 698.60 Tm (identity.py and canonical content IDs) Tj ET
+0.820 0.860 0.870 RG 0.35 w 212.67 693.20 m 212.67 709.60 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 218.67 698.60 Tm (Threshold-only segmentation) Tj ET
+0.820 0.860 0.870 RG 0.35 w 397.30 693.20 m 397.30 709.60 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 403.30 698.60 Tm (Additional Qt docks and visual polish) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 693.20 m 547.00 693.20 l S
+0.970 0.980 0.980 rg 48.00 667.40 499.00 25.80 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 682.20 Tm (provenance.py and hash chains) Tj ET
+0.820 0.860 0.870 RG 0.35 w 212.67 667.40 m 212.67 693.20 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 218.67 682.20 Tm (Chord/rectangle-only join scoring) Tj ET
+0.820 0.860 0.870 RG 0.35 w 397.30 667.40 m 397.30 693.20 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 403.30 682.20 Tm (More roadmap and ADR volume) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 403.30 672.80 Tm (without decisions) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 667.40 m 547.00 667.40 l S
+0.970 0.980 0.980 rg 48.00 641.60 499.00 25.80 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 656.40 Tm (Append-only validation and export) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 647.00 Tm (verification) Tj ET
+0.820 0.860 0.870 RG 0.35 w 212.67 641.60 m 212.67 667.40 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 218.67 656.40 Tm (Exhaustive subset assembly search) Tj ET
+0.820 0.860 0.870 RG 0.35 w 397.30 641.60 m 397.30 667.40 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 403.30 656.40 Tm (Restoration authoring until the core) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 403.30 647.00 Tm (works) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 641.60 m 547.00 641.60 l S
+0.970 0.980 0.980 rg 48.00 615.80 499.00 25.80 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 630.60 Tm (Headless CLI and worker protocol) Tj ET
+0.820 0.860 0.870 RG 0.35 w 212.67 615.80 m 212.67 641.60 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 218.67 630.60 Tm (Code-point-count language scoring as a core) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 218.67 621.20 Tm (signal) Tj ET
+0.820 0.860 0.870 RG 0.35 w 397.30 615.80 m 397.30 641.60 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 403.30 630.60 Tm (Packaging until the vertical slice is) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 403.30 621.20 Tm (stable) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 615.80 m 547.00 615.80 l S
+0.970 0.980 0.980 rg 48.00 590.00 499.00 25.80 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 604.80 Tm (BenchmarkLabel separation and) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 595.40 Tm (comparison discipline) Tj ET
+0.820 0.860 0.870 RG 0.35 w 212.67 590.00 m 212.67 615.80 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 218.67 604.80 Tm (Whole-image/in-memory processing for CT) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 218.67 595.40 Tm (volumes) Tj ET
+0.820 0.860 0.870 RG 0.35 w 397.30 590.00 m 397.30 615.80 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 403.30 604.80 Tm (Unneeded network/model-fetch work) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 590.00 m 547.00 590.00 l S
+BT 0.070 0.280 0.350 rg /F2 14.50 Tf 1 0 0 1 48.00 565.00 Tm (8. Mangalia execution contract) Tj ET
+0.700 0.820 0.830 RG 0.70 w 48.00 555.00 m 547.00 555.00 l S
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 533.00 Tm (The following are suggested timeboxes for a go/no-go spike, not promises of completion. The agent must report) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 520.00 Tm (actual evidence and blockers at each gate.) Tj ET
+0.840 0.910 0.920 rg 48.00 492.60 499.00 16.40 re f
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 54.00 498.00 Tm (Stage) Tj ET
+0.820 0.860 0.870 RG 0.35 w 147.80 492.60 m 147.80 509.00 l S
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 153.80 498.00 Tm (Deliverable) Tj ET
+0.820 0.860 0.870 RG 0.35 w 362.37 492.60 m 362.37 509.00 l S
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 368.37 498.00 Tm (Exit gate) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 492.60 m 547.00 492.60 l S
+0.970 0.980 0.980 rg 48.00 457.40 499.00 35.20 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 481.60 Tm (A. Data + baseline \(0-1) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 472.20 Tm (day\)) Tj ET
+0.820 0.860 0.870 RG 0.35 w 147.80 457.40 m 147.80 492.60 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 153.80 481.60 Tm (Approved sample manifest, hashes, modality, unknown) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 153.80 472.20 Tm (metadata, frozen dev/eval split, baseline measurements.) Tj ET
+0.820 0.860 0.870 RG 0.35 w 362.37 457.40 m 362.37 492.60 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 368.37 481.60 Tm (No unapproved data enters Git/agent context;) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 368.37 472.20 Tm (metrics and resource budgets are declared) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 368.37 462.80 Tm (before tuning.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 457.40 m 547.00 457.40 l S
+0.970 0.980 0.980 rg 48.00 422.20 499.00 35.20 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 446.40 Tm (B. Candidate) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 437.00 Tm (segmentation \(1-3 days\)) Tj ET
+0.820 0.860 0.870 RG 0.35 w 147.80 422.20 m 147.80 457.40 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 153.80 446.40 Tm (Headless candidate masks/outlines, human correction) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 153.80 437.00 Tm (records, damage fixtures, structured failures.) Tj ET
+0.820 0.860 0.870 RG 0.35 w 362.37 422.20 m 362.37 457.40 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 368.37 446.40 Tm (Representative damaged inputs produce) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 368.37 437.00 Tm (reviewable candidates or explicit partial) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 368.37 427.60 Tm (failures; no silent fabrication.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 422.20 m 547.00 422.20 l S
+0.970 0.980 0.980 rg 48.00 387.00 499.00 35.20 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 411.20 Tm (C. Matching + assembly) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 401.80 Tm (\(3-5 days\)) Tj ET
+0.820 0.860 0.870 RG 0.35 w 147.80 387.00 m 147.80 422.20 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 153.80 411.20 Tm (Top-K join graph and scalable assembly search with) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 153.80 401.80 Tm (unplaced/gap records.) Tj ET
+0.820 0.860 0.870 RG 0.35 w 362.37 387.00 m 362.37 422.20 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 368.37 411.20 Tm (Measured recall, false-join rate, coverage,) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 368.37 401.80 Tm (runtime, and peak memory on the frozen) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 368.37 392.40 Tm (development set.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 387.00 m 547.00 387.00 l S
+0.970 0.980 0.980 rg 48.00 361.20 499.00 25.80 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 376.00 Tm (D. Independent hardening) Tj ET
+0.820 0.860 0.870 RG 0.35 w 147.80 361.20 m 147.80 387.00 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 153.80 376.00 Tm (Held-out evaluation, ablations, non-rigid/gap model only) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 153.80 366.60 Tm (if justified, reproducible export.) Tj ET
+0.820 0.860 0.870 RG 0.35 w 362.37 361.20 m 362.37 387.00 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 368.37 376.00 Tm (Predeclared acceptance thresholds pass without) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 368.37 366.60 Tm (changing labels or tuning on the evaluation set.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 361.20 m 547.00 361.20 l S
+BT 0.100 0.350 0.400 rg /F2 11.20 Tf 1 0 0 1 48.00 340.20 Tm (8.1 Required damage and missing-data test matrix) Tj ET
+0.840 0.910 0.920 rg 48.00 313.80 499.00 16.40 re f
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 54.00 319.20 Tm (Scenario) Tj ET
+0.820 0.860 0.870 RG 0.35 w 202.69 313.80 m 202.69 330.20 l S
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 208.69 319.20 Tm (Required behavior) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 313.80 m 547.00 313.80 l S
+0.970 0.980 0.980 rg 48.00 297.40 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 302.80 Tm (Checksum mismatch) Tj ET
+0.820 0.860 0.870 RG 0.35 w 202.69 297.40 m 202.69 313.80 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 208.69 302.80 Tm (IntegrityFailure; no outline, join, or reading from those bytes.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 297.40 m 547.00 297.40 l S
+0.970 0.980 0.980 rg 48.00 281.00 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 286.40 Tm (Scale absent or uncertain) Tj ET
+0.820 0.860 0.870 RG 0.35 w 202.69 281.00 m 202.69 297.40 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 208.69 286.40 Tm (Pixel-space result or explicit limitation; no invented millimetre placement.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 281.00 m 547.00 281.00 l S
+0.970 0.980 0.980 rg 48.00 264.60 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 270.00 Tm (Multiple components) Tj ET
+0.820 0.860 0.870 RG 0.35 w 202.69 264.60 m 202.69 281.00 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 208.69 270.00 Tm (Candidate fragments/regions for review, or a structured failure; never silently merge them.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 264.60 m 547.00 264.60 l S
+0.970 0.980 0.980 rg 48.00 248.20 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 253.60 Tm (Cracks, holes, erosion, mount) Tj ET
+0.820 0.860 0.870 RG 0.35 w 202.69 248.20 m 202.69 264.60 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 208.69 253.60 Tm (Preserve uncertainty and alternatives; do not invent support or ink.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 248.20 m 547.00 248.20 l S
+0.970 0.980 0.980 rg 48.00 231.80 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 237.20 Tm (Fragment missing) Tj ET
+0.820 0.860 0.870 RG 0.35 w 202.69 231.80 m 202.69 248.20 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 208.69 237.20 Tm (Record unplaced/gap hypothesis; do not force a complete page.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 231.80 m 547.00 231.80 l S
+0.970 0.980 0.980 rg 48.00 215.40 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 220.80 Tm (Warp or shrinkage) Tj ET
+0.820 0.860 0.870 RG 0.35 w 202.69 215.40 m 202.69 231.80 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 208.69 220.80 Tm (Use a validated deformation model or state the rigid-model limitation.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 215.40 m 547.00 215.40 l S
+0.970 0.980 0.980 rg 48.00 199.00 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 204.40 Tm (Contradictory joins) Tj ET
+0.820 0.860 0.870 RG 0.35 w 202.69 199.00 m 202.69 215.40 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 208.69 204.40 Tm (Keep competing hypotheses and mark affected assemblies contested where specified.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 199.00 m 547.00 199.00 l S
+0.970 0.980 0.980 rg 48.00 182.60 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 188.00 Tm (Unsupported/corrupt input) Tj ET
+0.820 0.860 0.870 RG 0.35 w 202.69 182.60 m 202.69 199.00 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 208.69 188.00 Tm (Visible structured failure with provenance; no empty success.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 182.60 m 547.00 182.60 l S
+BT 0.070 0.280 0.350 rg /F2 14.50 Tf 1 0 0 1 48.00 157.60 Tm (9. Vesuvius execution contract) Tj ET
+0.700 0.820 0.830 RG 0.70 w 48.00 147.60 m 547.00 147.60 l S
+0.100 0.550 0.550 rg 50.00 124.60 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 125.60 Tm (Read the current official rules, data license, track, submission format, and metric before choosing an algorithm.) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 113.10 Tm (Ask the user for the track/rules link if it is not supplied.) Tj ET
+0.100 0.550 0.550 rg 50.00 95.60 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 96.60 Tm (Produce a valid baseline submission first. A complete baseline beats an ambitious pipeline that cannot submit.) Tj ET
+0.100 0.550 0.550 rg 50.00 79.10 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 80.10 Tm (Use chunked/memory-mapped numerical processing and record voxel spacing, orientation, source hashes,) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 67.60 Tm (parameters, code, and model versions.) Tj ET
+0.55 0.60 0.63 RG 0.4 w 48.00 43.00 m 547.00 43.00 l S
+BT 0.35 0.40 0.44 rg /F1 7.20 Tf 1 0 0 1 48.00 30.00 Tm (Local-first evidence. Ranked hypotheses. Measured progress.) Tj ET
+BT 0.35 0.40 0.44 rg /F1 7.20 Tf 1 0 0 1 505.00 30.00 Tm (Page 4) Tj ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 15 0 R >>
+endobj
+15 0 obj
+<< /Length 7031 >>
+stream
+BT 0.250 0.320 0.400 rg /F2 7.20 Tf 1 0 0 1 48.00 802.00 Tm (PARCHMENT RECONSTRUCTION  /  AGENT DIRECTION BRIEF) Tj ET
+0.750 0.800 0.830 RG 0.60 w 48.00 793.00 m 547.00 793.00 l S
+0.100 0.550 0.550 rg 50.00 756.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 757.00 Tm (Measure surface coverage, flattening distortion, ink-detection quality, reading quality, runtime, and memory) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 744.50 Tm (according to the official track.) Tj ET
+0.100 0.550 0.550 rg 50.00 727.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 728.00 Tm (Do not reuse rigid rectangular page geometry, 2D chord matching, or code-point counting as the Vesuvius solution.) Tj ET
+0.100 0.550 0.550 rg 50.00 710.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 711.50 Tm (Run one ablation at a time against the official metric and preserve the previous benchmark record.) Tj ET
+0.910 0.960 0.960 rg 48.00 655.00 499.00 45.00 re f
+0.100 0.550 0.550 rg 48.00 655.00 4.00 45.00 re f
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 683.00 Tm (PRIZE DISCIPLINE: Optimize the official metric and submission validity. Never promise prize money, historical) Tj ET
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 670.50 Tm (recovery, or accuracy that the evidence does not support.) Tj ET
+BT 0.070 0.280 0.350 rg /F2 14.50 Tf 1 0 0 1 48.00 627.00 Tm (10. Engineering quality gates) Tj ET
+0.700 0.820 0.830 RG 0.70 w 48.00 617.00 m 547.00 617.00 l S
+0.100 0.550 0.550 rg 50.00 594.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 595.00 Tm (Run uv run ruff check ., uv run ruff format --check ., uv run mypy src, and uv run pytest -m "not slow" after) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 582.50 Tm (relevant changes.) Tj ET
+0.100 0.550 0.550 rg 50.00 565.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 566.00 Tm (Add focused tests for every new damage mode, coordinate-frame rule, migration, and failure path. Use synthetic) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 553.50 Tm (fixtures in the repository.) Tj ET
+0.100 0.550 0.550 rg 50.00 536.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 537.00 Tm (Publish a benchmark comparison for every algorithm change against the previous local record on the same frozen) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 524.50 Tm (fixture.) Tj ET
+0.100 0.550 0.550 rg 50.00 507.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 508.00 Tm (Predeclare K, N, fusion weights, diversity rules, evaluation splits, and resource budgets before scoring the) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 495.50 Tm (evaluation set.) Tj ET
+0.100 0.550 0.550 rg 50.00 478.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 479.00 Tm (Record runtime and peak memory alongside accuracy. A result that cannot finish is not a result.) Tj ET
+0.100 0.550 0.550 rg 50.00 461.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 462.50 Tm (Keep expensive work off the UI thread and core use cases headless. Document and approve every new dependency) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 450.00 Tm (and license.) Tj ET
+0.100 0.550 0.550 rg 50.00 432.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 433.50 Tm (Verify exports by recomputing every recorded hash. Keep actor strings omitted by default and respect restriction) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 421.00 Tm (notes.) Tj ET
+BT 0.070 0.280 0.350 rg /F2 14.50 Tf 1 0 0 1 48.00 392.50 Tm (11. Definition of done) Tj ET
+0.700 0.820 0.830 RG 0.70 w 48.00 382.50 m 547.00 382.50 l S
+BT 0.120 0.160 0.200 rg /F1 9.25 Tf 1 0 0 1 48.00 360.50 Tm (Do not use the word complete until all applicable items below are true and supported by artifacts:) Tj ET
+0.100 0.550 0.550 rg 50.00 339.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 340.50 Tm ([ ] An approved Mangalia dataset runs end-to-end through the headless vertical slice, or the blocker is explicitly) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 328.00 Tm (reported with evidence.) Tj ET
+0.100 0.550 0.550 rg 50.00 310.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 311.50 Tm ([ ] The damage/missing-data matrix passes without fabricated pixels, scale, joins, or text.) Tj ET
+0.100 0.550 0.550 rg 50.00 294.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 295.00 Tm ([ ] Candidate recall, false-join rate, assembly coverage/placement error, runtime, and peak memory are measured) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 282.50 Tm (on frozen data.) Tj ET
+0.100 0.550 0.550 rg 50.00 265.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 266.00 Tm ([ ] An independent held-out evaluation supports every accuracy claim; synthetic results are labeled as synthetic.) Tj ET
+0.100 0.550 0.550 rg 50.00 248.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 249.50 Tm ([ ] Human review preserves alternatives and records decisions without re-typing evidence.) Tj ET
+0.100 0.550 0.550 rg 50.00 232.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 233.00 Tm ([ ] Export verification recomputes hashes and preserves epistemic class, text status, and hypothesis labels.) Tj ET
+0.100 0.550 0.550 rg 50.00 215.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 216.50 Tm ([ ] Required static checks and relevant tests pass, or every remaining failure is reported with its exact command) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 204.00 Tm (and cause.) Tj ET
+0.100 0.550 0.550 rg 50.00 186.50 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 187.50 Tm ([ ] Vesuvius has a separate official-rules baseline and valid submission path before advanced work begins.) Tj ET
+BT 0.070 0.280 0.350 rg /F2 14.50 Tf 1 0 0 1 48.00 159.00 Tm (12. Immediate instructions for the next AI agent) Tj ET
+0.700 0.820 0.830 RG 0.70 w 48.00 149.00 m 547.00 149.00 l S
+0.100 0.550 0.550 rg 50.00 126.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 127.00 Tm (1. Read AGENTS.md, docs/DATA_MODEL.md, docs/ALGORITHM.md, docs/EVALUATION.md, and this brief before) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 114.50 Tm (editing.) Tj ET
+0.100 0.550 0.550 rg 50.00 97.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 98.00 Tm (2. Do not begin with UI, export cosmetics, language-score tuning, or more phase tickets. Begin with the data) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 85.50 Tm (contract and the headless segmentation/matching slice.) Tj ET
+0.55 0.60 0.63 RG 0.4 w 48.00 43.00 m 547.00 43.00 l S
+BT 0.35 0.40 0.44 rg /F1 7.20 Tf 1 0 0 1 48.00 30.00 Tm (Local-first evidence. Ranked hypotheses. Measured progress.) Tj ET
+BT 0.35 0.40 0.44 rg /F1 7.20 Tf 1 0 0 1 505.00 30.00 Tm (Page 5) Tj ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 17 0 R >>
+endobj
+17 0 obj
+<< /Length 7010 >>
+stream
+BT 0.250 0.320 0.400 rg /F2 7.20 Tf 1 0 0 1 48.00 802.00 Tm (PARCHMENT RECONSTRUCTION  /  AGENT DIRECTION BRIEF) Tj ET
+0.750 0.800 0.830 RG 0.60 w 48.00 793.00 m 547.00 793.00 l S
+0.100 0.550 0.550 rg 50.00 756.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 757.00 Tm (3. Ask the user for the Mangalia modality and an approved representative sample/manifest. Do not read data/,) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 744.50 Tm (scans/, real_data/, TIFF sources, or model weights.) Tj ET
+0.100 0.550 0.550 rg 50.00 727.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 728.00 Tm (4. Ask before changing public APIs, project format, privacy policy, or evidence semantics. Record the decision and) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 715.50 Tm (migration/ADR where required.) Tj ET
+0.100 0.550 0.550 rg 50.00 698.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 699.00 Tm (5. Replace exponential assembly search before scaling the fragment pool. Add performance tests that would fail on) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 686.50 Tm (the old enumeration.) Tj ET
+0.100 0.550 0.550 rg 50.00 669.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 670.00 Tm (6. Keep a written evidence log: command, dataset hash, code version, parameters, metric, resource use, and) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 657.50 Tm (unresolved limitations.) Tj ET
+0.100 0.550 0.550 rg 50.00 640.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 641.00 Tm (7. Report blockers and negative results precisely. Never convert a failed run, a top rank, or a human acceptance) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 628.50 Tm (into historical truth.) Tj ET
+0.100 0.550 0.550 rg 50.00 611.00 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 612.00 Tm (8. Deliver small reviewed increments with tests and benchmark comparisons. Preserve unrelated user work.) Tj ET
+BT 0.070 0.280 0.350 rg /F2 14.50 Tf 1 0 0 1 48.00 583.50 Tm (13. Decisions the agent must not guess) Tj ET
+0.700 0.820 0.830 RG 0.70 w 48.00 573.50 m 547.00 573.50 l S
+0.840 0.910 0.920 rg 48.00 544.10 499.00 16.40 re f
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 54.00 549.50 Tm (Decision) Tj ET
+0.820 0.860 0.870 RG 0.35 w 247.60 544.10 m 247.60 560.50 l S
+BT 0.070 0.250 0.290 rg /F2 7.75 Tf 1 0 0 1 253.60 549.50 Tm (Why it matters) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 544.10 m 547.00 544.10 l S
+0.970 0.980 0.980 rg 48.00 518.30 499.00 25.80 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 533.10 Tm (Mangalia input modality and approved data location) Tj ET
+0.820 0.860 0.870 RG 0.35 w 247.60 518.30 m 247.60 544.10 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 253.60 533.10 Tm (Determines whether the first adapter is 2D imaging, group capture, or) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 253.60 523.70 Tm (something else.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 518.30 m 547.00 518.30 l S
+0.970 0.980 0.980 rg 48.00 501.90 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 507.30 Tm (Scale, face, and damage metadata available) Tj ET
+0.820 0.860 0.870 RG 0.35 w 247.60 501.90 m 247.60 518.30 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 253.60 507.30 Tm (Determines which measurements and constraints are scientifically permissible.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 501.90 m 547.00 501.90 l S
+0.970 0.980 0.980 rg 48.00 485.50 499.00 16.40 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 490.90 Tm (Vesuvius track, current rules, and official metric) Tj ET
+0.820 0.860 0.870 RG 0.35 w 247.60 485.50 m 247.60 501.90 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 253.60 490.90 Tm (Determines the actual objective and submission contract.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 485.50 m 547.00 485.50 l S
+0.970 0.980 0.980 rg 48.00 459.70 499.00 25.80 re f
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 474.50 Tm (New dependencies and any schema/API/evidence) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 54.00 465.10 Tm (change) Tj ET
+0.820 0.860 0.870 RG 0.35 w 247.60 459.70 m 247.60 485.50 l S
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 253.60 474.50 Tm (Requires documented license/reason and, where applicable, explicit user) Tj ET
+BT 0.120 0.160 0.200 rg /F1 7.75 Tf 1 0 0 1 253.60 465.10 Tm (approval and migration/ADR.) Tj ET
+0.750 0.820 0.830 RG 0.40 w 48.00 459.70 m 547.00 459.70 l S
+BT 0.070 0.280 0.350 rg /F2 14.50 Tf 1 0 0 1 48.00 434.70 Tm (14. Source references) Tj ET
+0.700 0.820 0.830 RG 0.70 w 48.00 424.70 m 547.00 424.70 l S
+0.100 0.550 0.550 rg 50.00 401.70 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 402.70 Tm (Repository: andusch/parchment-reconstruction; audited commit ff48ede on master.) Tj ET
+0.100 0.550 0.550 rg 50.00 385.20 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 386.20 Tm (AGENTS.md; README.md; pyproject.toml; docs/PRD.md; docs/ARCHITECTURE.md; docs/DATA_MODEL.md.) Tj ET
+0.100 0.550 0.550 rg 50.00 368.70 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 369.70 Tm (docs/ALGORITHM.md; docs/EVALUATION.md; docs/ROADMAP.md; docs/OPEN_QUESTIONS.md;) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 357.20 Tm (docs/RISK_REGISTER.md.) Tj ET
+0.100 0.550 0.550 rg 50.00 339.70 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 340.70 Tm (src/prw/segment.py; src/prw/pairwise_join.py; src/prw/assembly_search.py; src/prw/language.py;) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 328.20 Tm (src/prw/recognize.py.) Tj ET
+0.100 0.550 0.550 rg 50.00 310.70 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 311.70 Tm (docs/pilot-first-run.md; tasks/PILOT-11.md; docs/ragged-synthetic-demo.md;) Tj ET
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 299.20 Tm (benchmarks/comparisons/2026-12-02-security-audit-fixes.json.) Tj ET
+0.100 0.550 0.550 rg 50.00 281.70 3.50 3.50 re f
+BT 0.120 0.160 0.200 rg /F1 9.00 Tf 1 0 0 1 62.00 282.70 Tm (Verification commands and results are recorded in section 4.3. No repository files were changed during the audit.) Tj ET
+0.910 0.960 0.960 rg 48.00 213.70 499.00 57.50 re f
+0.100 0.550 0.550 rg 48.00 213.70 4.00 57.50 re f
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 254.20 Tm (FINAL DIRECTIVE: Build the smallest system that can prove itself on damaged evidence. Preserve truthfulness) Tj ET
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 241.70 Tm (and provenance above all. Scale only after measurement. Ask before crossing API, schema, privacy, or) Tj ET
+BT 0.070 0.280 0.320 rg /F2 9.10 Tf 1 0 0 1 62.00 229.20 Tm (evidence-semantics boundaries.) Tj ET
+0.55 0.60 0.63 RG 0.4 w 48.00 43.00 m 547.00 43.00 l S
+BT 0.35 0.40 0.44 rg /F1 7.20 Tf 1 0 0 1 48.00 30.00 Tm (Local-first evidence. Ranked hypotheses. Measured progress.) Tj ET
+BT 0.35 0.40 0.44 rg /F1 7.20 Tf 1 0 0 1 505.00 30.00 Tm (Page 6) Tj ET
+endstream
+endobj
+18 0 obj
+<< /Title (Parchment Reconstruction - Agent Direction Brief) /Author (Engineering audit) /Subject (Mangalia and Vesuvius execution contract) >>
+endobj
+xref
+0 19
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000155 00000 n 
+0000000252 00000 n 
+0000000354 00000 n 
+0000000459 00000 n 
+0000000605 00000 n 
+0000007177 00000 n 
+0000007323 00000 n 
+0000018455 00000 n 
+0000018603 00000 n 
+0000029981 00000 n 
+0000030129 00000 n 
+0000043885 00000 n 
+0000044033 00000 n 
+0000051116 00000 n 
+0000051264 00000 n 
+0000058326 00000 n 
+trailer
+<< /Size 19 /Root 1 0 R /Info 18 0 R >>
+startxref
+58486
+%%EOF
