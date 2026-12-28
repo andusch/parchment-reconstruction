@@ -46,6 +46,7 @@ def test_help_names_the_commands() -> None:
     expected = [
         "agree",
         "assemble",
+        "assembly-coverage",
         "assembly-rank",
         "character-error",
         "decide",
@@ -54,6 +55,7 @@ def test_help_names_the_commands() -> None:
         "edge",
         "export",
         "export-verify",
+        "false-join-rate",
         "frame",
         "generate",
         "join-presence",
