@@ -8,7 +8,7 @@ caller. A human outline is not a reference. ``Q-SCI-17`` stays open.
 Both polygons are already in the named frame. This module does not convert
 pixels to millimetres. It does not open BenchmarkLabel join, placement, or
 page rows, and it does not invent a provenance envelope. The report copies
-algorithm name ``fragment_outline``, version ``1``, the parameter hash,
+algorithm name ``fragment_outline``, version ``1`` or ``2``, the parameter hash,
 ``code_version``, ``model_hash`` ``absent``, and the absence of
 ``random_seed`` from the segmentation envelope the caller passes in. It
 records every predicted polygon, every reference polygon, and a
@@ -36,7 +36,7 @@ from prw.provenance import ProvenanceEnvelope
 from prw.synthetic_tear import require_fixture_destination
 
 _ALGORITHM_NAME = "fragment_outline"
-_ALGORITHM_VERSION = "1"
+_ALGORITHM_VERSIONS = frozenset({"1", "2"})
 _NO_PREVIOUS = "No previous outline-agreement report exists."
 _REPORT_DIRECTORY = "outline_agreement"
 _REPORT_PREFIX = "outline-agreement-"
@@ -169,7 +169,7 @@ def _require_segmentation_envelope(envelope: ProvenanceEnvelope) -> None:
         raise TypeError("The report copies the segmentation envelope.")
     copied = (
         envelope.algorithm_name == _ALGORITHM_NAME
-        and envelope.algorithm_version == _ALGORITHM_VERSION
+        and envelope.algorithm_version in _ALGORITHM_VERSIONS
         and envelope.model_hash == ABSENT
         and envelope.random_seed is None
     )

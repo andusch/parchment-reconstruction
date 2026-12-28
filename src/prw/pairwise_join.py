@@ -2,20 +2,32 @@
 
 Stage 5 in ``docs/ALGORITHM.md`` proposes ``JoinHypothesis`` rows with a
 rigid relative pose and a ``physical`` score. The implemented algorithm is
-``pairwise_rigid_join`` version ``2``. The parameter blob records the score
-``negative_chord_gap_plus_curve_and_overlap``. The chord term is the absolute
-length difference of the admitted chords. When both fragments carry an
-outline, the curve term is the best rigid match of their minimum-area
-rectangle sides, sampled at ``curve_samples`` equal steps, and the overlap
-term is the intersection thickness of those rectangles under the stored
-pose. The geometric result is the negative of the sum. On a calibrated run
-that geometric result is ``s_raw``. Each cited source image contributes
-``r_i = uncertainty_i / pixels_per_mm_i``. The join uses ``r = max(r_i)``
-over its two fragments. The stored ``physical`` score is ``s_raw * (1 + r)``
-when ``s_raw`` is negative, and ``0`` when ``s_raw`` is ``0``. The blob
-records ``uncertainty_propagation`` ``relative_scale_penalty``, each cited
-``pixels_per_mm``, each cited ``uncertainty``, and ``r``. The score is not a
-probability and does not mean the edges meet.
+``pairwise_rigid_join`` version ``3``. The parameter blob records the score
+``negative_multiscale_contour_residual``. Each edge supplies its observed
+outline path between the chord endpoints. If that path is unavailable, the
+two chord endpoints are the contour and the blob records the limitation.
+No vertices or pixels are invented.
+
+The score resamples each contour at 4, 8, and 16 equal arc-length
+fractions. At each sample count it measures symmetric nearest-sample
+distance, normalized by the longer contour, and tangent/normal
+disagreement. It adds relative length coverage. The blob records the scale
+weights, residual thresholds, and normal and coverage weights. The raw
+score is ``-log1p(total / calibrated_candidate_threshold)``. The calibrated
+threshold normalizes the score. It is not an admission cutoff. Every
+candidate stays proposed and the blob records ``retain_all_candidates``.
+These are sampled contour residuals, not exact point-to-segment distances,
+probabilities, or proof that the edges meet.
+
+On a calibrated run the raw result is ``s_raw``. Each cited source image
+contributes ``r_i = uncertainty_i / pixels_per_mm_i``. The join uses
+``r = max(r_i)`` over its two fragments. The stored ``physical`` score is
+``s_raw * (1 + r)`` when ``s_raw`` is negative, and ``0`` when ``s_raw`` is
+``0``. The blob records ``uncertainty_propagation``
+``relative_scale_penalty``, each cited ``pixels_per_mm``, each cited
+``uncertainty``, and ``r``. Texture, ink, and photometric evidence are
+unavailable from the current inputs. The deformation model is rigid only;
+no validated warp or shrinkage model is claimed.
 
 ``detected`` fragments are skipped. Fewer than two admitted fragments
 (``catalogued`` or ``confirmed``) completes with an empty join list and no
@@ -37,8 +49,10 @@ down, so the uncorrected direction seats the shared cut on the left edge and
 the outer borders on the right edge. When the flats agree, the reference is
 reversed if that shared offset points up, and the outer borders are not the
 seat. The other pairing keeps its chord pose. A chord pose that already has
-no rectangle overlap is kept.
-The overlap term is the thickness under the pose that is stored.
+no rectangle overlap is kept. Rectangle geometry remains only in this
+compatibility pose seat and its overlap check. Neither rectangle overlap nor
+chord-length gap contributes to the physical score. Both endpoint poses stay
+candidate hypotheses and are scored independently.
 
 A pool of ``fragment_local_mm`` edges with a calibration observation on
 each fragment is ranked in millimetres. The parameter blob of that run
@@ -82,11 +96,22 @@ from prw.scale import (
 )
 
 ALGORITHM_NAME = "pairwise_rigid_join"
-ALGORITHM_VERSION = "2"
-SCORE_NAME = "negative_chord_gap_plus_curve_and_overlap"
+ALGORITHM_VERSION = "3"
+SCORE_NAME = "negative_multiscale_contour_residual"
 POSE_NAME = "exterior_side"
-CURVE_SAMPLES = 8
-# A shared boundary leaves no measurable rectangle area.
+POSE_SAMPLES = 8
+CONTOUR_SCALES = (4, 8, 16)
+SCALE_WEIGHTS = (0.25, 0.35, 0.40)
+# Synthetic prototype development normalizers, not acceptance cutoffs or a
+# validated calibration on an approved Mangalia development/evaluation split.
+RESIDUAL_THRESHOLDS = (0.05, 0.10, 0.20)
+NORMAL_WEIGHT = 0.20
+COVERAGE_WEIGHT = 0.25
+CALIBRATED_CANDIDATE_THRESHOLD = 1.0
+CANDIDATE_POLICY = "retain_all_candidates"
+DEFORMATION_MODEL = "rigid_only"
+# A shared boundary leaves no measurable rectangle area. Rectangles are used
+# only by the compatibility pose seat, never by the physical score.
 _TOUCH_MM = 1e-6
 type Point = tuple[float, float]
 type Chord = tuple[Point, Point]
@@ -149,13 +174,6 @@ def _gap(chord_a: Chord, chord_b: Chord) -> float:
     return abs(_length(chord_a) - _length(chord_b))
 
 
-def _rank_value(total: float) -> float:
-    # A shared boundary leaves clip dust far below a millimetre.
-    if abs(total) <= 1e-9:
-        return 0.0
-    return -total
-
-
 def _motion(chord_a: Chord, chord_b: Chord) -> tuple[float, Point]:
     rotation = _wrap(_angle(chord_b) - _angle(chord_a))
     mid_a = _midpoint(chord_a)
@@ -213,19 +231,69 @@ def _require_pool(pool: object) -> tuple[FragmentChords, ...]:
     return tuple(stored)
 
 
+def _candidate_count(admitted: Sequence[FragmentChords]) -> int:
+    return sum(
+        len(left.edges) * len(right.edges) * 2
+        for index, left in enumerate(admitted)
+        for right in admitted[index + 1 :]
+    )
+
+
 def _parameters(
     admitted: Sequence[FragmentChords],
     length_unit: str | None,
+    contours: _ContourPool | None = None,
 ) -> dict[str, object]:
+    candidate_count = _candidate_count(admitted)
+    analysis_computed = contours is not None and candidate_count > 0
+    if contours is None:
+        has_outlines = False
+        limitations = ["contour_analysis_not_run"] if candidate_count else []
+    else:
+        limitations = list(contours.limitations)
+        has_outlines = analysis_computed and not limitations
     parameters: dict[str, object] = {
-        "curve_samples": CURVE_SAMPLES,
-        "score": SCORE_NAME,
-        "seat": POSE_NAME,
+        "calibrated_candidate_threshold": CALIBRATED_CANDIDATE_THRESHOLD,
+        "candidate_count": candidate_count,
+        "candidate_policy": CANDIDATE_POLICY,
+        "contour_evidence": (
+            "not_computed"
+            if not analysis_computed
+            else "outline_arc_length"
+            if has_outlines
+            else "mixed_outline_and_edge_endpoints"
+        ),
+        "contour_scales": list(CONTOUR_SCALES),
+        "coverage_weight": COVERAGE_WEIGHT,
+        "deformation_model": DEFORMATION_MODEL,
+        "edge_normal_evidence": (
+            "not_computed"
+            if not analysis_computed
+            else "sampled_contour_tangents"
+            if has_outlines
+            else "sampled_chord_tangents"
+        ),
+        "evidence_limitations": limitations,
         "fragment_ids": sorted(_fragment_sort_key(item) for item in admitted),
         "frame_ids": sorted(str(item.frame.id) for item in admitted),
         "edge_ids": sorted(
             _edge_sort_key(edge) for item in admitted for edge in item.edges
         ),
+        "ink_evidence": "unavailable",
+        "normal_weight": NORMAL_WEIGHT,
+        "photometric_evidence": "unavailable",
+        "pose_evidence": "compatibility_exterior_seat",
+        "pose_samples": POSE_SAMPLES,
+        "residual_thresholds": list(RESIDUAL_THRESHOLDS),
+        "scale_weights": list(SCALE_WEIGHTS),
+        "score": SCORE_NAME,
+        "score_transform": "negative_log1p_residual_over_threshold",
+        "score_uses_chord_gap": False,
+        "score_uses_rectangle": False,
+        "seat": POSE_NAME,
+        "texture_evidence": "unavailable",
+        "threshold_calibration": "mangalia_synthetic_development_v1",
+        "warp_shrinkage_limitation": "no_validated_deformation_model",
     }
     if length_unit is not None:
         parameters["length_unit"] = length_unit
@@ -252,6 +320,7 @@ def _envelope(
     admitted: Sequence[FragmentChords],
     code_version: str,
     length_unit: str | None,
+    contours: _ContourPool | None = None,
 ) -> tuple[ProvenanceEnvelope, bool]:
     hashes = sorted(
         {digest for item in admitted for digest in item.envelope.source_hashes}
@@ -267,7 +336,7 @@ def _envelope(
         agreed = len(decoders) == 1
     envelope = ProvenanceEnvelope.create(
         source_hashes=hashes,
-        parameters=_parameters(admitted, length_unit),
+        parameters=_parameters(admitted, length_unit, contours),
         algorithm_name=ALGORITHM_NAME,
         algorithm_version=ALGORITHM_VERSION,
         code_version=code_version,
@@ -462,16 +531,22 @@ class PairwiseJoins:
         if provenance.algorithm_name != ALGORITHM_NAME:
             raise ValueError("The join algorithm is pairwise_rigid_join.")
         if provenance.algorithm_version != ALGORITHM_VERSION:
-            raise ValueError("The join algorithm version is 2.")
+            raise ValueError("The join algorithm version is 3.")
         if provenance.model_hash != ABSENT or provenance.random_seed is not None:
             raise ValueError("A join run omits a model and a random seed.")
         parameters = json.loads(provenance.parameter_blob)
         if parameters.get("score") != SCORE_NAME:
-            raise ValueError(
-                "The parameter blob names negative_chord_gap_plus_curve_and_overlap."
-            )
-        if parameters.get("curve_samples") != CURVE_SAMPLES:
-            raise ValueError("The parameter blob records curve_samples.")
+            raise ValueError("The parameter blob names multiscale contour residual.")
+        if parameters.get("contour_scales") != list(CONTOUR_SCALES):
+            raise ValueError("The parameter blob records contour_scales.")
+        if parameters.get("pose_samples") != POSE_SAMPLES:
+            raise ValueError("The parameter blob records pose_samples.")
+        if parameters.get("candidate_policy") != CANDIDATE_POLICY:
+            raise ValueError("The parameter blob records retain_all_candidates.")
+        if parameters.get("candidate_count") != len(self.joins):
+            raise ValueError("The completed run keeps every candidate.")
+        if parameters.get("deformation_model") != DEFORMATION_MODEL:
+            raise ValueError("The parameter blob records the rigid-model limitation.")
         if parameters.get("seat") != POSE_NAME:
             raise ValueError("The parameter blob names exterior_side.")
         if self.run.join_ids != tuple(join.id for join in self.joins):
@@ -495,7 +570,9 @@ class PairwiseJoins:
                 raise ValueError("Insert appends proposed on the join.")
             score = join.scores[0]
             if score.channel != "physical" or score.value > 0.0:
-                raise ValueError("The physical score is a non-positive length rank.")
+                raise ValueError(
+                    "The physical score is a non-positive ranking feature."
+                )
         if (
             self.run.assembly_ids
             or self.run.reading_ids
@@ -584,7 +661,11 @@ class PairwiseJoinLog:
         millimetre = all(_millimetre_ready(item) for item in admitted)
         if not decoders_agree or not (millimetre or length_unit == "px"):
             return self._fail(envelope, recorded_at)
-        joins, transforms = _candidates(admitted, envelope)
+        contours = _build_contours(admitted)
+        envelope, decoders_agree = _envelope(admitted, version, length_unit, contours)
+        if not decoders_agree:
+            return self._fail(envelope, recorded_at)
+        joins, transforms = _candidates(admitted, envelope, contours)
         return self._complete(envelope, joins, transforms, recorded_at)
 
     def _fail(
@@ -711,10 +792,10 @@ def _placed(
 
 
 def _rectangle(outline: tuple[Point, ...] | None) -> Rectangle | None:
-    """Return the minimum-area rectangle of ``outline``, or none.
+    """Return the rectangle used by the compatibility pose seat, or none.
 
-    The rectangle is the rigid edge curve of the outline. Sides are sampled
-    by the curve term. A polygon with no area has no rectangle.
+    Rectangle geometry does not contribute to the physical score. A polygon
+    with no area has no rectangle.
     """
     if outline is None:
         return None
@@ -762,13 +843,13 @@ def _rectangle(outline: tuple[Point, ...] | None) -> Rectangle | None:
 
 def _samples(chord: Chord) -> tuple[Point, ...]:
     start, end = chord
-    last = CURVE_SAMPLES - 1
+    last = POSE_SAMPLES - 1
     return tuple(
         (
             start[0] + (end[0] - start[0]) * index / last,
             start[1] + (end[1] - start[1]) * index / last,
         )
-        for index in range(CURVE_SAMPLES)
+        for index in range(POSE_SAMPLES)
     )
 
 
@@ -789,39 +870,6 @@ def _map_point(rotation: float, translation: Point, point: Point) -> Point:
 
 def _sides(rectangle: Rectangle) -> tuple[Chord, ...]:
     return tuple((rectangle[index], rectangle[(index + 1) % 4]) for index in range(4))
-
-
-def _curve_penalty(left: Rectangle | None, right: Rectangle | None) -> float:
-    """Best side-to-side length gap plus mean sample distance.
-
-    Both directions of the right side are tried. The term is zero when
-    either rectangle is absent.
-    """
-    if left is None or right is None:
-        return 0.0
-    best: float | None = None
-    for side_a in _sides(left):
-        for side_b in _sides(right):
-            gap = _gap(side_a, side_b)
-            for chord_b in (side_b, (side_b[1], side_b[0])):
-                rotation = _wrap(_angle(chord_b) - _angle(side_a))
-                mid_a = _midpoint(side_a)
-                mid_b = _midpoint(chord_b)
-                cosine = math.cos(rotation)
-                sine = math.sin(rotation)
-                rotated_x = cosine * mid_a[0] - sine * mid_a[1]
-                rotated_y = sine * mid_a[0] + cosine * mid_a[1]
-                translation = (mid_b[0] - rotated_x, mid_b[1] - rotated_y)
-                moved = tuple(
-                    _map_point(rotation, translation, point)
-                    for point in _samples(side_a)
-                )
-                penalty = gap + _mean_distance(moved, _samples(chord_b))
-                if best is None or penalty < best:
-                    best = penalty
-    if best is None or best == 0.0:
-        return 0.0
-    return best
 
 
 def _line_hit(a: Point, b: Point, c: Point, d: Point) -> Point:
@@ -880,12 +928,240 @@ def _overlap_thickness(
     return shared / base
 
 
-def _physical_value(
-    chord_gap: float,
-    curve_penalty: float,
-    thickness: float,
+@dataclass(frozen=True, slots=True)
+class _Contour:
+    """One edge's observed vertices and deterministic arc-length samples."""
+
+    points: tuple[Point, ...]
+    samples: tuple[tuple[Point, ...], ...]
+    sample_tangents: tuple[tuple[Point, ...], ...]
+    length: float
+    source: str
+
+
+@dataclass(frozen=True, slots=True)
+class _ContourPool:
+    """Contours owned by one join run, keyed by fragment and edge id."""
+
+    by_fragment: dict[uuid.UUID, dict[uuid.UUID, _Contour]]
+    limitations: tuple[str, ...]
+
+
+def _polyline_length(points: Sequence[Point]) -> float:
+    return sum(
+        math.hypot(
+            points[index][0] - points[index - 1][0],
+            points[index][1] - points[index - 1][1],
+        )
+        for index in range(1, len(points))
+    )
+
+
+def _resample(points: tuple[Point, ...], count: int) -> tuple[Point, ...]:
+    """Sample a polyline at equal arc-length fractions, including endpoints."""
+    if len(points) < 2:
+        raise ValueError("A contour has at least two vertices.")
+    cumulative = [0.0]
+    for index in range(1, len(points)):
+        cumulative.append(
+            cumulative[-1]
+            + math.hypot(
+                points[index][0] - points[index - 1][0],
+                points[index][1] - points[index - 1][1],
+            )
+        )
+    total = cumulative[-1]
+    if total == 0.0:
+        return (points[0],) * count
+    sampled: list[Point] = []
+    segment = 0
+    for index in range(count):
+        target = total * index / (count - 1)
+        while segment + 1 < len(cumulative) - 1 and cumulative[segment + 1] < target:
+            segment += 1
+        step = cumulative[segment + 1] - cumulative[segment]
+        fraction = 0.0 if step == 0.0 else (target - cumulative[segment]) / step
+        fraction = min(1.0, max(0.0, fraction))
+        start = points[segment]
+        end = points[segment + 1]
+        sampled.append(
+            (
+                start[0] + fraction * (end[0] - start[0]),
+                start[1] + fraction * (end[1] - start[1]),
+            )
+        )
+    return tuple(sampled)
+
+
+def _tangents(samples: tuple[Point, ...]) -> tuple[Point, ...]:
+    """Return unit tangents at samples, with zero for a repeated point."""
+    found: list[Point] = []
+    last = len(samples) - 1
+    for index in range(len(samples)):
+        before = samples[max(0, index - 1)]
+        after = samples[min(last, index + 1)]
+        dx_coord = after[0] - before[0]
+        dy_coord = after[1] - before[1]
+        length = math.hypot(dx_coord, dy_coord)
+        found.append(
+            (0.0, 0.0) if length == 0.0 else (dx_coord / length, dy_coord / length)
+        )
+    return tuple(found)
+
+
+def _make_contour(points: tuple[Point, ...], source: str) -> _Contour:
+    samples = tuple(_resample(points, count) for count in CONTOUR_SCALES)
+    return _Contour(
+        points=points,
+        samples=samples,
+        sample_tangents=tuple(_tangents(item) for item in samples),
+        length=_polyline_length(points),
+        source=source,
+    )
+
+
+def _reverse_contour(contour: _Contour) -> _Contour:
+    return _make_contour(tuple(reversed(contour.points)), contour.source)
+
+
+def _nearest_vertex(
+    points: tuple[Point, ...], target: Point, tolerance: float
+) -> int | None:
+    for index, point in enumerate(points):
+        if math.hypot(point[0] - target[0], point[1] - target[1]) <= tolerance:
+            return index
+    return None
+
+
+def _contour_for_edge(item: FragmentChords, edge: EdgeArc) -> _Contour:
+    """Extract an edge path without inventing vertices or pixels.
+
+    The forward ring path is the path emitted by ``edge_chord``. If an
+    outline is absent or its vertices do not contain the chord endpoints,
+    the two observed chord endpoints are used and the source says so.
+    """
+    chord = _endpoints(edge)
+    if item.outline is None:
+        return _make_contour(chord, "edge_endpoints_only")
+    ring = tuple(item.outline)
+    if len(ring) > 1 and ring[0] == ring[-1]:
+        ring = ring[:-1]
+    tolerance = 1e-6 * max(1.0, _length(chord))
+    start = _nearest_vertex(ring, chord[0], tolerance)
+    end = _nearest_vertex(ring, chord[1], tolerance)
+    if start is None or end is None or start == end or len(ring) < 2:
+        return _make_contour(chord, "edge_endpoints_outline_unmatched")
+    path = [ring[start]]
+    current = start
+    while current != end:
+        current = (current + 1) % len(ring)
+        path.append(ring[current])
+        if len(path) > len(ring):
+            return _make_contour(chord, "edge_endpoints_outline_unmatched")
+    return _make_contour(tuple(path), "outline_arc_length")
+
+
+def _build_contours(admitted: Sequence[FragmentChords]) -> _ContourPool:
+    by_fragment: dict[uuid.UUID, dict[uuid.UUID, _Contour]] = {}
+    limitations: set[str] = set()
+    for item in admitted:
+        edges: dict[uuid.UUID, _Contour] = {}
+        for edge in item.edges:
+            contour = _contour_for_edge(item, edge)
+            edges[edge.id] = contour
+            if contour.source != "outline_arc_length":
+                limitations.add(contour.source)
+        by_fragment[item.fragment.id] = edges
+    return _ContourPool(
+        by_fragment=by_fragment,
+        limitations=tuple(sorted(limitations)),
+    )
+
+
+def _nearest_sample(point: Point, samples: tuple[Point, ...]) -> tuple[int, float]:
+    best_index = 0
+    best_distance = math.inf
+    for index, candidate in enumerate(samples):
+        distance = math.hypot(point[0] - candidate[0], point[1] - candidate[1])
+        if distance < best_distance:
+            best_index = index
+            best_distance = distance
+    return best_index, best_distance
+
+
+def _rotate_vector(rotation: float, vector: Point) -> Point:
+    cosine = math.cos(rotation)
+    sine = math.sin(rotation)
+    return (
+        cosine * vector[0] - sine * vector[1],
+        sine * vector[0] + cosine * vector[1],
+    )
+
+
+def _dot(left: Point, right: Point) -> float:
+    return max(-1.0, min(1.0, left[0] * right[0] + left[1] * right[1]))
+
+
+def _scale_residual(
+    left: _Contour,
+    right: _Contour,
+    rotation: float,
+    translation: Point,
+    scale_index: int,
+) -> tuple[float, float]:
+    """Return symmetric sampled distance and tangent/normal disagreement."""
+    left_samples = left.samples[scale_index]
+    right_samples = right.samples[scale_index]
+    moved = tuple(_map_point(rotation, translation, point) for point in left_samples)
+    moved_tangents = tuple(
+        _rotate_vector(rotation, tangent)
+        for tangent in left.sample_tangents[scale_index]
+    )
+    right_tangents = right.sample_tangents[scale_index]
+    distance_sum = 0.0
+    normal_sum = 0.0
+    for point, tangent in zip(moved, moved_tangents, strict=True):
+        index, distance = _nearest_sample(point, right_samples)
+        distance_sum += distance
+        normal_sum += 1.0 - abs(_dot(tangent, right_tangents[index]))
+    for index, point in enumerate(right_samples):
+        nearest, distance = _nearest_sample(point, moved)
+        distance_sum += distance
+        normal_sum += 1.0 - abs(_dot(right_tangents[index], moved_tangents[nearest]))
+    count = len(left_samples)
+    normalization = max(left.length, right.length, 1e-9)
+    return (
+        distance_sum / (2.0 * count * normalization),
+        normal_sum / (2.0 * count),
+    )
+
+
+def _multiscale_total(
+    left: _Contour,
+    right: _Contour,
+    rotation: float,
+    translation: Point,
 ) -> float:
-    return _rank_value(chord_gap + curve_penalty + thickness)
+    coverage = abs(left.length - right.length) / max(left.length, right.length, 1e-9)
+    total = COVERAGE_WEIGHT * coverage
+    for index, weight in enumerate(SCALE_WEIGHTS):
+        distance, normal = _scale_residual(left, right, rotation, translation, index)
+        total += weight * (
+            distance / RESIDUAL_THRESHOLDS[index] + NORMAL_WEIGHT * normal
+        )
+    return total
+
+
+def _physical_value(
+    left: _Contour,
+    right: _Contour,
+    rotation: float,
+    translation: Point,
+) -> float:
+    """Return a non-positive ranking feature, never a probability."""
+    total = _multiscale_total(left, right, rotation, translation)
+    value = -math.log1p(total / CALIBRATED_CANDIDATE_THRESHOLD)
+    return _canonical(0.0 if abs(value) <= 1e-12 else value)
 
 
 def _stored_physical(
@@ -1004,6 +1280,7 @@ def _opposed_seat(
 def _candidates(
     admitted: Sequence[FragmentChords],
     envelope: ProvenanceEnvelope,
+    contours: _ContourPool,
 ) -> tuple[tuple[JoinHypothesis, ...], tuple[RigidTransform, ...]]:
     run_id = content_id(run_id_inputs(envelope, "completed", None))
     rectangles = {item.fragment.id: _rectangle(item.outline) for item in admitted}
@@ -1013,7 +1290,6 @@ def _candidates(
         for right in admitted[index + 1 :]:
             rect_a = rectangles[left.fragment.id]
             rect_b = rectangles[right.fragment.id]
-            curve_penalty = _curve_penalty(rect_a, rect_b)
             seats = (
                 _exterior_seats(rect_a, rect_b)
                 if rect_a is not None and rect_b is not None
@@ -1021,10 +1297,12 @@ def _candidates(
             )
             for edge_a in sorted(left.edges, key=_edge_sort_key):
                 chord_a = _endpoints(edge_a)
+                contour_a = contours.by_fragment[left.fragment.id][edge_a.id]
                 for edge_b in sorted(right.edges, key=_edge_sort_key):
                     forward = _endpoints(edge_b)
+                    contour_b = contours.by_fragment[right.fragment.id][edge_b.id]
+                    reversed_b = _reverse_contour(contour_b)
                     pairings = (forward, (forward[1], forward[0]))
-                    chord_gap = _gap(chord_a, forward)
                     motions = tuple(_motion(chord_a, chord_b) for chord_b in pairings)
                     thicknesses = tuple(
                         _overlap_thickness(rect_a, rect_b, rotation, translation)
@@ -1049,9 +1327,6 @@ def _candidates(
                             opposed = _opposed_seat(seats, translation, polarity)
                             if opposed is not None:
                                 rotation, translation = opposed
-                                thickness = _overlap_thickness(
-                                    rect_a, rect_b, rotation, translation
-                                )
                         transform = _transform(
                             left.frame,
                             right.frame,
@@ -1059,7 +1334,10 @@ def _candidates(
                             translation,
                             envelope.id,
                         )
-                        raw = _physical_value(chord_gap, curve_penalty, thickness)
+                        oriented_b = contour_b if pairing_index == 0 else reversed_b
+                        raw = _physical_value(
+                            contour_a, oriented_b, rotation, translation
+                        )
                         score = Score(
                             value=_stored_physical(left, right, raw),
                             run_id=run_id,

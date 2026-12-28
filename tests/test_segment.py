@@ -104,7 +104,7 @@ def test_one_component_is_a_source_pixel_outline_and_repeats() -> None:
     assert envelope.parameter_hash == hash_value(envelope.parameter_blob.encode())
     assert envelope.parameter_hash.startswith("sha256:")
     assert envelope.algorithm_name == "fragment_outline"
-    assert envelope.algorithm_version == "1"
+    assert envelope.algorithm_version == "2"
     assert envelope.model_hash == "absent"
     assert "random_seed" not in envelope.content_mapping()
     assert envelope.decoder_name == DECODER_NAME == "synthetic_uncompressed_tiff"
@@ -250,9 +250,13 @@ def test_omitted_treatment_still_fails_a_one_pixel_hole() -> None:
     failed = _segment(SegmentationLog(), payload)
     assert isinstance(failed, FailedSegmentation)
     assert failed.kind == "hole"
-    assert json.loads(failed.run.provenance.parameter_blob) == {
-        "foreground_threshold": 1
-    }
+    blob = json.loads(failed.run.provenance.parameter_blob)
+    assert blob["foreground_threshold"] == 1
+    analysis = blob["segmentation_analysis"]
+    assert analysis["failure_kind"] == "hole"
+    assert analysis["damage_preserved"] is True
+    assert analysis["candidate_regions"]
+    assert analysis["enclosed_background_regions"]
 
 
 def test_fill_without_4_interior_closes_a_speckle_and_records_the_rule() -> None:
@@ -266,11 +270,15 @@ def test_fill_without_4_interior_closes_a_speckle_and_records_the_rule() -> None
     assert opened.outline.epistemic_class == "interpretation"
     assert opened.outline.producer == "machine"
     blob = json.loads(opened.run.provenance.parameter_blob)
-    assert blob == {
+    expected = {
         "enclosed_background_treatment": "fill_without_4_interior",
         "foreground_threshold": 1,
     }
-    assert opened.run.provenance.algorithm_version == "1"
+    assert expected.items() <= blob.items()
+    analysis = blob["segmentation_analysis"]
+    assert analysis["treatment_effect"] == "caller_requested"
+    assert analysis["source_mask_before_treatment"]["enclosed_background_regions"]
+    assert opened.run.provenance.algorithm_version == "2"
     assert opened.run.provenance.model_hash == "absent"
     assert "random_seed" not in opened.run.provenance.content_mapping()
     assert "pixels_per_mm" not in blob
@@ -388,20 +396,27 @@ def test_border_mount_treatment_follows_the_lighter_interior() -> None:
     assert treated.outline.epistemic_class == "interpretation"
     assert treated.outline.producer == "machine"
     blob = json.loads(treated.run.provenance.parameter_blob)
-    assert blob == {
+    expected = {
         "border_mount_treatment": "not_above_frame_split",
         "foreground_threshold": 1,
     }
+    assert expected.items() <= blob.items()
+    analysis = blob["segmentation_analysis"]
+    assert analysis["treatment_effect"] == "caller_requested"
+    assert analysis["source_mask_before_treatment"]["candidate_regions"]
     assert "enclosed_background_treatment" not in blob
     assert treated.run.provenance.parameter_hash == hash_value(
         treated.run.provenance.parameter_blob.encode()
     )
-    assert treated.run.provenance.algorithm_version == "1"
+    assert treated.run.provenance.algorithm_version == "2"
     assert treated.run.provenance.model_hash == "absent"
     assert "random_seed" not in treated.run.provenance.content_mapping()
-    assert json.loads(plain.run.provenance.parameter_blob) == {
-        "foreground_threshold": 1
-    }
+    plain_blob = json.loads(plain.run.provenance.parameter_blob)
+    assert plain_blob["foreground_threshold"] == 1
+    plain_analysis = plain_blob["segmentation_analysis"]
+    assert plain_analysis["uncertainty"]["frame_contact"] == (
+        "support_boundary_not_observed"
+    )
 
 
 def test_mount_and_fill_compose_only_when_both_are_named() -> None:
@@ -435,11 +450,16 @@ def test_mount_and_fill_compose_only_when_both_are_named() -> None:
     )
     assert fill_only.outline.polygon[0] == (0.0, 0.0)
     assert (10.0, 7.0) in fill_only.outline.polygon
-    assert json.loads(both.run.provenance.parameter_blob) == {
+    both_blob = json.loads(both.run.provenance.parameter_blob)
+    expected = {
         "border_mount_treatment": "not_above_frame_split",
         "enclosed_background_treatment": "fill_without_4_interior",
         "foreground_threshold": 1,
     }
+    assert expected.items() <= both_blob.items()
+    both_analysis = both_blob["segmentation_analysis"]
+    assert both_analysis["treatment_effect"] == "caller_requested"
+    assert both_analysis["source_mask_before_treatment"]
     mount_blob = json.loads(mount_only.run.provenance.parameter_blob)
     assert "enclosed_background_treatment" not in mount_blob
     fill_blob = json.loads(fill_only.run.provenance.parameter_blob)
@@ -507,14 +527,18 @@ def test_frame_mode_support_keeps_the_leaf_and_drops_mat_residue() -> None:
     assert treated.outline.epistemic_class == "interpretation"
     assert treated.outline.producer == "machine"
     blob = json.loads(treated.run.provenance.parameter_blob)
-    assert blob == {
+    expected = {
         "border_mount_treatment": "frame_mode_support",
         "foreground_threshold": 1,
         "frame_inset_divisor": 10,
         "mat_mode_offset": 32,
         "support_inradius": 1,
     }
-    assert treated.run.provenance.algorithm_version == "1"
+    assert expected.items() <= blob.items()
+    analysis = blob["segmentation_analysis"]
+    assert analysis["treatment_effect"] == "caller_requested"
+    assert analysis["source_mask_before_treatment"]["candidate_regions"]
+    assert treated.run.provenance.algorithm_version == "2"
     assert treated.run.provenance.model_hash == "absent"
     assert "random_seed" not in treated.run.provenance.content_mapping()
     assert "enclosed_background_treatment" not in blob

@@ -132,14 +132,16 @@ def test_ragged_demo_matches_the_note(tmp_path: Path) -> None:
     note = NOTE.read_text(encoding="utf-8")
     script = SCRIPT.read_text(encoding="utf-8")
     assert expected["recall_at_1"] == 0.25
-    assert expected["recall_at_3"] == 0.75
+    assert expected["recall_at_3"] == 0.5
     assert expected["recall_at_1_is_1"] is False
-    assert expected["score_name"] == "negative_chord_gap_plus_curve_and_overlap"
+    assert expected["score_name"] == "negative_multiscale_contour_residual"
+    assert expected["rank_algorithm_version"] == "3"
     assert expected["rank_channel"] == "physical"
     assert expected["rank_epistemic_class"] == "hypothesis"
     assert expected["rank_1_is_frozen_join"] is True
     assert expected["placement_scored_pairs_are_frozen_joins"] is True
     assert "## Previous measured record" in note
+    assert "## Previous measured record (join version 2)" in note
     assert "recall_at_3" in note
     for phrase in (
         PIN,
@@ -153,6 +155,7 @@ def test_ragged_demo_matches_the_note(tmp_path: Path) -> None:
         "--k 1",
         "--k 3",
         "negative_chord_gap_plus_curve_and_overlap",
+        "negative_multiscale_contour_residual",
         "negative_absolute_length_difference",
         "Q-SCI-15",
         "1999.137",

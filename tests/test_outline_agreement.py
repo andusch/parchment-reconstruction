@@ -154,7 +154,7 @@ def test_report_lists_every_leaf_iou_and_keeps_labels(tmp_path: Path) -> None:
     first_bytes = first.read_bytes()
     body = json.loads(first_bytes)
     assert body["algorithm_name"] == "fragment_outline"
-    assert body["algorithm_version"] == "1"
+    assert body["algorithm_version"] == ALGORITHM_VERSION == "2"
     assert body["parameter_hash"] == envelope.parameter_hash
     assert body["code_version"] == envelope.code_version
     assert body["model_hash"] == ABSENT

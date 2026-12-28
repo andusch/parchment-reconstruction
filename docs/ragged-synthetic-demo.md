@@ -2,7 +2,7 @@
 
 - Status: Working note. One synthetic leaf with non-zero edge erosion, rotation, and lighting variation. The measured record is join recall at K=1 and K=3, and placement error at N=2.
 - Phase: P6 is Done. P0 through P5 are Done. P7 is Done. P8 is Done.
-- Algorithms: `synthetic_tear` version `1`, `edge_chord` version `1`, `pairwise_rigid_join` version `2`, and `rigid_assembly_search` version `2`. The length-difference record is commit `1989e7766792018b7b878b277e38da6bf4dfd13e` (merge of PR #31). The curve-and-overlap record is commit `8a6c2e569ed8107cd47848e29005e528ec397a8e`. `git rev-parse 8a6c2e569ed8107cd47848e29005e528ec397a8e:src/prw` is `f18269ba46ce7c03c9d79cc6cb15da92b7702b3f`. The exterior-side record is commit `2fe603838c5e160c3a1e3d6a65a3d487d8f1b28b`. `git rev-parse 2fe603838c5e160c3a1e3d6a65a3d487d8f1b28b:src/prw` is `bd4a0645c85e71186cd6c2bdad51fccf870baf34`. The shared-cut record is commit `5b668f1ffdb78d4fbe5781c09a006038db29ecae`. `git rev-parse 5b668f1ffdb78d4fbe5781c09a006038db29ecae:src/prw` is `b4cc2267b83594f68b9ec884669c0ba57cdfd2c7`. Version `1` of the join and assembly algorithms is that shared-cut record.
+- Algorithms: `synthetic_tear` version `1`, `edge_chord` version `1`, `fragment_outline` version `2`, `pairwise_rigid_join` version `3`, and `rigid_assembly_search` version `3`. Historical records below keep their original versions. The length-difference record is commit `1989e7766792018b7b878b277e38da6bf4dfd13e` (merge of PR #31). The curve-and-overlap record is commit `8a6c2e569ed8107cd47848e29005e528ec397a8e`. `git rev-parse 8a6c2e569ed8107cd47848e29005e528ec397a8e:src/prw` is `f18269ba46ce7c03c9d79cc6cb15da92b7702b3f`. The exterior-side record is commit `2fe603838c5e160c3a1e3d6a65a3d487d8f1b28b`. `git rev-parse 2fe603838c5e160c3a1e3d6a65a3d487d8f1b28b:src/prw` is `bd4a0645c85e71186cd6c2bdad51fccf870baf34`. The shared-cut record is commit `5b668f1ffdb78d4fbe5781c09a006038db29ecae`. `git rev-parse 5b668f1ffdb78d4fbe5781c09a006038db29ecae:src/prw` is `b4cc2267b83594f68b9ec884669c0ba57cdfd2c7`. Version `1` of the join and assembly algorithms is that shared-cut record.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 - Evaluation: [EVALUATION.md](EVALUATION.md)
 
@@ -24,7 +24,7 @@ The script's exit code is `0` when every `prw` command below exits `0` and `labe
 
 Stdout names the checkout SHA and the code version passed to `prw`. The default code version is `5b668f1ffdb78d4fbe5781c09a006038db29ecae`. Set `PRW_CODE_VERSION` to pass a different string. The measured record below is for the default string. The exterior-side record used `2fe603838c5e160c3a1e3d6a65a3d487d8f1b28b`. The curve-and-overlap record used `8a6c2e569ed8107cd47848e29005e528ec397a8e`. The length-difference record used `1989e7766792018b7b878b277e38da6bf4dfd13e`.
 
-Hypothesis ids include that string. Equal physical scores are ordered by those ids. On this leaf the two best physical scores are both `0.0`, so the order of those two rows follows the hypothesis ids and can change when another string is passed. The other ten scores are distinct. The parameter hashes change with the string. The shared-cut record below was remeasured with this same code_version string after `src/prw` became `da44344c067efaf63dcdf03e12562ba0c0d63d81`, and again after it became `5adf67b0ba39d3efd979e97cd5d371818789bf9a`, and once more after it became `ebd80ac20bb6774ed0879016acfabda7aea85da7`. The record object did not change. Remeasure when `src/prw` differs from `ebd80ac20bb6774ed0879016acfabda7aea85da7`.
+Hypothesis ids include that string. Equal physical scores are ordered by those ids. On the current leaf the two best scores are both `0.0`, and the next four scores include ties. Their order follows the hypothesis ids and can change when another string is passed. The parameter hashes change with the string. The current record was remeasured with the default string after the segmentation and join-scoring change. Earlier shared-cut remeasurements at `da44344c067efaf63dcdf03e12562ba0c0d63d81`, `5adf67b0ba39d3efd979e97cd5d371818789bf9a`, and `ebd80ac20bb6774ed0879016acfabda7aea85da7` remain historical records. `CURRENT_SRC_PRW_TREE` in `tests/test_ragged_synthetic_demo.py` names the tree for the current record. Remeasure when `src/prw` differs from that tree.
 
 The rank command below passes `--n 12` so the recorded scores are the twelve-hypothesis census. The default without `--n` prints the top 10 and records `hypothesis_count`. That prefix is a presentation slice. It is not a score parameter, and this record's parameter hash does not include it.
 
@@ -1121,9 +1121,9 @@ joins. The version 3 search produces the same top-N assemblies, scores,
 placement RMSE values, and recall numbers on this fixture. The full
 version 2 record object is preserved in git history at commit `286d326`.
 
-## Measured record
+## Previous measured record (join version 2)
 
-The script prints this object on the `record` line when `code_version` is `5b668f1ffdb78d4fbe5781c09a006038db29ecae`. The algorithms are `pairwise_rigid_join` version `2` and `rigid_assembly_search` version `3`. Version 3 replaces the version 2 exhaustive subset enumeration with a component-decomposed depth-first branch-and-bound over connected join subsets. The top-N assemblies, scores, placement RMSE values, and recall numbers are identical to the version 2 record; only the algorithm version and the assembly parameter hash change. Image files stay in `$DEST/images/` and are not committed.
+This object is the previous local record for the `pairwise_rigid_join` version `3` comparison. It was printed with `code_version` `5b668f1ffdb78d4fbe5781c09a006038db29ecae`, join version `2`, and `rigid_assembly_search` version `3`. The script no longer prints it. Its recall at 1 was `0.25`, recall at 3 was `0.75`, and its score was `negative_chord_gap_plus_curve_and_overlap`. The record and its reading notes stay unchanged as evidence for the comparison. Image files stay in `$DEST/images/` and are not committed.
 
 ```json
 {
@@ -1346,3 +1346,217 @@ The second assembly places `96ec4566-67eb-5ba6-be11-29b71e58fd06` and `a739e88b-
 The error on the shared cut is not zero. The observed outline is already the rotated raster, with page-parallel axes and its centroid at the origin. The label applies another `0.3` rad to those vertices and translates by the generator centroid. The assembly anchor has rotation `0`, and the pair is then shifted so its minimum corner is the origin. Erosion `0.15` leaves a gap in the generator; the seat closes that gap by putting the matched sides on one line. Those differences are the residual.
 
 Lighting variation `0.25` is in the generator parameter blob and in the image hashes. Foreground threshold `1` keeps every painted sample of this leaf. Rotation `0.3` radians breaks each straight side into short pixel runs. The 6 mm minimum still keeps one chord per fragment. The seat reads the minimum-area rectangle of the outline those runs came from.
+
+## Measured record
+
+The script prints this object on the `record` line when `code_version` is `5b668f1ffdb78d4fbe5781c09a006038db29ecae`. The current algorithms are `fragment_outline` version `2`, `pairwise_rigid_join` version `3`, and `rigid_assembly_search` version `3`. The previous join-version-2 object is preserved above. Recall at 3 fell from `0.75` to `0.5` on this frozen synthetic fixture. The labels, fixture parameters, K values, and candidate census were not changed to tune that result. The full comparison is [Mangalia damage matrix](../benchmarks/comparisons/2026-12-28-mangalia-damage-matrix.json). Image files stay in `$DEST/images/` and are not committed.
+
+```json
+{
+  "assembly_rank": [
+    {
+      "channel": "physical",
+      "epistemic_class": "hypothesis",
+      "fixture_fragment_ids": [
+        "96ec4566-67eb-5ba6-be11-29b71e58fd06",
+        "a739e88b-81cd-5678-a266-4b8fb4fe6b9c"
+      ],
+      "score": -4.304478966144604
+    },
+    {
+      "channel": "physical",
+      "epistemic_class": "hypothesis",
+      "fixture_fragment_ids": [
+        "486d4093-d4a4-5cb2-88e2-8e0987316ed5",
+        "f42a0d5c-25a4-5358-8d70-d1619f920839"
+      ],
+      "score": -4.391015911006457
+    }
+  ],
+  "chord_count_at_minimum_0": {
+    "486d4093-d4a4-5cb2-88e2-8e0987316ed5": 112,
+    "96ec4566-67eb-5ba6-be11-29b71e58fd06": 106,
+    "a739e88b-81cd-5678-a266-4b8fb4fe6b9c": 107,
+    "f42a0d5c-25a4-5358-8d70-d1619f920839": 112
+  },
+  "decoder_name": "synthetic_uncompressed_tiff",
+  "decoder_version": "1",
+  "generator_algorithm_name": "synthetic_tear",
+  "generator_algorithm_version": "1",
+  "generator_parameter_blob": "{\"edge_erosion\":0.15,\"lighting_variation\":0.25,\"missing_fragment_percentage\":0.0,\"rotation\":0.3}",
+  "generator_parameter_hash": "sha256:fb1cae07ef9d8c8558acd9bec77a8c3ede97637785567ff6c48fdfaa567c86cb",
+  "images": [
+    {
+      "byte_length": 14122,
+      "content_hash": "sha256:734beb89077706044883ae7e1d1d9954caf4e49b3fc926946bd7366d8764f267",
+      "height": 140,
+      "name": "page.tif",
+      "role": "page",
+      "width": 100
+    },
+    {
+      "byte_length": 3710,
+      "content_hash": "sha256:2b90816cb6d6286d67deb05effea388328e0af6404cd49696537a70052937a17",
+      "height": 69,
+      "name": "fragment-96ec4566-67eb-5ba6-be11-29b71e58fd06.tif",
+      "role": "fragment",
+      "width": 52
+    },
+    {
+      "byte_length": 4042,
+      "content_hash": "sha256:033220bd0a9831b373c5f39082e760a6ac6f044bee7e2fc82430bd57072bde4d",
+      "height": 70,
+      "name": "fragment-f42a0d5c-25a4-5358-8d70-d1619f920839.tif",
+      "role": "fragment",
+      "width": 56
+    },
+    {
+      "byte_length": 3658,
+      "content_hash": "sha256:40958b854251051de241547ac134c44c261dbfc88bab20233d55f5e9ddc0fb1c",
+      "height": 68,
+      "name": "fragment-a739e88b-81cd-5678-a266-4b8fb4fe6b9c.tif",
+      "role": "fragment",
+      "width": 52
+    },
+    {
+      "byte_length": 3986,
+      "content_hash": "sha256:e8456c78fc6fefa9da11f83d068a359df34cf75908b5dc266718806f9545a96c",
+      "height": 69,
+      "name": "fragment-486d4093-d4a4-5cb2-88e2-8e0987316ed5.tif",
+      "role": "fragment",
+      "width": 56
+    }
+  ],
+  "join_count": 12,
+  "label_file_hash": "sha256:a837cb997ea892862275e853fa21c2e0172b34495f56e65ee8a17a6f381d48ac",
+  "labels_unchanged": true,
+  "model_hash": "absent",
+  "placement_algorithm_name": "rigid_assembly_search",
+  "placement_algorithm_version": "3",
+  "placement_n": 2,
+  "placement_page_origin": "minimum_corner",
+  "placement_parameter_hash": "sha256:f93fc172f1e207f29759bc7a8bf470544035ed73f38532462256c8bdd87046b1",
+  "placement_previous_report": "absent",
+  "placement_rmse_mm": [
+    19.127628841908624,
+    17.694371869745904,
+    28.33419097479096,
+    46.94693565494972
+  ],
+  "placement_scored_assemblies": [
+    {
+      "fixture_fragment_ids": [
+        "96ec4566-67eb-5ba6-be11-29b71e58fd06",
+        "a739e88b-81cd-5678-a266-4b8fb4fe6b9c"
+      ],
+      "frozen_join": true,
+      "rmse_mm": [
+        19.127628841908624,
+        17.694371869745904
+      ]
+    },
+    {
+      "fixture_fragment_ids": [
+        "486d4093-d4a4-5cb2-88e2-8e0987316ed5",
+        "f42a0d5c-25a4-5358-8d70-d1619f920839"
+      ],
+      "frozen_join": true,
+      "rmse_mm": [
+        28.33419097479096,
+        46.94693565494972
+      ]
+    }
+  ],
+  "placement_scored_pairs_are_frozen_joins": true,
+  "placement_unplaced_count": 4,
+  "random_seed": 3,
+  "rank_1_fixture_fragment_ids": [
+    "96ec4566-67eb-5ba6-be11-29b71e58fd06",
+    "a739e88b-81cd-5678-a266-4b8fb4fe6b9c"
+  ],
+  "rank_1_is_frozen_join": true,
+  "rank_1_score": 0.0,
+  "rank_algorithm_name": "pairwise_rigid_join",
+  "rank_algorithm_version": "3",
+  "rank_channel": "physical",
+  "rank_epistemic_class": "hypothesis",
+  "rank_parameter_hash": "sha256:301005e3c366fcb4390b154306bb8793f47cf97c84d3f50f8dc1d604218d4fb8",
+  "rank_scores": [
+    0.0,
+    0.0,
+    -0.21478418260714163,
+    -0.21478418260714163,
+    -0.21478418260714163,
+    -0.2147841826071417,
+    -3.9131626964950943,
+    -3.991832646369506,
+    -4.508642167985443,
+    -4.508696667681404,
+    -4.508818376896843,
+    -4.5088729142826205
+  ],
+  "recall_algorithm_name": "pairwise_rigid_join",
+  "recall_algorithm_version": "3",
+  "recall_at_1": 0.25,
+  "recall_at_1_is_1": false,
+  "recall_at_1_previous_report": "absent",
+  "recall_at_1_status": [
+    {
+      "id": "6f5b0df5-3e56-5028-b283-e22aa0009db3",
+      "status": "absent"
+    },
+    {
+      "id": "719df390-2c7b-5e85-a27b-6419e6187ba7",
+      "status": "absent"
+    },
+    {
+      "id": "8f61ea40-e4e9-509e-a6ed-48fdd2d0064e",
+      "status": "present"
+    },
+    {
+      "id": "c4a29850-b170-575b-80f1-57049eb67782",
+      "status": "absent"
+    }
+  ],
+  "recall_at_3": 0.5,
+  "recall_at_3_previous_report": "join-recall-0001.json",
+  "recall_at_3_status": [
+    {
+      "id": "6f5b0df5-3e56-5028-b283-e22aa0009db3",
+      "status": "absent"
+    },
+    {
+      "id": "719df390-2c7b-5e85-a27b-6419e6187ba7",
+      "status": "present"
+    },
+    {
+      "id": "8f61ea40-e4e9-509e-a6ed-48fdd2d0064e",
+      "status": "present"
+    },
+    {
+      "id": "c4a29850-b170-575b-80f1-57049eb67782",
+      "status": "absent"
+    }
+  ],
+  "recall_parameter_hash": "sha256:301005e3c366fcb4390b154306bb8793f47cf97c84d3f50f8dc1d604218d4fb8",
+  "score_name": "negative_multiscale_contour_residual",
+  "surviving_chord_mm": {
+    "486d4093-d4a4-5cb2-88e2-8e0987316ed5": 15.0,
+    "96ec4566-67eb-5ba6-be11-29b71e58fd06": 16.0,
+    "a739e88b-81cd-5678-a266-4b8fb4fe6b9c": 16.0,
+    "f42a0d5c-25a4-5358-8d70-d1619f920839": 15.0
+  }
+}
+```
+
+## Reading the current record
+
+Join recall at 1 is `0.25`, unchanged from the previous local record. Join recall at 3 is `0.5`, down from `0.75`. At K=1 the present frozen join is `8f61ea40-e4e9-509e-a6ed-48fdd2d0064e`. At K=3 the present frozen joins are `8f61ea40-e4e9-509e-a6ed-48fdd2d0064e` and `719df390-2c7b-5e85-a27b-6419e6187ba7`, two of the four labels. `6f5b0df5-3e56-5028-b283-e22aa0009db3` and `c4a29850-b170-575b-80f1-57049eb67782` are absent at both K values. K and the label file were not changed.
+
+Rank 1 is the pair `96ec4566-67eb-5ba6-be11-29b71e58fd06` and `a739e88b-81cd-5678-a266-4b8fb4fe6b9c`. It is a frozen synthetic join, but it remains a hypothesis. `rank_1_score` is `0.0`. `rank_channel` is `physical`, and `rank_epistemic_class` is `hypothesis`. `score_name` is `negative_multiscale_contour_residual`. The parameter blob records contour sample counts `[4, 8, 16]`, `candidate_policy` `retain_all_candidates`, `score_uses_rectangle` false, `score_uses_chord_gap` false, `uncertainty_propagation` `relative_scale_penalty`, and `r` `0.1`. All twelve candidates remain in the census.
+
+The twelve scores start with two `0.0` values, followed by four values near `-0.2148` and six larger negative residuals. Equal scores break ties by content-derived id, so another code-version string can swap the two zero-score rows. The score is a sampled contour residual, not an exact point-to-segment distance or a probability. When an outline path does not contain both chord endpoints, the scorer falls back to those endpoints and records the limitation. Rectangle geometry still supplies the exterior-seat compatibility pose, but it does not contribute to this score.
+
+Placement error at N=2 lists four scored RMSE values in report order: `19.127628841908624`, `17.694371869745904`, `28.33419097479096`, and `46.94693565494972` page millimetres. These are the same four values as the previous record in a different assembly order. Four rows are `unplaced` and carry no RMSE. `placement_page_origin` is `minimum_corner`. Both scored pairs are frozen joins. The assembly scores are `-4.304478966144604` and `-4.391015911006457`. The PR #86 assembly search remains version `3`; its input join scores and ordering changed.
+
+The deformation model is `rigid_only`. `warp_shrinkage_limitation` is `no_validated_deformation_model`. Texture, ink, and photometric evidence are unavailable from the current inputs. [Q-SCI-03](ALGORITHM.md#q-sci-03), [Q-SCI-20](ALGORITHM.md#q-sci-20), and the [Q-SCI-15](EVALUATION.md#q-sci-15) accuracy-claim block stay open. These are synthetic-fixture results, not real-manuscript accuracy.

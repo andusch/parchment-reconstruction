@@ -1,16 +1,20 @@
 """Segment one fragment raster into a source-pixel outline.
 
 Stage 3 in ``docs/ALGORITHM.md`` takes a verified source image and can write
-a ``FragmentOutlineRevision``. This use case keeps a single 4-connected
-foreground component and traces its outer boundary in ``source_pixels``.
-A sample is foreground when it is greater than or equal to
-``foreground_threshold``. Vertices start at the topmost, then leftmost,
-boundary sample and follow that outer boundary.
+a ``FragmentOutlineRevision``. A sample is foreground when it is greater
+than or equal to ``foreground_threshold``. The analysis finds 4-connected
+foreground components, enclosed background regions, and each candidate's
+outer boundary in ``source_pixels``. Vertices start at the topmost, then
+leftmost, boundary sample and follow that outer boundary.
 
-A failed segmentation is a failed run, not an empty success. The failed
-run is stored under its own id, including ``attempt_id``, and no polygon
-is inserted. A page of several components fails. That failure does not set
-``group_scan``. ``Q-PRD-04`` stays open.
+One component with a valid outer boundary can produce an outline. No
+foreground, several components, an enclosed background region, or a
+degenerate boundary produces a failed run under its own id, including
+``attempt_id``, and inserts no polygon. The ``segmentation_analysis``
+parameter records candidate regions, candidate outlines when tracing
+succeeded, preserved damage regions, and boundary errors. It does not
+merge components, fill holes, or invent support or ink. A page of several
+components does not set ``group_scan``. ``Q-PRD-04`` stays open.
 
 An omitted enclosed-background treatment leaves that mask unchanged. The
 treatment ``fill_without_4_interior`` fills an enclosed 4-connected
@@ -29,7 +33,10 @@ between-class variance. A frame of one luminance uses that value. Samples
 above the split stop the flood, including where a brighter cutting meets
 the image edge. The reclassification runs before the enclosed-background
 fill. Neither treatment implies the other. The parameter blob names each
-rule only when it is requested.
+rule only when it is requested. When a treatment changes the mask, the
+analysis also records the raw-mask regions and ``treatment_effect`` as
+``caller_requested``. Ragged boundaries and frame contact record uncertainty
+and review alternatives instead of inventing support.
 
 The treatment ``frame_mode_support`` is a separate mount rule. The ceiling
 is the one-pixel frame's modal luminance plus 32. Ties in the mode keep
@@ -46,11 +53,14 @@ A dark opening that does not connect to the frame is part of the cutting
 under this rule. The omitted path and ``not_above_frame_split`` do not
 use these constants.
 
-The algorithm name ``fragment_outline`` and version ``1`` are provenance
+The algorithm name ``fragment_outline`` and version ``2`` are provenance
 labels. They are not a public CLI contract. ``random_seed`` is omitted.
 Samples come from ``prw.fixture_tiff`` when the bytes are that writer's
-layout, and from ``prw.lossless_tiff`` otherwise. A decode failure is not
-an outline.
+layout, and from ``prw.lossless_tiff`` otherwise. Unsupported and corrupt
+inputs return their structured failure with a provenance envelope whose
+``input_failure`` names the ingest or decode stage. A checksum mismatch
+returns ``IntegrityFailure`` before segmentation and creates no run. No
+failure returns an outline.
 """
 
 from __future__ import annotations
@@ -64,14 +74,24 @@ from prw.fixture_tiff import (
     read_fixture_tiff,
 )
 from prw.frames import CoordinateFrame
-from prw.identity import content_id
+from prw.identity import ABSENT, content_id
 from prw.ingest import (
     IntegrityFailure,
     UnsupportedMediaType,
     VerifiedBytes,
     ingest_bytes,
 )
-from prw.lossless_tiff import DecodedRaster, TiffDecodeFailure, read_lossless_tiff
+from prw.lossless_tiff import (
+    DECODER_NAME as LOSSLESS_DECODER_NAME,
+)
+from prw.lossless_tiff import (
+    DECODER_VERSION as LOSSLESS_DECODER_VERSION,
+)
+from prw.lossless_tiff import (
+    DecodedRaster,
+    TiffDecodeFailure,
+    read_lossless_tiff,
+)
 from prw.outlines import Fragment, FragmentOutlineRevision, OutlineRevisionLog
 from prw.provenance import (
     AlgorithmRun,
@@ -82,7 +102,7 @@ from prw.provenance import (
 )
 
 ALGORITHM_NAME = "fragment_outline"
-ALGORITHM_VERSION = "1"
+ALGORITHM_VERSION = "2"
 FILL_WITHOUT_4_INTERIOR = "fill_without_4_interior"
 NOT_ABOVE_FRAME_SPLIT = "not_above_frame_split"
 FRAME_MODE_SUPPORT = "frame_mode_support"
@@ -525,63 +545,6 @@ def _has_4_interior(component: list[int], width: int) -> bool:
     return False
 
 
-def _component_count(mask: bytearray, width: int, height: int) -> int:
-    seen = bytearray(width * height)
-    count = 0
-    for index, value in enumerate(mask):
-        if value == 0 or seen[index]:
-            continue
-        count += 1
-        stack = [index]
-        seen[index] = 1
-        while stack:
-            current = stack.pop()
-            x_coord = current % width
-            y_coord = current // width
-            for dx_coord, dy_coord in _NEIGHBORS_4:
-                next_x = x_coord + dx_coord
-                next_y = y_coord + dy_coord
-                if next_x < 0 or next_y < 0 or next_x >= width or next_y >= height:
-                    continue
-                next_index = next_y * width + next_x
-                if mask[next_index] and not seen[next_index]:
-                    seen[next_index] = 1
-                    stack.append(next_index)
-    return count
-
-
-def _has_hole(mask: bytearray, width: int, height: int) -> bool:
-    """Return whether a 4-connected background region misses the image border."""
-    seen = bytearray(width * height)
-    stack: list[int] = []
-    for x_coord in range(width):
-        for y_coord in (0, height - 1):
-            index = y_coord * width + x_coord
-            if mask[index] == 0:
-                stack.append(index)
-    for y_coord in range(height):
-        for x_coord in (0, width - 1):
-            index = y_coord * width + x_coord
-            if mask[index] == 0:
-                stack.append(index)
-    while stack:
-        current = stack.pop()
-        if seen[current] or mask[current]:
-            continue
-        seen[current] = 1
-        x_coord = current % width
-        y_coord = current // width
-        for dx_coord, dy_coord in _NEIGHBORS_4:
-            next_x = x_coord + dx_coord
-            next_y = y_coord + dy_coord
-            if next_x < 0 or next_y < 0 or next_x >= width or next_y >= height:
-                continue
-            next_index = next_y * width + next_x
-            if mask[next_index] == 0 and not seen[next_index]:
-                stack.append(next_index)
-    return any(value == 0 and not seen[index] for index, value in enumerate(mask))
-
-
 def _on_mask(
     mask: bytearray, width: int, height: int, x_coord: int, y_coord: int
 ) -> bool:
@@ -669,6 +632,222 @@ def _direction_changes(
     return tuple(kept)
 
 
+type _Region = tuple[int, ...]
+type _PixelOutline = tuple[tuple[int, int], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _MaskAnalysis:
+    """Connected regions and trace results for one mask.
+
+    This is analysis metadata, not a stored fragment or a new evidence
+    entity. Candidate outlines stay in the failed run's parameter blob when
+    a single stored polygon would hide damage.
+    """
+
+    components: tuple[_Region, ...]
+    enclosed_background: tuple[_Region, ...]
+    outlines: tuple[_PixelOutline | None, ...]
+    boundary_errors: tuple[str | None, ...]
+
+
+def _touches_frame(region: _Region, width: int, height: int) -> bool:
+    for index in region:
+        x_coord = index % width
+        y_coord = index // width
+        if (
+            x_coord == 0
+            or y_coord == 0
+            or x_coord == width - 1
+            or y_coord == height - 1
+        ):
+            return True
+    return False
+
+
+def _connected_regions(
+    mask: bytearray, width: int, height: int, value: int
+) -> tuple[_Region, ...]:
+    """Return every 4-connected region of ``value`` in scan order."""
+    seen = bytearray(width * height)
+    regions: list[_Region] = []
+    for start, sample in enumerate(mask):
+        if sample != value or seen[start]:
+            continue
+        seen[start] = 1
+        stack = [start]
+        region: list[int] = []
+        while stack:
+            current = stack.pop()
+            region.append(current)
+            x_coord = current % width
+            y_coord = current // width
+            for dx_coord, dy_coord in _NEIGHBORS_4:
+                next_x = x_coord + dx_coord
+                next_y = y_coord + dy_coord
+                if next_x < 0 or next_y < 0 or next_x >= width or next_y >= height:
+                    continue
+                next_index = next_y * width + next_x
+                if mask[next_index] == value and not seen[next_index]:
+                    seen[next_index] = 1
+                    stack.append(next_index)
+        regions.append(tuple(region))
+    return tuple(regions)
+
+
+def _analyse_mask(mask: bytearray, width: int, height: int) -> _MaskAnalysis:
+    """Enumerate components, enclosed background, and candidate traces."""
+    components = _connected_regions(mask, width, height, 1)
+    background = _connected_regions(mask, width, height, 0)
+    enclosed = tuple(
+        region for region in background if not _touches_frame(region, width, height)
+    )
+    isolated = bytearray(width * height)
+    outlines: list[_PixelOutline | None] = []
+    errors: list[str | None] = []
+    for region in components:
+        for index in region:
+            isolated[index] = 1
+        try:
+            outline = _outer_boundary(isolated, width, height)
+            error = None
+        except RuntimeError as exc:
+            # The trace failure is recorded in the structured result. It is
+            # not converted into an empty successful segmentation.
+            outline = None
+            error = str(exc)
+        outlines.append(outline)
+        errors.append(error)
+        for index in region:
+            isolated[index] = 0
+    return _MaskAnalysis(
+        components=components,
+        enclosed_background=enclosed,
+        outlines=tuple(outlines),
+        boundary_errors=tuple(errors),
+    )
+
+
+def _region_details(
+    index: int,
+    region: _Region,
+    width: int,
+    height: int,
+    *,
+    role: str,
+    outline: _PixelOutline | None = None,
+    error: str | None = None,
+) -> dict[str, object]:
+    xs = [item % width for item in region]
+    ys = [item // width for item in region]
+    details: dict[str, object] = {
+        "region_index": index,
+        "role": role,
+        "area_px": len(region),
+        "bounds_px": [min(xs), min(ys), max(xs), max(ys)],
+        "touches_frame": _touches_frame(region, width, height),
+    }
+    if outline is not None:
+        details["candidate_outline_px"] = outline
+    if error is not None:
+        details["boundary_error"] = error
+    return details
+
+
+def _analysis_details(
+    analysis: _MaskAnalysis,
+    width: int,
+    height: int,
+    kind: SegmentationFailureKind | None,
+) -> dict[str, object]:
+    """Return reviewable regions without creating stored outline rows."""
+    details: dict[str, object] = {
+        "status": (
+            "analysed"
+            if kind is None
+            else "partial"
+            if analysis.components
+            else "failed"
+        ),
+        "component_count": len(analysis.components),
+        "candidate_regions": [
+            _region_details(
+                index,
+                region,
+                width,
+                height,
+                role="candidate_fragment_region",
+                outline=analysis.outlines[index],
+                error=analysis.boundary_errors[index],
+            )
+            for index, region in enumerate(analysis.components)
+        ],
+        "enclosed_background_regions": [
+            _region_details(
+                index,
+                region,
+                width,
+                height,
+                role="preserved_damage_region",
+            )
+            for index, region in enumerate(analysis.enclosed_background)
+        ],
+        "damage_preserved": True,
+        "invented_support": False,
+        "invented_ink": False,
+        "alternatives": ["human_review", "caller_selected_reprocessing"],
+    }
+    if kind is not None:
+        details["failure_kind"] = kind
+    return details
+
+
+def _success_details(
+    analysis: _MaskAnalysis, width: int, height: int
+) -> dict[str, object]:
+    """Record uncertainty when a candidate touches damage or the frame."""
+    if len(analysis.components) != 1:
+        return {}
+    outline = analysis.outlines[0]
+    if outline is None:
+        return {}
+    region = analysis.components[0]
+    uncertainty: dict[str, object] = {}
+    alternatives: list[str] = []
+    if len(outline) > 4:
+        uncertainty["boundary_uncertainty_px"] = 1.0
+        alternatives.append("human_outline_correction")
+    if _touches_frame(region, width, height):
+        uncertainty["frame_contact"] = "support_boundary_not_observed"
+        alternatives.append("explicit_border_mount_treatment")
+    if not uncertainty:
+        return {}
+    uncertainty["alternatives"] = alternatives
+    return {"uncertainty": uncertainty}
+
+
+def _combined_details(
+    prepared: _MaskAnalysis,
+    raw: _MaskAnalysis,
+    width: int,
+    height: int,
+    kind: SegmentationFailureKind | None,
+    *,
+    treatment_changed: bool,
+) -> dict[str, object]:
+    details = (
+        _analysis_details(prepared, width, height, kind)
+        if kind is not None
+        else _success_details(prepared, width, height)
+    )
+    if treatment_changed:
+        details["source_mask_before_treatment"] = _analysis_details(
+            raw, width, height, None
+        )
+        details["treatment_effect"] = "caller_requested"
+    return details
+
+
 def _parameters(
     threshold: int, treatment: str | None, mount: str | None
 ) -> dict[str, object]:
@@ -692,10 +871,14 @@ def _envelope(
     code_version: str,
     decoder_name: str,
     decoder_version: str,
+    details: dict[str, object] | None = None,
 ) -> ProvenanceEnvelope:
+    parameters = _parameters(threshold, treatment, mount)
+    if details:
+        parameters["segmentation_analysis"] = details
     return ProvenanceEnvelope.create(
         source_hashes=(content_hash,),
-        parameters=_parameters(threshold, treatment, mount),
+        parameters=parameters,
         algorithm_name=ALGORITHM_NAME,
         algorithm_version=ALGORITHM_VERSION,
         code_version=code_version,
@@ -772,6 +955,99 @@ class FailedSegmentation:
             )
 
 
+@dataclass(frozen=True, slots=True)
+class _ProvenancedDecodeFailure(TiffDecodeFailure):
+    """A decode refusal with the segmentation boundary's provenance."""
+
+    provenance: ProvenanceEnvelope
+
+    def __post_init__(self) -> None:
+        TiffDecodeFailure.__post_init__(self)
+        if not isinstance(self.provenance, ProvenanceEnvelope):
+            raise TypeError("A decode failure cites its provenance envelope.")
+
+
+@dataclass(frozen=True, slots=True)
+class _ProvenancedUnsupportedMediaType(UnsupportedMediaType):
+    """An unsupported input with its presented hash and full envelope."""
+
+    provenance: ProvenanceEnvelope
+
+    def __post_init__(self) -> None:
+        UnsupportedMediaType.__post_init__(self)
+        if not isinstance(self.provenance, ProvenanceEnvelope):
+            raise TypeError("An unsupported input cites its provenance envelope.")
+
+
+def _input_envelope(
+    content_hash: str,
+    threshold: int,
+    treatment: str | None,
+    mount: str | None,
+    code_version: str,
+    decoder_name: str,
+    decoder_version: str,
+    *,
+    stage: str,
+    kind: str,
+) -> ProvenanceEnvelope:
+    return _envelope(
+        content_hash,
+        threshold,
+        treatment,
+        mount,
+        code_version,
+        decoder_name,
+        decoder_version,
+        {
+            "input_failure": {"stage": stage, "kind": kind},
+            "damage_preserved": True,
+            "invented_support": False,
+            "invented_ink": False,
+        },
+    )
+
+
+def _provenanced_input_failure(
+    result: UnsupportedMediaType | TiffDecodeFailure,
+    *,
+    content_hash: str,
+    threshold: int,
+    treatment: str | None,
+    mount: str | None,
+    code_version: str,
+) -> UnsupportedMediaType | TiffDecodeFailure:
+    if isinstance(result, TiffDecodeFailure):
+        envelope = _input_envelope(
+            content_hash,
+            threshold,
+            treatment,
+            mount,
+            code_version,
+            LOSSLESS_DECODER_NAME,
+            LOSSLESS_DECODER_VERSION,
+            stage="decode",
+            kind=result.kind,
+        )
+        return _ProvenancedDecodeFailure(kind=result.kind, provenance=envelope)
+    envelope = _input_envelope(
+        content_hash,
+        threshold,
+        treatment,
+        mount,
+        code_version,
+        ABSENT,
+        ABSENT,
+        stage="ingest",
+        kind="unsupported_media_type",
+    )
+    return _ProvenancedUnsupportedMediaType(
+        presented_hash=result.presented_hash,
+        byte_length=result.byte_length,
+        provenance=envelope,
+    )
+
+
 SegmentResult = (
     IntegrityFailure
     | UnsupportedMediaType
@@ -829,11 +1105,52 @@ class SegmentationLog:
         treatment = _require_treatment(enclosed_background_treatment)
         mount = _require_mount(border_mount_treatment)
         ingested = ingest_bytes(presented, expected_hash=expected_hash)
-        if not isinstance(ingested, VerifiedBytes):
+        if isinstance(ingested, IntegrityFailure):
             return ingested
+        if not isinstance(ingested, VerifiedBytes):
+            return _provenanced_input_failure(
+                ingested,
+                content_hash=ingested.presented_hash,
+                threshold=threshold,
+                treatment=treatment,
+                mount=mount,
+                code_version=code_version,
+            )
         raster = _read_raster(presented)
         if not isinstance(raster, FixtureSamples | DecodedRaster):
-            return raster
+            return _provenanced_input_failure(
+                raster,
+                content_hash=ingested.content_hash,
+                threshold=threshold,
+                treatment=treatment,
+                mount=mount,
+                code_version=code_version,
+            )
+        raw_mask = _mask(raster.samples, threshold)
+        prepared_mask = _prepared_mask(
+            raster.samples,
+            raster.width,
+            raster.height,
+            threshold,
+            treatment,
+            mount,
+        )
+        treatment_changed = raw_mask != prepared_mask
+        raw_analysis = _analyse_mask(raw_mask, raster.width, raster.height)
+        prepared_analysis = (
+            _analyse_mask(prepared_mask, raster.width, raster.height)
+            if treatment_changed
+            else raw_analysis
+        )
+        kind = _failure_kind_from_analysis(prepared_analysis)
+        details = _combined_details(
+            prepared_analysis,
+            raw_analysis,
+            raster.width,
+            raster.height,
+            kind,
+            treatment_changed=treatment_changed,
+        )
         envelope = _envelope(
             ingested.content_hash,
             threshold,
@@ -842,20 +1159,20 @@ class SegmentationLog:
             code_version,
             raster.decoder_name,
             raster.decoder_version,
+            details or None,
         )
         completed_id = content_id(run_id_inputs(envelope, "completed", None))
         stored = self._completed.get(completed_id)
         if stored is not None:
             return stored
-        kind = _failure_kind(raster, threshold, treatment, mount)
         if kind is not None:
             return self._fail(envelope, recorded_at, kind)
+        corners = prepared_analysis.outlines[0]
+        if corners is None:
+            raise RuntimeError("A completed mask analysis has no candidate outline.")
         return self._succeed(
             envelope,
-            raster,
-            threshold,
-            treatment,
-            mount,
+            corners,
             project_id=project_id,
             label=label,
             source_id=ingested.id,
@@ -875,27 +1192,13 @@ class SegmentationLog:
     def _succeed(
         self,
         envelope: ProvenanceEnvelope,
-        raster: _Raster,
-        threshold: int,
-        treatment: str | None,
-        mount: str | None,
+        corners: _PixelOutline,
         *,
         project_id: uuid.UUID,
         label: str,
         source_id: uuid.UUID,
         recorded_at: str,
-    ) -> SegmentedOutline | FailedSegmentation:
-        mask = _prepared_mask(
-            raster.samples,
-            raster.width,
-            raster.height,
-            threshold,
-            treatment,
-            mount,
-        )
-        corners = _outer_boundary(mask, raster.width, raster.height)
-        if corners is None:
-            return self._fail(envelope, recorded_at, "degenerate_boundary")
+    ) -> SegmentedOutline:
         run = AlgorithmRun.create(envelope, status="completed", started_at=recorded_at)
         fragment = Fragment.create(project_id=project_id, label=label)
         frame = CoordinateFrame.source_pixels(owner_id=source_id)
@@ -936,24 +1239,15 @@ def _read_raster(presented: bytes | bytearray) -> _Raster | TiffDecodeFailure:
     return read_lossless_tiff(presented)
 
 
-def _failure_kind(
-    raster: _Raster,
-    threshold: int,
-    treatment: str | None,
-    mount: str | None,
+def _failure_kind_from_analysis(
+    analysis: _MaskAnalysis,
 ) -> SegmentationFailureKind | None:
-    mask = _prepared_mask(
-        raster.samples,
-        raster.width,
-        raster.height,
-        threshold,
-        treatment,
-        mount,
-    )
-    if not any(mask):
+    if not analysis.components:
         return "no_foreground"
-    if _component_count(mask, raster.width, raster.height) != 1:
+    if len(analysis.components) != 1:
         return "multiple_components"
-    if _has_hole(mask, raster.width, raster.height):
+    if analysis.enclosed_background:
         return "hole"
+    if analysis.outlines[0] is None:
+        return "degenerate_boundary"
     return None

@@ -198,7 +198,7 @@ def test_predeclared_k_lists_every_known_join_and_counts_a_pair_once(
     body = json.loads(first_bytes)
     assert body["k"] == 6
     assert body["algorithm_name"] == "pairwise_rigid_join"
-    assert body["algorithm_version"] == "2"
+    assert body["algorithm_version"] == "3"
     assert body["parameter_hash"] == envelope.parameter_hash
     assert body["code_version"] == envelope.code_version
     assert body["model_hash"] == ABSENT
