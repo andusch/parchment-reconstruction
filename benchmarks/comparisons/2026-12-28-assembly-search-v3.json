@@ -1,0 +1,115 @@
+{
+  "created_utc": "2026-12-28T12:00:00Z",
+  "record": "BenchmarkComparison",
+  "purpose": "Rule 13 comparison for rigid_assembly_search version 3, which replaces the version 2 exhaustive subset enumeration with a component-decomposed depth-first branch-and-bound over connected join subsets. All results are synthetic-fixture results. Q-SCI-15 still blocks any accuracy claim on a real manuscript.",
+  "algorithm": {
+    "name": "rigid_assembly_search",
+    "version": "3",
+    "previous_version": "2",
+    "parameter_hash": "sha256:76999a159b1415fc0036e65d1cc6bc13209830211b5fb453302140f859ceb7ee",
+    "previous_parameter_hash": "sha256:65580cfc213c1a97509e504b848bdd1935d74da9cea46a695d64afee18ba04e1",
+    "code_version": "5b668f1ffdb78d4fbe5781c09a006038db29ecae",
+    "model_hash": "absent",
+    "random_seed": "absent"
+  },
+  "previous_benchmark_record": "docs/ragged-synthetic-demo.md section 'Previous measured record (version 2)'; full v2 record object in git history at commit 286d326",
+  "fixture": {
+    "name": "ragged synthetic leaf",
+    "generator": "synthetic_tear version 1",
+    "random_seed": 3,
+    "parameter_blob": "{\"edge_erosion\":0.15,\"lighting_variation\":0.25,\"missing_fragment_percentage\":0.0,\"rotation\":0.3}",
+    "parameter_hash": "sha256:fb1cae07ef9d8c8558acd9bec77a8c3ede97637785567ff6c48fdfaa567c86cb",
+    "label_file_hash": "sha256:a837cb997ea892862275e853fa21c2e0172b34495f56e65ee8a17a6f381d48ac",
+    "image_manifest_hashes": {
+      "page.tif": "sha256:734beb89077706044883ae7e1d1d9954caf4e49b3fc926946bd7366d8764f267",
+      "fragment-96ec4566-67eb-5ba6-be11-29b71e58fd06.tif": "sha256:2b90816cb6d6286d67deb05effea388328e0af6404cd49696537a70052937a17",
+      "fragment-f42a0d5c-25a4-5358-8d70-d1619f920839.tif": "sha256:033220bd0a9831b373c5f39082e760a6ac6f044bee7e2fc82430bd57072bde4d",
+      "fragment-a739e88b-81cd-5678-a266-4b8fb4fe6b9c.tif": "sha256:40958b854251051de241547ac134c44c261dbfc88bab20233d55f5e9ddc0fb1c",
+      "fragment-486d4093-d4a4-5cb2-88e2-8e0987316ed5.tif": "sha256:e8456c78fc6fefa9da11f83d068a359df34cf75908b5dc266718806f9545a96c"
+    },
+    "admitted_joins": 12,
+    "label": "synthetic"
+  },
+  "accuracy_comparison": {
+    "note": "Version 3 produces identical top-N assemblies to version 2 on this fixture. All accuracy-related measures are unchanged.",
+    "assembly_rank_identical": true,
+    "placement_rmse_mm": [28.33419097479096, 46.94693565494972, 19.127628841908624, 17.694371869745904],
+    "placement_unplaced_count": 4,
+    "recall_at_1": 0.25,
+    "recall_at_3": 0.75,
+    "rank_scores_identical": true,
+    "labels_unchanged": true,
+    "version_2_values": "identical to version 3 on every accuracy field"
+  },
+  "performance_comparison": {
+    "note": "Version 2 enumerates all 2^n - 1 nonempty subsets. Version 3 enumerates only connected subsets within each component, with branch-and-bound pruning. Measured on macOS, Python 3.12.0, single-threaded. Peak memory via tracemalloc.",
+    "evidence_log": "tests/test_assembly_search_v3.py performance tests; reproduction: uv run pytest tests/test_assembly_search_v3.py -q -k performance",
+    "fixtures": [
+      {
+        "name": "chain25_negative",
+        "admitted_joins": 25,
+        "fragments": 26,
+        "components": 1,
+        "scores": "all -0.5",
+        "version_2_subsets": 33554431,
+        "version_2_result": "cannot finish (memory wall ~35 GB > 24 GB RAM)",
+        "version_3_runtime_seconds": 0.018,
+        "version_3_peak_memory_mb": 0.2
+      },
+      {
+        "name": "chain25_positive",
+        "admitted_joins": 25,
+        "fragments": 26,
+        "components": 1,
+        "scores": "all +1.0 (adversarial: bound cannot prune tied positive scores)",
+        "version_2_subsets": 33554431,
+        "version_2_result": "cannot finish (memory wall)",
+        "version_3_runtime_seconds": 0.186,
+        "version_3_peak_memory_mb": 0.3
+      },
+      {
+        "name": "chain30x3",
+        "admitted_joins": 30,
+        "fragments": 33,
+        "components": 3,
+        "scores": "-0.1/-0.2/-0.3 per component",
+        "version_2_subsets": 1073741823,
+        "version_2_result": "cannot finish (2^30 subsets)",
+        "version_3_runtime_seconds": 0.021,
+        "version_3_peak_memory_mb": 0.3
+      },
+      {
+        "name": "star14_positive",
+        "admitted_joins": 14,
+        "fragments": 15,
+        "components": 1,
+        "scores": "all +1.0 (adversarial dense topology)",
+        "version_2_runtime_seconds": 8.749,
+        "version_3_runtime_seconds": 6.179,
+        "note": "v3 faster than v2 even on this adversarial case after fixing quadratic threshold overhead"
+      },
+      {
+        "name": "ragged_12_joins",
+        "admitted_joins": 12,
+        "version_2_subsets": 4095,
+        "version_2_result": "completes (baseline)",
+        "version_3_result": "completes, identical output"
+      }
+    ]
+  },
+  "search_strategy": {
+    "version_2": "exhaustive enumeration of all 2^n - 1 nonempty subsets via itertools.combinations",
+    "version_3": "connected_component_branch_and_bound: union-find component decomposition, iterative rooted DFS enumeration of connected subsets with ordered exclusion, admissible score upper-bound pruning, incremental top-N threshold tracking, deterministic node budget of 2^21 evaluations",
+    "deterministic": true,
+    "random_seed": "absent (both versions)",
+    "model_hash": "absent (both versions)"
+  },
+  "limitations": [
+    "Q-SCI-15 stays open: these are synthetic-fixture results and make no accuracy claim about any real manuscript.",
+    "The score bound cannot prune subsets when all join scores are tied and positive. On such adversarial inputs the search evaluates all connected subsets. The iterative DFS and incremental threshold keep per-node cost O(1), so v3 remains faster than v2 on tested adversarial fixtures (star14: 6.2s vs 8.7s). The deterministic node budget (2^21 evaluations) fails the run loudly on inputs that exceed it.",
+    "Q-SCI-08 stays open: no near-duplicate diversity filter is applied, matching version 2 behavior.",
+    "The range penalty against page dimension ranges remains a known limitation of the rigid model, unchanged from version 2.",
+    "False-join rate and coverage metrics from the Stage C exit gate are not measured by this change. They require separate evaluation work."
+  ],
+  "open_questions": ["Q-SCI-08", "Q-SCI-15"]
+}
