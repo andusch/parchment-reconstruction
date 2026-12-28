@@ -6,6 +6,8 @@ import math
 import uuid
 from pathlib import Path
 
+import pytest
+
 from prw.frames import CoordinateFrame
 from prw.identity import ABSENT, content_id, hash_value
 from prw.joins import EdgeArc
@@ -352,6 +354,45 @@ def test_one_edge_pair_yields_two_poses_and_one_multiscale_score() -> None:
     assert [join.id for join in fresh.joins] == [join.id for join in result.joins]
 
 
+def test_score_quantization_stabilizes_cross_platform_ids(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import prw.pairwise_join as pairwise_join
+
+    project_id = uuid.uuid4()
+    first = _fragment(project_id, "alpha", "catalogued")
+    second = _fragment(project_id, "beta", "confirmed")
+    left = _pixel_chords(first, _edge_envelope(b"alpha"), ((0.0, 0.0), (4.0, 0.0)))
+    right = _pixel_chords(second, _edge_envelope(b"beta"), ((0.0, 0.0), (0.0, 2.0)))
+    values = iter(
+        (
+            -0.2147841826071417,
+            -4.508642167985443,
+            -0.21478418260714166,
+            -4.508642167985444,
+        )
+    )
+
+    def simulated(*_args: object, **_kwargs: object) -> float:
+        return next(values)
+
+    monkeypatch.setattr(pairwise_join, "_physical_value", simulated)
+    first_run = _propose(PairwiseJoinLog(), (left, right))
+    second_run = _propose(PairwiseJoinLog(), (left, right))
+    assert isinstance(first_run, PairwiseJoins)
+    assert isinstance(second_run, PairwiseJoins)
+    expected = [-0.214784182607, -4.508642167985]
+    assert [join.scores[0].value for join in first_run.joins] == expected
+    assert [join.scores[0].value for join in second_run.joins] == expected
+    assert [join.id for join in first_run.joins] == [
+        join.id for join in second_run.joins
+    ]
+    assert first_run.run.id == second_run.run.id
+    blob = json.loads(first_run.run.provenance.parameter_blob)
+    assert blob["score_quantization"] == "decimal_places_12"
+    assert first_run.run.provenance.algorithm_version == ALGORITHM_VERSION == "4"
+
+
 def test_missing_calibration_or_pixel_frame_fails_under_its_own_id() -> None:
     project_id = uuid.uuid4()
     first = _fragment(project_id, "alpha", "catalogued")
@@ -663,7 +704,7 @@ def test_calibrated_score_applies_relative_scale_penalty() -> None:
     calibrated_scores = [join.scores[0].value for join in result.joins]
     assert len(calibrated_scores) == 2
     assert all(score < 0.0 for score in calibrated_scores)
-    assert result.run.provenance.algorithm_version == ALGORITHM_VERSION == "3"
+    assert result.run.provenance.algorithm_version == ALGORITHM_VERSION == "4"
 
     left_observation, left_transform = _calibration_with(left.frame, 10.0, 0.0)
     right_observation, right_transform = _calibration_with(right.frame, 10.0, 0.0)
@@ -763,7 +804,7 @@ def test_pixel_rank_leaves_the_pixel_score_unchanged() -> None:
     assert len(scores) == 2
     assert all(score < 0.0 for score in scores)
     assert math.isclose(scores[0], scores[1], rel_tol=1e-12, abs_tol=1e-12)
-    assert result.run.provenance.algorithm_version == ALGORITHM_VERSION == "3"
+    assert result.run.provenance.algorithm_version == ALGORITHM_VERSION == "4"
 
 
 def _calibration_with(

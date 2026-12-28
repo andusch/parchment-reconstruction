@@ -1131,7 +1131,7 @@ def test_rank_prints_physical_order_and_refuses_a_join_file(tmp_path: Path) -> N
     assert {item["epistemic_class"] for item in printed["joins"]} == {"hypothesis"}
     assert {item["channel"] for item in printed["joins"]} == {"physical"}
     assert printed["envelope"]["algorithm_name"] == "pairwise_rigid_join"
-    assert printed["envelope"]["algorithm_version"] == "3"
+    assert printed["envelope"]["algorithm_version"] == "4"
     assert "pose" not in printed
     assert all("pose" not in item for item in printed["joins"])
     assert "correct_join" not in ranked.stdout
@@ -1282,7 +1282,7 @@ def test_rank_prints_a_top_n_slice_and_keeps_the_score(tmp_path: Path) -> None:
     assert blob["candidate_policy"] == "retain_all_candidates"
     assert blob["score_uses_rectangle"] is False
     assert blob["score_uses_chord_gap"] is False
-    assert printed["envelope"]["algorithm_version"] == "3"
+    assert printed["envelope"]["algorithm_version"] == "4"
     assert "length_unit" not in printed
     assert "calibration" not in printed
 

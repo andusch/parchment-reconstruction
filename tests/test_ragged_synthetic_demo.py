@@ -132,16 +132,20 @@ def test_ragged_demo_matches_the_note(tmp_path: Path) -> None:
     note = NOTE.read_text(encoding="utf-8")
     script = SCRIPT.read_text(encoding="utf-8")
     assert expected["recall_at_1"] == 0.25
-    assert expected["recall_at_3"] == 0.5
+    assert expected["recall_at_3"] == 0.75
     assert expected["recall_at_1_is_1"] is False
     assert expected["score_name"] == "negative_multiscale_contour_residual"
-    assert expected["rank_algorithm_version"] == "3"
+    assert expected["rank_algorithm_version"] == "4"
     assert expected["rank_channel"] == "physical"
     assert expected["rank_epistemic_class"] == "hypothesis"
     assert expected["rank_1_is_frozen_join"] is True
     assert expected["placement_scored_pairs_are_frozen_joins"] is True
     assert "## Previous measured record" in note
     assert "## Previous measured record (join version 2)" in note
+    assert "## Previous measured record (join version 3)" in note
+    assert "## Reading the version 3 record" in note
+    assert note.count("## Measured record\n") == 1
+    assert "decimal_places_12" in note
     assert "recall_at_3" in note
     for phrase in (
         PIN,

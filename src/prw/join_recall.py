@@ -16,9 +16,10 @@ once when several top-K hypotheses share its fragment pair. The report
 lists every known join as present or absent. It is not summarized by a
 best score, and it introduces no pass threshold.
 
-The report copies algorithm name ``pairwise_rigid_join``, version ``2`` or
-``3``, the parameter hash, ``code_version``, ``model_hash`` ``absent``, the
-source hashes, and the absence of ``random_seed`` from the cited join envelope.
+The report copies algorithm name ``pairwise_rigid_join``, version ``2``,
+``3``, or ``4``, the parameter hash, ``code_version``, ``model_hash``
+``absent``, the source hashes, and the absence of ``random_seed`` from the
+cited join envelope.
 It does not invent a second envelope. The freeze identifier is the
 ``sha256:`` digest of the label-file bytes. Placement and page rows are
 not scored. The writer does not open TIFF bytes and does not modify
@@ -39,7 +40,7 @@ from prw.provenance import ProvenanceEnvelope
 from prw.synthetic_tear import require_fixture_destination
 
 _ALGORITHM_NAME = "pairwise_rigid_join"
-_ALGORITHM_VERSIONS = frozenset({"2", "3"})
+_ALGORITHM_VERSIONS = frozenset({"2", "3", "4"})
 _NO_PREVIOUS = "No previous join-recall report exists."
 _REPORT_DIRECTORY = "join_recall"
 _REPORT_PREFIX = "join-recall-"

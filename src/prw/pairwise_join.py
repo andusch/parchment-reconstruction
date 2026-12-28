@@ -2,7 +2,7 @@
 
 Stage 5 in ``docs/ALGORITHM.md`` proposes ``JoinHypothesis`` rows with a
 rigid relative pose and a ``physical`` score. The implemented algorithm is
-``pairwise_rigid_join`` version ``3``. The parameter blob records the score
+``pairwise_rigid_join`` version ``4``. The parameter blob records the score
 ``negative_multiscale_contour_residual``. Each edge supplies its observed
 outline path between the chord endpoints. If that path is unavailable, the
 two chord endpoints are the contour and the blob records the limitation.
@@ -18,6 +18,12 @@ threshold normalizes the score. It is not an admission cutoff. Every
 candidate stays proposed and the blob records ``retain_all_candidates``.
 These are sampled contour residuals, not exact point-to-segment distances,
 probabilities, or proof that the edges meet.
+
+The stored score is rounded to 12 decimal places after any uncertainty
+propagation. This removes platform libm last-bit differences before content
+ids are computed. The parameter blob records ``score_quantization`` as
+``decimal_places_12``. Quantization can create exact ties, which keep the
+existing content-derived id tie-break.
 
 On a calibrated run the raw result is ``s_raw``. Each cited source image
 contributes ``r_i = uncertainty_i / pixels_per_mm_i``. The join uses
@@ -96,8 +102,9 @@ from prw.scale import (
 )
 
 ALGORITHM_NAME = "pairwise_rigid_join"
-ALGORITHM_VERSION = "3"
+ALGORITHM_VERSION = "4"
 SCORE_NAME = "negative_multiscale_contour_residual"
+SCORE_DECIMAL_PLACES = 12
 POSE_NAME = "exterior_side"
 POSE_SAMPLES = 8
 CONTOUR_SCALES = (4, 8, 16)
@@ -287,6 +294,7 @@ def _parameters(
         "residual_thresholds": list(RESIDUAL_THRESHOLDS),
         "scale_weights": list(SCALE_WEIGHTS),
         "score": SCORE_NAME,
+        "score_quantization": f"decimal_places_{SCORE_DECIMAL_PLACES}",
         "score_transform": "negative_log1p_residual_over_threshold",
         "score_uses_chord_gap": False,
         "score_uses_rectangle": False,
@@ -531,12 +539,16 @@ class PairwiseJoins:
         if provenance.algorithm_name != ALGORITHM_NAME:
             raise ValueError("The join algorithm is pairwise_rigid_join.")
         if provenance.algorithm_version != ALGORITHM_VERSION:
-            raise ValueError("The join algorithm version is 3.")
+            raise ValueError("The join algorithm version is 4.")
         if provenance.model_hash != ABSENT or provenance.random_seed is not None:
             raise ValueError("A join run omits a model and a random seed.")
         parameters = json.loads(provenance.parameter_blob)
         if parameters.get("score") != SCORE_NAME:
             raise ValueError("The parameter blob names multiscale contour residual.")
+        if parameters.get("score_quantization") != (
+            f"decimal_places_{SCORE_DECIMAL_PLACES}"
+        ):
+            raise ValueError("The parameter blob records score quantization.")
         if parameters.get("contour_scales") != list(CONTOUR_SCALES):
             raise ValueError("The parameter blob records contour_scales.")
         if parameters.get("pose_samples") != POSE_SAMPLES:
@@ -1164,14 +1176,22 @@ def _physical_value(
     return _canonical(0.0 if abs(value) <= 1e-12 else value)
 
 
+def _quantize_score(value: float) -> float:
+    """Return a platform-stable decimal score for storage and content ids."""
+    quantized = float(format(value, f".{SCORE_DECIMAL_PLACES}f"))
+    return _canonical(0.0 if quantized == 0.0 else quantized)
+
+
 def _stored_physical(
     left: FragmentChords, right: FragmentChords, s_raw: float
 ) -> float:
-    """Return the stored score. Pixel ranks keep ``s_raw`` unchanged."""
+    """Return the stored score after optional uncertainty propagation."""
     if left.observation is None or right.observation is None:
-        return s_raw
-    relative = cited_relative_uncertainty((left.observation, right.observation))
-    return propagate_physical_score(s_raw, relative)
+        stored = s_raw
+    else:
+        relative = cited_relative_uncertainty((left.observation, right.observation))
+        stored = propagate_physical_score(s_raw, relative)
+    return _quantize_score(stored)
 
 
 def _unit(translation: Point) -> Point:
