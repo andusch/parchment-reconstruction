@@ -80,6 +80,23 @@ Each metric has a unit and a limit on what it means. No target threshold is set.
 - **Predeclaration.** K is fixed in the benchmark record before the evaluation fixtures are scored.
 - **Does not measure.** That the top-ranked join is the historical join on real parchment. The metric applies to synthetic tears.
 
+### False-join rate at K
+
+- **Unit.** The fraction of the physical-channel top K join hypotheses that are not a frozen synthetic join in the BenchmarkLabel store.
+- **Predeclaration.** K is fixed in the benchmark record before the evaluation fixtures are scored. The K values are the same values recorded for join recall at K.
+- **Denominator.** When fewer than K candidates exist, the candidates that exist form the denominator and that count is recorded. When no candidate exists the rate is undefined and the report records that fact instead of a number.
+- **Ties.** A tie at the cutoff is resolved only by the existing tie-break: physical score descending, then content-derived join id ascending bytewise. The report records this rule. No additional tie inclusion is applied.
+- **Not the recall complement.** Recall counts known joins that were found. False-join rate counts proposed joins that are not known joins. The two metrics have different denominators and are not 1 minus each other.
+- **Does not measure.** Historical correctness on real parchment. The metric applies to synthetic tears. [Q-SCI-15](#q-sci-15) stays open.
+
+### Assembly coverage
+
+- **Unit.** For each assembly in the predeclared top N, the fraction of fixture fragments that the assembly places, plus the count of unplaced fragments and any recorded gap hypotheses.
+- **Predeclaration.** N is fixed in the benchmark record before scoring. N is the same value recorded for end-to-end join presence.
+- **Distribution.** The report lists every assembly in the top N, not only rank 1.
+- **Unplaced and gaps stay recorded.** An unplaced fragment or a gap hypothesis is counted and listed. The metric does not force a complete page and does not infer a missing fragment.
+- **Does not measure.** Real-manuscript coverage. Placement error stays a separate metric. [Q-SCI-15](#q-sci-15) stays open.
+
 ### Placement error
 
 - **Unit.** Root-mean-square error, in page millimetres, between placed fragment landmarks and the generator's landmarks, on synthetic tears.

@@ -67,6 +67,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from prw.assembly_coverage import write_assembly_coverage
 from prw.assembly_join_presence import AssemblyFixture, write_assembly_join_presence
 from prw.assembly_run import (
     AssemblyInputs,
@@ -93,6 +94,7 @@ from prw.export import (
     verify_bundle,
     verify_payload,
 )
+from prw.false_join_rate import write_false_join_rate
 from prw.frames import CoordinateFrame
 from prw.htr_lines import (
     LineHtrBatch,
@@ -417,6 +419,24 @@ def _parser() -> argparse.ArgumentParser:
     )
     _add_assembly_arguments(presence)
     _add_report_arguments(presence)
+
+    false_join = commands.add_parser(
+        "false-join-rate",
+        help="Write a false-join-rate report at K. Unfrozen; not a stable interface.",
+    )
+    _add_pool_arguments(false_join)
+    false_join.add_argument("--benchmarks", type=Path, required=True)
+    false_join.add_argument("--k", type=int, required=True)
+    false_join.add_argument("--correspondence", action="append", default=None)
+
+    coverage = commands.add_parser(
+        "assembly-coverage",
+        help=(
+            "Write an assembly-coverage report at N. Unfrozen; not a stable interface."
+        ),
+    )
+    _add_assembly_arguments(coverage)
+    _add_report_arguments(coverage)
 
     recognize = commands.add_parser(
         "recognize",
@@ -1724,6 +1744,56 @@ def _cmd_join_presence(args: argparse.Namespace) -> int:
             ),
         ),
         n=args.n,
+    )
+    _print_record(json.loads(report.read_text(encoding="utf-8")))
+    return 0
+
+
+def _cmd_false_join_rate(args: argparse.Namespace) -> int:
+    _require_scale_choice(args)
+    _refuse_claimed_calibration(args)
+    prepared = _pool(args, "A BenchmarkLabel join file is not a false-join-rate path.")
+    if isinstance(prepared, int):
+        return prepared
+    result = PairwiseJoinLog().propose(
+        prepared,
+        code_version=args.code_version,
+        recorded_at=_utc_now(),
+    )
+    if isinstance(result, FailedPairwiseJoin):
+        _print_run_failure("FailedPairwiseJoin", result.run.id)
+        return 1
+    ordered = physical_join_order(result.joins, (result.run,), result.proposed)
+    report = write_false_join_rate(
+        args.benchmarks,
+        envelope=result.run.provenance,
+        ranked_joins=ordered,
+        k=args.k,
+        correspondence=_correspondence_map(args.correspondence, prepared),
+    )
+    _print_record(json.loads(report.read_text(encoding="utf-8")))
+    return 0
+
+
+def _cmd_assembly_coverage(args: argparse.Namespace) -> int:
+    outcome = run_assembly(
+        _assembly_request(
+            args, "A BenchmarkLabel join file is not an assembly-coverage path."
+        )
+    )
+    completed = _completed_search(outcome, args)
+    if isinstance(completed, int):
+        return completed
+    result, inputs = completed
+    if not isinstance(args.n, int) or isinstance(args.n, bool):
+        raise ValueError("N is an integer greater than or equal to 1.")
+    ordered = _ordered_assemblies(result.assemblies, (result.run,), result.proposed)
+    report = write_assembly_coverage(
+        args.benchmarks,
+        envelope=result.run.provenance,
+        ranked_assemblies=ordered,
+        n=args.n,
+        correspondence=_correspondence_map(args.correspondence, inputs.chords),
     )
     _print_record(json.loads(report.read_text(encoding="utf-8")))
     return 0
@@ -3257,6 +3327,8 @@ _COMMANDS = {
     "assembly-rank": _cmd_assembly_rank,
     "placement-error": _cmd_placement_error,
     "join-presence": _cmd_join_presence,
+    "false-join-rate": _cmd_false_join_rate,
+    "assembly-coverage": _cmd_assembly_coverage,
     "recognize": _cmd_recognize,
     "recognize-lines": _cmd_recognize_lines,
     "character-error": _cmd_character_error,
