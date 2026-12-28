@@ -323,10 +323,51 @@ def test_segment_prints_an_outline_or_a_checksum_failure(tmp_path: Path) -> None
     assert outline["frame"] == "source_pixels"
     assert len(outline["polygon"]) >= 3
     assert outline["envelope"]["algorithm_name"] == "fragment_outline"
-    assert outline["envelope"]["algorithm_version"] == "1"
+    assert outline["envelope"]["algorithm_version"] == "2"
     assert outline["envelope"]["model_hash"] == "absent"
     assert "random_seed" not in outline["envelope"]
     assert "correct_join" not in segmented.stdout
+
+
+def test_segment_input_failures_print_provenance(tmp_path: Path) -> None:
+    unsupported = tmp_path / "note.txt"
+    unsupported.write_bytes(b"not-a-tiff")
+    corrupt = tmp_path / "corrupt.tif"
+    corrupt.write_bytes(b"II*\x00broken")
+    for path, record, stage in (
+        (unsupported, "UnsupportedMediaType", "ingest"),
+        (corrupt, "TiffDecodeFailure", "decode"),
+    ):
+        completed = _run(
+            "segment",
+            str(path),
+            "--label",
+            "broken",
+            "--foreground-threshold",
+            "1",
+            "--code-version",
+            "test-code",
+        )
+        assert completed.returncode == 1, completed.stderr
+        body = json.loads(completed.stdout)
+        assert body["record"] == record
+        assert "polygon" not in body
+        envelope = body["envelope"]
+        assert envelope["algorithm_name"] == "fragment_outline"
+        assert envelope["algorithm_version"] == "2"
+        assert envelope["source_hashes"] == [hash_value(path.read_bytes())]
+        assert envelope["code_version"] == "test-code"
+        assert envelope["model_hash"] == "absent"
+        assert envelope["decoder_name"]
+        assert envelope["decoder_version"]
+        assert "random_seed" not in envelope
+        assert envelope["parameter_hash"] == hash_value(
+            envelope["parameter_blob"].encode()
+        )
+        blob = json.loads(envelope["parameter_blob"])
+        failure = blob["segmentation_analysis"]["input_failure"]
+        assert failure["stage"] == stage
+        assert failure["kind"] == body.get("kind", "unsupported_media_type")
 
 
 def test_segment_with_scale_prints_a_millimetre_outline(tmp_path: Path) -> None:
@@ -401,7 +442,14 @@ def test_claimed_ppi_stays_a_claim_and_the_speckle_fill_is_labeled(
     assert json.loads(body["envelope"]["parameter_blob"]) == {
         "enclosed_background_treatment": "fill_without_4_interior",
         "foreground_threshold": 1,
+        "segmentation_analysis": {
+            "uncertainty": {
+                "alternatives": ["explicit_border_mount_treatment"],
+                "frame_contact": "support_boundary_not_observed",
+            }
+        },
     }
+    assert body["envelope"]["algorithm_version"] == "2"
     claim = body["claimed_resolution"]
     assert claim["evidence_description"] == "claimed resolution"
     assert claim["claimed_resolution_ppi"] == 400.0
@@ -474,7 +522,8 @@ def test_claimed_ppi_stays_a_claim_and_the_speckle_fill_is_labeled(
     assert json.loads(ranked_body["envelope"]["parameter_blob"])["length_unit"] == "px"
     assert "pixels_per_mm" not in ranked.stdout
     assert "25.4" not in ranked.stdout
-    assert "pose" not in ranked.stdout
+    assert "pose" not in ranked_body
+    assert all("pose" not in item for item in ranked_body["joins"])
 
 
 def _disk_tiff(
@@ -530,12 +579,18 @@ def test_border_mount_treatment_is_named_and_a_claim_ranks_in_pixels(
     assert body["frame"] == "source_pixels"
     assert body["polygon"] == [[2.0, 2.0], [5.0, 2.0], [5.0, 5.0], [2.0, 5.0]]
     assert [0.0, 0.0] not in body["polygon"]
-    assert json.loads(body["envelope"]["parameter_blob"]) == {
-        "border_mount_treatment": "not_above_frame_split",
-        "foreground_threshold": 1,
-    }
+    blob = json.loads(body["envelope"]["parameter_blob"])
+    assert blob["border_mount_treatment"] == "not_above_frame_split"
+    assert blob["foreground_threshold"] == 1
+    analysis = blob["segmentation_analysis"]
+    assert analysis["treatment_effect"] == "caller_requested"
+    source = analysis["source_mask_before_treatment"]
+    assert source["damage_preserved"] is True
+    assert source["invented_support"] is False
+    assert source["invented_ink"] is False
+    assert source["candidate_regions"][0]["touches_frame"] is True
     assert body["envelope"]["algorithm_name"] == "fragment_outline"
-    assert body["envelope"]["algorithm_version"] == "1"
+    assert body["envelope"]["algorithm_version"] == "2"
     assert body["envelope"]["model_hash"] == "absent"
     assert "random_seed" not in body["envelope"]
     assert "correct_join" not in segmented.stdout
@@ -553,9 +608,11 @@ def test_border_mount_treatment_is_named_and_a_claim_ranks_in_pixels(
     assert omitted.returncode == 0, omitted.stderr
     plain = json.loads(omitted.stdout)
     assert plain["polygon"][0] == [0.0, 0.0]
-    assert json.loads(plain["envelope"]["parameter_blob"]) == {
-        "foreground_threshold": 1
-    }
+    plain_blob = json.loads(plain["envelope"]["parameter_blob"])
+    assert plain_blob["foreground_threshold"] == 1
+    uncertainty = plain_blob["segmentation_analysis"]["uncertainty"]
+    assert uncertainty["frame_contact"] == "support_boundary_not_observed"
+    assert uncertainty["alternatives"] == ["explicit_border_mount_treatment"]
 
     other = tmp_path / "mounted-b.tif"
     _mounted_tiff(other, width=12, height=9, x0=3)
@@ -611,13 +668,15 @@ def test_border_mount_treatment_is_named_and_a_claim_ranks_in_pixels(
     support_body = json.loads(supported.stdout)
     assert support_body["record"] == "FragmentOutlineRevision"
     assert support_body["polygon"] == [[2.0, 2.0], [5.0, 2.0], [5.0, 5.0], [2.0, 5.0]]
-    assert json.loads(support_body["envelope"]["parameter_blob"]) == {
-        "border_mount_treatment": "frame_mode_support",
-        "foreground_threshold": 1,
-        "frame_inset_divisor": 10,
-        "mat_mode_offset": 32,
-        "support_inradius": 1,
-    }
+    support_blob = json.loads(support_body["envelope"]["parameter_blob"])
+    assert support_blob["border_mount_treatment"] == "frame_mode_support"
+    assert support_blob["foreground_threshold"] == 1
+    assert support_blob["frame_inset_divisor"] == 10
+    assert support_blob["mat_mode_offset"] == 32
+    assert support_blob["support_inradius"] == 1
+    support_analysis = support_blob["segmentation_analysis"]
+    assert support_analysis["treatment_effect"] == "caller_requested"
+    assert support_analysis["source_mask_before_treatment"]["damage_preserved"] is True
     assert "random_seed" not in support_body["envelope"]
 
     rejected = _run(
@@ -1072,7 +1131,9 @@ def test_rank_prints_physical_order_and_refuses_a_join_file(tmp_path: Path) -> N
     assert {item["epistemic_class"] for item in printed["joins"]} == {"hypothesis"}
     assert {item["channel"] for item in printed["joins"]} == {"physical"}
     assert printed["envelope"]["algorithm_name"] == "pairwise_rigid_join"
-    assert "pose" not in ranked.stdout
+    assert printed["envelope"]["algorithm_version"] == "4"
+    assert "pose" not in printed
+    assert all("pose" not in item for item in printed["joins"])
     assert "correct_join" not in ranked.stdout
     assert (benchmarks / "labels.json").read_bytes() == labels
 
@@ -1148,8 +1209,11 @@ def test_rank_prints_physical_order_and_refuses_a_join_file(tmp_path: Path) -> N
     assert unscaled["calibration"] == "absent"
     assert "claimed_resolution" not in unscaled
     assert "pixels_per_mm" not in missing.stdout
-    assert "pose" not in missing.stdout
-    assert "translation" not in missing.stdout
+    assert "pose" not in unscaled
+    assert "translation" not in unscaled
+    assert all(
+        "pose" not in item and "translation" not in item for item in unscaled["joins"]
+    )
     assert (benchmarks / "labels.json").read_bytes() == labels
 
     refused = _run(
@@ -1208,11 +1272,17 @@ def test_rank_prints_a_top_n_slice_and_keeps_the_score(tmp_path: Path) -> None:
     assert scores == sorted(scores, reverse=True)
     assert {item["epistemic_class"] for item in printed["joins"]} == {"hypothesis"}
     assert {item["channel"] for item in printed["joins"]} == {"physical"}
-    assert "pose" not in default.stdout
+    assert "pose" not in printed
+    assert all("pose" not in item for item in printed["joins"])
     assert "correct_join" not in default.stdout
     blob = json.loads(printed["envelope"]["parameter_blob"])
     assert "n" not in blob
-    assert blob["score"] == "negative_chord_gap_plus_curve_and_overlap"
+    assert blob["score"] == "negative_multiscale_contour_residual"
+    assert blob["contour_scales"] == [4, 8, 16]
+    assert blob["candidate_policy"] == "retain_all_candidates"
+    assert blob["score_uses_rectangle"] is False
+    assert blob["score_uses_chord_gap"] is False
+    assert printed["envelope"]["algorithm_version"] == "4"
     assert "length_unit" not in printed
     assert "calibration" not in printed
 

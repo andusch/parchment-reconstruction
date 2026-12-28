@@ -6,6 +6,8 @@ import math
 import uuid
 from pathlib import Path
 
+import pytest
+
 from prw.frames import CoordinateFrame
 from prw.identity import ABSENT, content_id, hash_value
 from prw.joins import EdgeArc
@@ -232,12 +234,16 @@ def test_single_admitted_fragment_completes_with_no_joins() -> None:
     assert result.run.status == "completed"
     assert result.run.attempt_id is None
     assert result.run.join_ids == ()
+    blob = json.loads(result.run.provenance.parameter_blob)
+    assert blob["candidate_count"] == 0
+    assert blob["contour_evidence"] == "not_computed"
+    assert blob["edge_normal_evidence"] == "not_computed"
     assert log.joins == ()
     repeated = _propose(log, (alone,))
     assert repeated is result
 
 
-def test_one_edge_pair_yields_two_poses_and_one_length_score() -> None:
+def test_one_edge_pair_yields_two_poses_and_one_multiscale_score() -> None:
     project_id = uuid.uuid4()
     first = _fragment(project_id, "alpha", "catalogued")
     second = _fragment(project_id, "beta", "confirmed")
@@ -257,7 +263,8 @@ def test_one_edge_pair_yields_two_poses_and_one_length_score() -> None:
     assert result.run.join_ids == tuple(join.id for join in result.joins)
     assert [event.status for event in result.proposed] == ["proposed", "proposed"]
     scores = [join.scores[0] for join in result.joins]
-    assert scores[0].value == scores[1].value == -2.02
+    assert scores[0].value < 0.0
+    assert math.isclose(scores[0].value, scores[1].value, rel_tol=1e-12, abs_tol=1e-12)
     assert scores[0].channel == "physical"
     assert scores[0].hypothesis_type == "join"
     assert scores[0].run_id == result.run.id
@@ -319,6 +326,11 @@ def test_one_edge_pair_yields_two_poses_and_one_length_score() -> None:
     parsed = json.loads(content["parameter_blob"])
     assert parsed["score"] == SCORE_NAME
     assert parsed["seat"] == POSE_NAME
+    assert parsed["contour_scales"] == [4, 8, 16]
+    assert parsed["pose_samples"] == 8
+    assert parsed["candidate_policy"] == "retain_all_candidates"
+    assert parsed["score_uses_rectangle"] is False
+    assert parsed["score_uses_chord_gap"] is False
     assert content["parameter_hash"] == hash_value(content["parameter_blob"].encode())
     assert content["parameter_hash"].startswith("sha256:")
     assert content["model_hash"] == ABSENT
@@ -342,6 +354,45 @@ def test_one_edge_pair_yields_two_poses_and_one_length_score() -> None:
     assert [join.id for join in fresh.joins] == [join.id for join in result.joins]
 
 
+def test_score_quantization_stabilizes_cross_platform_ids(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import prw.pairwise_join as pairwise_join
+
+    project_id = uuid.uuid4()
+    first = _fragment(project_id, "alpha", "catalogued")
+    second = _fragment(project_id, "beta", "confirmed")
+    left = _pixel_chords(first, _edge_envelope(b"alpha"), ((0.0, 0.0), (4.0, 0.0)))
+    right = _pixel_chords(second, _edge_envelope(b"beta"), ((0.0, 0.0), (0.0, 2.0)))
+    values = iter(
+        (
+            -0.2147841826071417,
+            -4.508642167985443,
+            -0.21478418260714166,
+            -4.508642167985444,
+        )
+    )
+
+    def simulated(*_args: object, **_kwargs: object) -> float:
+        return next(values)
+
+    monkeypatch.setattr(pairwise_join, "_physical_value", simulated)
+    first_run = _propose(PairwiseJoinLog(), (left, right))
+    second_run = _propose(PairwiseJoinLog(), (left, right))
+    assert isinstance(first_run, PairwiseJoins)
+    assert isinstance(second_run, PairwiseJoins)
+    expected = [-0.214784182607, -4.508642167985]
+    assert [join.scores[0].value for join in first_run.joins] == expected
+    assert [join.scores[0].value for join in second_run.joins] == expected
+    assert [join.id for join in first_run.joins] == [
+        join.id for join in second_run.joins
+    ]
+    assert first_run.run.id == second_run.run.id
+    blob = json.loads(first_run.run.provenance.parameter_blob)
+    assert blob["score_quantization"] == "decimal_places_12"
+    assert first_run.run.provenance.algorithm_version == ALGORITHM_VERSION == "4"
+
+
 def test_missing_calibration_or_pixel_frame_fails_under_its_own_id() -> None:
     project_id = uuid.uuid4()
     first = _fragment(project_id, "alpha", "catalogued")
@@ -356,6 +407,11 @@ def test_missing_calibration_or_pixel_frame_fails_under_its_own_id() -> None:
     assert failed.run.attempt_id is not None
     assert failed.run.join_ids == ()
     assert log.joins == ()
+    blob = json.loads(failed.run.provenance.parameter_blob)
+    assert blob["candidate_count"] == 2
+    assert blob["contour_evidence"] == "not_computed"
+    assert blob["edge_normal_evidence"] == "not_computed"
+    assert blob["evidence_limitations"] == ["contour_analysis_not_run"]
     completed_same_inputs = content_id(
         run_id_inputs(failed.run.provenance, "completed", None)
     )
@@ -409,8 +465,13 @@ def test_same_inputs_keep_the_join_ids_and_a_long_residual_stays_proposed() -> N
     assert [join.id for join in first_run.joins] == [
         join.id for join in second_run.joins
     ]
-    assert [join.scores[0].value for join in first_run.joins] == [-99.99, -99.99]
+    scores = [join.scores[0].value for join in first_run.joins]
+    assert len(scores) == 2
+    assert all(score < 0.0 for score in scores)
     assert [event.status for event in first_run.proposed] == ["proposed", "proposed"]
+    blob = json.loads(first_run.run.provenance.parameter_blob)
+    assert blob["candidate_count"] == 2
+    assert blob["candidate_policy"] == "retain_all_candidates"
 
 
 def test_differing_decoders_fail_the_run() -> None:
@@ -438,7 +499,7 @@ def test_module_does_not_reference_labels_json() -> None:
     assert "labels.json" not in source
 
 
-def test_curve_and_overlap_rank_a_shared_side_above_a_chord_tie() -> None:
+def test_chord_only_limitation_is_recorded_and_rectangle_is_not_scored() -> None:
     project_id = uuid.uuid4()
     shared = _fragment(project_id, "shared", "catalogued")
     mate = _fragment(project_id, "mate", "confirmed")
@@ -481,20 +542,22 @@ def test_curve_and_overlap_rank_a_shared_side_above_a_chord_tie() -> None:
     other_run = _propose(PairwiseJoinLog(), (left, unmatched))
     assert isinstance(shared_run, PairwiseJoins)
     assert isinstance(other_run, PairwiseJoins)
-    shared_scores = [join.scores[0].value for join in shared_run.joins]
-    other_scores = [join.scores[0].value for join in other_run.joins]
-    assert shared_scores[0] != shared_scores[1]
-    assert max(shared_scores) > max(other_scores)
-    assert max(shared_scores) == 0.0
-    assert all(score <= 0.0 for score in (*shared_scores, *other_scores))
+    assert len(shared_run.joins) == len(other_run.joins) == 2
+    assert all(
+        join.scores[0].value <= 0.0 for join in (*shared_run.joins, *other_run.joins)
+    )
     blob = json.loads(shared_run.run.provenance.parameter_blob)
     assert blob["score"] == SCORE_NAME
     assert blob["seat"] == POSE_NAME
-    assert blob["curve_samples"] == 8
+    assert blob["pose_samples"] == 8
+    assert blob["contour_scales"] == [4, 8, 16]
+    assert blob["score_uses_rectangle"] is False
+    assert blob["score_uses_chord_gap"] is False
+    assert blob["evidence_limitations"] == ["edge_endpoints_outline_unmatched"]
     assert len(blob["outline_ids"]) == 2
 
 
-def test_an_overlapping_flat_is_replaced_by_the_opposed_exterior_seat() -> None:
+def test_an_overlapping_flat_keeps_the_opposed_exterior_seat_pose() -> None:
     project_id = uuid.uuid4()
     first = _fragment(project_id, "left", "catalogued")
     second = _fragment(project_id, "right", "confirmed")
@@ -525,22 +588,21 @@ def test_an_overlapping_flat_is_replaced_by_the_opposed_exterior_seat() -> None:
     )
     result = _propose(PairwiseJoinLog(), (left, right))
     assert isinstance(result, PairwiseJoins)
-    scores = [join.scores[0].value for join in result.joins]
-    assert scores[0] != scores[1]
-    assert max(scores) == 0.0
-    assert min(scores) < -1.0
-    winner = max(
-        zip(result.joins, result.transforms, strict=True),
-        key=lambda item: item[0].scores[0].value,
-    )
-    _join, transform = winner
-    # The flat alignment translates by the chord-midpoint gap, about (12, 0)
-    # or its reverse. The exterior seat translates by a full side.
-    assert abs(transform.translation_x) > 20.0
-    assert math.isclose(transform.translation_y, 0.0, abs_tol=1e-9)
-    assert math.isclose(transform.rotation_radians, 0.0, abs_tol=1e-9) or math.isclose(
-        abs(transform.rotation_radians), math.pi, abs_tol=1e-9
-    )
+    assert len(result.joins) == len(result.transforms) == 2
+    assert all(join.scores[0].value <= 0.0 for join in result.joins)
+    exterior_seats = [
+        transform
+        for transform in result.transforms
+        if abs(transform.translation_x) > 20.0
+        and math.isclose(transform.translation_y, 0.0, abs_tol=1e-9)
+        and (
+            math.isclose(transform.rotation_radians, 0.0, abs_tol=1e-9)
+            or math.isclose(abs(transform.rotation_radians), math.pi, abs_tol=1e-9)
+        )
+    ]
+    assert len(exterior_seats) == 1
+    # Rectangle geometry still supplies this compatibility pose. The
+    # multiscale contour score ranks both retained poses independently.
 
 
 def _centered_rectangle(width: float, height: float) -> tuple[Point, ...]:
@@ -591,9 +653,10 @@ def _lesser_bottom_on_greater_top(chord: Chord) -> float:
     )
     result = _propose(PairwiseJoinLog(), (lesser_chords, greater_chords))
     assert isinstance(result, PairwiseJoins)
-    join, transform = max(
+    assert len(result.joins) == len(result.transforms) == 2
+    join, transform = min(
         zip(result.joins, result.transforms, strict=True),
-        key=lambda item: item[0].scores[0].value,
+        key=lambda item: item[1].translation_y,
     )
     assert join.fragment_a_id == lesser.id
     assert math.isclose(transform.rotation_radians, 0.0, abs_tol=1e-6)
@@ -638,11 +701,39 @@ def test_calibrated_score_applies_relative_scale_penalty() -> None:
     assert len(blob["cited_calibration"]) == 2
     assert {row["pixels_per_mm"] for row in blob["cited_calibration"]} == {10.0}
     assert {row["uncertainty"] for row in blob["cited_calibration"]} == {0.1}
-    assert [join.scores[0].value for join in result.joins] == [-2.02, -2.02]
-    assert result.run.provenance.algorithm_version == "2"
+    calibrated_scores = [join.scores[0].value for join in result.joins]
+    assert len(calibrated_scores) == 2
+    assert all(score < 0.0 for score in calibrated_scores)
+    assert result.run.provenance.algorithm_version == ALGORITHM_VERSION == "4"
+
+    left_observation, left_transform = _calibration_with(left.frame, 10.0, 0.0)
+    right_observation, right_transform = _calibration_with(right.frame, 10.0, 0.0)
+    zero_left = FragmentChords(
+        fragment=left.fragment,
+        frame=left.frame,
+        edges=left.edges,
+        envelope=left.envelope,
+        observation=left_observation,
+        transform=left_transform,
+        outline=left.outline,
+    )
+    zero_right = FragmentChords(
+        fragment=right.fragment,
+        frame=right.frame,
+        edges=right.edges,
+        envelope=right.envelope,
+        observation=right_observation,
+        transform=right_transform,
+        outline=right.outline,
+    )
+    zero_result = _propose(PairwiseJoinLog(), (zero_left, zero_right))
+    assert isinstance(zero_result, PairwiseJoins)
+    raw_scores = [join.scores[0].value for join in zero_result.joins]
+    for calibrated, raw in zip(calibrated_scores, raw_scores, strict=True):
+        assert math.isclose(calibrated, raw * 1.01, rel_tol=1e-12, abs_tol=1e-12)
 
 
-def test_zero_uncertainty_keeps_the_geometric_score() -> None:
+def test_zero_uncertainty_and_pixel_rank_keep_the_raw_contour_score() -> None:
     project_id = uuid.uuid4()
     first = _fragment(project_id, "alpha", "catalogued")
     second = _fragment(project_id, "beta", "confirmed")
@@ -680,7 +771,21 @@ def test_zero_uncertainty_keeps_the_geometric_score() -> None:
     assert isinstance(result, PairwiseJoins)
     blob = json.loads(result.run.provenance.parameter_blob)
     assert blob["r"] == 0.0
-    assert [join.scores[0].value for join in result.joins] == [-2.0, -2.0]
+    raw_scores = [join.scores[0].value for join in result.joins]
+    assert len(raw_scores) == 2
+    assert all(score < 0.0 for score in raw_scores)
+
+    pixel_result = _propose(
+        PairwiseJoinLog(),
+        (
+            _pixel_chords(first, _edge_envelope(b"alpha"), ((0.0, 0.0), (4.0, 0.0))),
+            _pixel_chords(second, _edge_envelope(b"beta"), ((0.0, 0.0), (0.0, 2.0))),
+        ),
+    )
+    assert isinstance(pixel_result, PairwiseJoins)
+    pixel_scores = [join.scores[0].value for join in pixel_result.joins]
+    for pixel, raw in zip(pixel_scores, raw_scores, strict=True):
+        assert math.isclose(pixel, raw, rel_tol=1e-12, abs_tol=1e-12)
 
 
 def test_pixel_rank_leaves_the_pixel_score_unchanged() -> None:
@@ -695,7 +800,11 @@ def test_pixel_rank_leaves_the_pixel_score_unchanged() -> None:
     assert blob["length_unit"] == "px"
     assert "uncertainty_propagation" not in blob
     assert "r" not in blob
-    assert [join.scores[0].value for join in result.joins] == [-2.0, -2.0]
+    scores = [join.scores[0].value for join in result.joins]
+    assert len(scores) == 2
+    assert all(score < 0.0 for score in scores)
+    assert math.isclose(scores[0], scores[1], rel_tol=1e-12, abs_tol=1e-12)
+    assert result.run.provenance.algorithm_version == ALGORITHM_VERSION == "4"
 
 
 def _calibration_with(

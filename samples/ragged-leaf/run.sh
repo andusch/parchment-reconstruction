@@ -46,9 +46,9 @@ PY
 
 mkdir -p "$dest"
 # Hypothesis ids include this string. Equal physical scores are ordered by
-# those ids, so the published rank-1 row and placement RMSE list are for
-# this commit of the algorithms. Override PRW_CODE_VERSION only when
-# remeasuring after an algorithm change.
+# those ids, so the published rank-1 row and placement RMSE list belong to
+# this code-version string, not necessarily to the checkout that assigned it.
+# Override PRW_CODE_VERSION only when remeasuring after an algorithm change.
 pinned=5b668f1ffdb78d4fbe5781c09a006038db29ecae
 checkout=$(git rev-parse HEAD)
 code=${PRW_CODE_VERSION:-$pinned}

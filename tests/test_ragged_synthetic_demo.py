@@ -16,7 +16,7 @@ PREVIOUS_PIN = "8a6c2e569ed8107cd47848e29005e528ec397a8e"
 # The script still passes PIN as code_version. The current src/prw tree
 # was remeasured with that same string.
 MEASURED_SRC_PRW_TREE = "b4cc2267b83594f68b9ec884669c0ba57cdfd2c7"
-CURRENT_SRC_PRW_TREE = "7a4af686ccefa7b2f8534a6dfac968401bb7840a"
+CURRENT_SRC_PRW_TREE = "30f3acf798563eb18e1b2015e12d380786eb9c05"
 
 
 def _measured_record() -> dict[str, object]:
@@ -134,12 +134,18 @@ def test_ragged_demo_matches_the_note(tmp_path: Path) -> None:
     assert expected["recall_at_1"] == 0.25
     assert expected["recall_at_3"] == 0.75
     assert expected["recall_at_1_is_1"] is False
-    assert expected["score_name"] == "negative_chord_gap_plus_curve_and_overlap"
+    assert expected["score_name"] == "negative_multiscale_contour_residual"
+    assert expected["rank_algorithm_version"] == "4"
     assert expected["rank_channel"] == "physical"
     assert expected["rank_epistemic_class"] == "hypothesis"
     assert expected["rank_1_is_frozen_join"] is True
     assert expected["placement_scored_pairs_are_frozen_joins"] is True
     assert "## Previous measured record" in note
+    assert "## Previous measured record (join version 2)" in note
+    assert "## Previous measured record (join version 3)" in note
+    assert "## Reading the version 3 record" in note
+    assert note.count("## Measured record\n") == 1
+    assert "decimal_places_12" in note
     assert "recall_at_3" in note
     for phrase in (
         PIN,
@@ -153,6 +159,7 @@ def test_ragged_demo_matches_the_note(tmp_path: Path) -> None:
         "--k 1",
         "--k 3",
         "negative_chord_gap_plus_curve_and_overlap",
+        "negative_multiscale_contour_residual",
         "negative_absolute_length_difference",
         "Q-SCI-15",
         "1999.137",

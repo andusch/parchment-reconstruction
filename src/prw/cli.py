@@ -2247,22 +2247,29 @@ def _print_failure(result: object, args: argparse.Namespace | None = None) -> No
         )
         return
     if isinstance(result, UnsupportedMediaType):
-        _print_record(
-            {
-                "record": "UnsupportedMediaType",
-                "presented_hash": result.presented_hash,
-                "byte_length": result.byte_length,
-            }
-        )
+        payload: dict[str, Any] = {
+            "record": "UnsupportedMediaType",
+            "presented_hash": result.presented_hash,
+            "byte_length": result.byte_length,
+        }
+        envelope = getattr(result, "provenance", None)
+        if isinstance(envelope, ProvenanceEnvelope):
+            payload["envelope"] = _envelope_payload(envelope)
+        _print_record(payload)
         return
     if isinstance(result, TiffDecodeFailure):
-        _print_record({"record": "TiffDecodeFailure", "kind": result.kind})
+        payload = {"record": "TiffDecodeFailure", "kind": result.kind}
+        envelope = getattr(result, "provenance", None)
+        if isinstance(envelope, ProvenanceEnvelope):
+            payload["envelope"] = _envelope_payload(envelope)
+        _print_record(payload)
         return
     if isinstance(result, FailedSegmentation):
-        payload: dict[str, Any] = {
+        payload = {
             "record": "FailedSegmentation",
             "kind": result.kind,
             "run_id": result.run.id,
+            "envelope": _envelope_payload(result.run.provenance),
         }
         if args is not None:
             claim = _claim_for_provenance(args, result.run.provenance)
