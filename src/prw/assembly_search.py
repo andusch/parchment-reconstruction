@@ -50,10 +50,11 @@ do not write a project directory.
 
 from __future__ import annotations
 
+import heapq
 import json
 import math
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -1079,8 +1080,8 @@ def _kept_assemblies(
     r_run = cited_relative_uncertainty(observations)
 
     components = _connected_components(admitted)
-    kept: list[_Kept] = []
-    counter: list[int] = [0]
+    tracker = _TopNTracker(prepared.n)
+    counter = [0]
 
     for component in components:
         _search_component(
@@ -1089,13 +1090,75 @@ def _kept_assemblies(
             run_id,
             admitted_fragments,
             r_run,
-            kept,
+            tracker,
             counter,
         )
         if counter[0] > SEARCH_NODE_BUDGET:
             return None
 
-    return tuple(kept)
+    return tuple(tracker.results())
+
+
+_KEPT_BUFFER_MULTIPLIER = 4
+
+
+class _TopNTracker:
+    """Bounded top-N tracker with O(log N) offer and O(1) threshold.
+
+    Maintains a min-heap of the N best scores seen so far. The heap root is
+    the current Nth-best score, which is the pruning threshold. Assemblies
+    with score below the threshold are discarded immediately. Assemblies at
+    or above the threshold are kept for the final id-ascending tie-break.
+    The kept list is trimmed when it exceeds ``n * _KEPT_BUFFER_MULTIPLIER``
+    entries, dropping only entries strictly below the current threshold.
+    """
+
+    def __init__(self, n: int) -> None:
+        self._n = n
+        self._top_scores: list[float] = []
+        self._threshold = -math.inf
+        self._kept: list[_Kept] = []
+
+    def offer(self, item: _Kept) -> None:
+        score = _assembly_physical_value(item.assembly)
+        if len(self._top_scores) < self._n:
+            heapq.heappush(self._top_scores, score)
+            self._kept.append(item)
+            if len(self._top_scores) == self._n:
+                self._threshold = self._top_scores[0]
+            return
+        if score < self._threshold:
+            return
+        self._kept.append(item)
+        if score > self._threshold:
+            heapq.heapreplace(self._top_scores, score)
+            self._threshold = self._top_scores[0]
+        if len(self._kept) > self._n * _KEPT_BUFFER_MULTIPLIER:
+            self._kept = [
+                entry
+                for entry in self._kept
+                if _assembly_physical_value(entry.assembly) >= self._threshold
+            ]
+
+    @property
+    def threshold(self) -> float:
+        return self._threshold
+
+    def results(self) -> list[_Kept]:
+        return self._kept
+
+
+def _safe_sum_abs(scores: Sequence[float]) -> float:
+    """Sum of absolute scores, returning inf on float overflow.
+
+    An infinite sum_abs makes the bound margin infinite, which disables
+    bound-based pruning for that component without crashing. This matches
+    the version 2 behavior of completing the run on extreme inputs.
+    """
+    try:
+        return math.fsum(abs(score) for score in scores)
+    except OverflowError:
+        return math.inf
 
 
 def _search_component(
@@ -1104,25 +1167,17 @@ def _search_component(
     run_id: uuid.UUID,
     admitted_fragments: tuple[uuid.UUID, ...],
     r_run: float,
-    kept: list[_Kept],
+    tracker: _TopNTracker,
     counter: list[int],
 ) -> None:
-    """Depth-first branch-and-bound over connected subsets of one component.
+    """Iterative depth-first branch-and-bound over one component.
 
     The component's joins are sorted by physical score descending, then id
-    bytes ascending. This branch order decides high-value joins first so
-    the top-N threshold rises early. Each connected subset is enumerated
-    exactly once by a rooted DFS with ordered exclusion: a subset whose
-    minimum join in branch order is ``root`` is grown only from joins after
-    ``root``, and at each frontier the branch that includes frontier entry
-    ``i`` permanently excludes entries ``0..i-1`` within that branch.
-
-    An admissible upper bound prunes subtrees whose best possible stored
-    score is strictly below the current Nth-best kept score. The bound is
-    the member joins' score sum plus the positive scores of all remaining
-    joins in the component, propagated by the run-constant uncertainty
-    factor and padded by a float-safety margin. Pruning is strict so score
-    ties reach the unchanged id-ascending tie-break.
+    bytes ascending. Each connected subset is enumerated exactly once by a
+    rooted DFS with ordered exclusion, using an explicit stack instead of
+    recursion so that deep components cannot hit the Python recursion
+    limit. An admissible upper bound prunes subtrees whose best possible
+    stored score is strictly below the current Nth-best kept score.
     """
     joins = tuple(
         sorted(
@@ -1132,7 +1187,7 @@ def _search_component(
     )
     count = len(joins)
     scores = [_physical_value(join) for join in joins]
-    sum_abs = math.fsum(abs(score) for score in scores)
+    sum_abs = _safe_sum_abs(scores)
 
     suffix_positive: list[float] = [0.0] * (count + 1)
     for index in range(count - 1, -1, -1):
@@ -1145,19 +1200,9 @@ def _search_component(
 
     margin = count * 2**-52 * (sum_abs + 1.0)
 
-    def threshold() -> float:
-        if len(kept) < prepared.n:
-            return -math.inf
-        ordered = sorted(
-            kept,
-            key=lambda item: (
-                -_assembly_physical_value(item.assembly),
-                item.assembly.id.bytes,
-            ),
-        )
-        return _assembly_physical_value(ordered[prepared.n - 1].assembly)
-
     def bound(current_sum: float, root_index: int) -> float:
+        if math.isinf(margin):
+            return math.inf
         raw = math.fsum((current_sum, suffix_positive[root_index + 1]))
         raw = math.nextafter(raw + margin, math.inf)
         return propagate_physical_score(raw, r_run)
@@ -1182,61 +1227,153 @@ def _search_component(
         polygons = _polygons(shifted, prepared.outlines)
         if _overlaps(polygons):
             return
-        kept.append(_assembly(prepared, subset, shifted, admitted_fragments, run_id))
+        tracker.offer(_assembly(prepared, subset, shifted, admitted_fragments, run_id))
 
-    def extend(
-        current: frozenset[int],
-        vertices: frozenset[uuid.UUID],
-        current_sum: float,
-        root_index: int,
-        forbidden: frozenset[int],
-    ) -> None:
-        if counter[0] > SEARCH_NODE_BUDGET:
-            return
+    _dfs_iterative(
+        joins,
+        scores,
+        adjacency,
+        evaluate=evaluate,
+        bound=bound,
+        tracker=tracker,
+        counter=counter,
+    )
 
-        evaluate(tuple(current))
-        if counter[0] > SEARCH_NODE_BUDGET:
-            return
 
-        if bound(current_sum, root_index) < threshold():
-            return
+def _dfs_iterative(
+    joins: tuple[JoinHypothesis, ...],
+    scores: list[float],
+    adjacency: dict[uuid.UUID, list[int]],
+    *,
+    evaluate: Callable[[tuple[int, ...]], None],
+    bound: Callable[[float, int], float],
+    tracker: _TopNTracker,
+    counter: list[int],
+) -> None:
+    """Iterative rooted DFS with ordered exclusion over connected subsets.
 
-        candidates: set[int] = set()
-        for vertex in vertices:
-            for index in adjacency.get(vertex, []):
-                if (
-                    index > root_index
-                    and index not in current
-                    and index not in forbidden
-                ):
-                    candidates.add(index)
+    Each connected subset is generated exactly once. A subset whose minimum
+    join in branch order is ``root`` is grown only from joins after
+    ``root``. At each frontier the branch that includes frontier entry
+    ``i`` passes ``forbidden | candidates[:i]`` to its child, so entries
+    before ``i`` are permanently excluded within that branch.
 
-        ordered_candidates = sorted(
-            candidates, key=lambda i: (-scores[i], joins[i].id.bytes)
-        )
-        for position, index in enumerate(ordered_candidates):
-            join = joins[index]
-            extend(
-                current | {index},
-                vertices | {join.fragment_a_id, join.fragment_b_id},
-                current_sum + scores[index],
-                root_index,
-                forbidden | frozenset(ordered_candidates[:position]),
-            )
-            if counter[0] > SEARCH_NODE_BUDGET:
-                return
+    The explicit stack avoids the Python recursion limit on deep
+    components. Each frame is (current, vertices, current_sum, root,
+    forbidden, candidates, next_position). A frame with empty candidates
+    and next_position 0 is a first visit: it evaluates the subset and
+    computes its candidate frontier. A frame with candidates branches on
+    candidates[next_position], pushing a resume frame for the next
+    position and a child frame that includes the branched-on candidate.
+    """
+    count = len(joins)
+    _Frame = tuple[
+        frozenset[int],
+        frozenset[uuid.UUID],
+        float,
+        int,
+        frozenset[int],
+        tuple[int, ...],
+        int,
+    ]
 
     for root_index in range(count):
         if counter[0] > SEARCH_NODE_BUDGET:
             return
         root_join = joins[root_index]
-        extend(
-            frozenset({root_index}),
-            frozenset({root_join.fragment_a_id, root_join.fragment_b_id}),
-            scores[root_index],
-            root_index,
-            frozenset(),
-        )
+        stack: list[_Frame] = [
+            (
+                frozenset({root_index}),
+                frozenset({root_join.fragment_a_id, root_join.fragment_b_id}),
+                scores[root_index],
+                root_index,
+                frozenset(),
+                (),
+                0,
+            )
+        ]
+
+        while stack:
+            if counter[0] > SEARCH_NODE_BUDGET:
+                return
+            (
+                current,
+                vertices,
+                current_sum,
+                frame_root,
+                forbidden,
+                candidates,
+                next_position,
+            ) = stack.pop()
+
+            if not candidates:
+                # First visit: evaluate and compute the candidate frontier.
+                evaluate(tuple(current))
+                if counter[0] > SEARCH_NODE_BUDGET:
+                    return
+                if bound(current_sum, frame_root) < tracker.threshold:
+                    continue
+                found: set[int] = set()
+                for vertex in vertices:
+                    for index in adjacency.get(vertex, []):
+                        if (
+                            index > frame_root
+                            and index not in current
+                            and index not in forbidden
+                        ):
+                            found.add(index)
+                candidates = tuple(
+                    sorted(found, key=lambda i: (-scores[i], joins[i].id.bytes))
+                )
+                if not candidates:
+                    continue
+                stack.append(
+                    (
+                        current,
+                        vertices,
+                        current_sum,
+                        frame_root,
+                        forbidden,
+                        candidates,
+                        0,
+                    )
+                )
+                continue
+
+            if next_position >= len(candidates):
+                continue
+
+            index = candidates[next_position]
+            join = joins[index]
+
+            # Resume frame: same node, next candidate position. The
+            # forbidden set is unchanged; each child computes its own
+            # forbidden as parent_forbidden | candidates[:position].
+            stack.append(
+                (
+                    current,
+                    vertices,
+                    current_sum,
+                    frame_root,
+                    forbidden,
+                    candidates,
+                    next_position + 1,
+                )
+            )
+
+            # Child frame: include candidates[next_position]. Candidates
+            # before next_position are excluded within this branch.
+            stack.append(
+                (
+                    current | {index},
+                    vertices | {join.fragment_a_id, join.fragment_b_id},
+                    current_sum + scores[index],
+                    frame_root,
+                    forbidden | frozenset(candidates[:next_position]),
+                    (),
+                    0,
+                )
+            )
 
 
 def _assembly(

@@ -1109,6 +1109,18 @@ The error on the shared cut is not zero. The observed outline is already the rot
 Lighting variation `0.25` is in the generator parameter blob and in the image hashes. Foreground threshold `1` keeps every painted sample of this leaf. Rotation `0.3` radians breaks each straight side into short pixel runs. The 6 mm minimum still keeps one chord per fragment. The seat reads the minimum-area rectangle of the outline those runs came from.
 
 
+## Previous measured record (version 2)
+
+The version 2 record is the previous local record for the version 3
+comparison. The script no longer prints it. Every field is identical to
+the version 3 record below except two: `placement_algorithm_version` was
+`"2"` and `placement_parameter_hash` was
+`sha256:65580cfc213c1a97509e504b848bdd1935d74da9cea46a695d64afee18ba04e1`.
+The version 2 search enumerated all `2^n - 1` nonempty subsets of admitted
+joins. The version 3 search produces the same top-N assemblies, scores,
+placement RMSE values, and recall numbers on this fixture. The full
+version 2 record object is preserved in git history at commit `286d326`.
+
 ## Measured record
 
 The script prints this object on the `record` line when `code_version` is `5b668f1ffdb78d4fbe5781c09a006038db29ecae`. The algorithms are `pairwise_rigid_join` version `2` and `rigid_assembly_search` version `3`. Version 3 replaces the version 2 exhaustive subset enumeration with a component-decomposed depth-first branch-and-bound over connected join subsets. The top-N assemblies, scores, placement RMSE values, and recall numbers are identical to the version 2 record; only the algorithm version and the assembly parameter hash change. Image files stay in `$DEST/images/` and are not committed.
