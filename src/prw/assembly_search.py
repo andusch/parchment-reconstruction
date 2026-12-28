@@ -2,7 +2,7 @@
 
 Stage 6 in ``docs/ALGORITHM.md`` places admitted pairwise joins in the one
 shared ``page_global_mm`` frame. The implemented algorithm is
-``rigid_assembly_search`` version ``2``. A kept assembly's geometric
+``rigid_assembly_search`` version ``3``. A kept assembly's geometric
 ``physical`` score is ``join_score_sum_minus_range_penalty``: the sum of
 the member joins' stored ``physical`` scores minus the millimetres by
 which the shifted width or height falls outside the caller-supplied page
@@ -15,6 +15,26 @@ is ``0``. The blob records ``uncertainty_propagation``
 ``relative_scale_penalty``, each cited ``pixels_per_mm``, each cited
 ``uncertainty``, and ``r``. The range penalty is a known limitation of
 the rigid model. The score does not recover a historical page size.
+
+Version 3 replaces the version 2 exhaustive subset enumeration with a
+component-decomposed depth-first branch-and-bound over connected join
+subsets. Admitted joins form a graph whose nodes are fragments and whose
+edges are joins. Joins in different connected components can never
+co-occur in a valid assembly, because pose propagation from one anchor
+cannot reach across components. Within each component a rooted depth-
+first search enumerates every connected join subset exactly once, in a
+deterministic order (physical score descending, then join id bytes
+ascending). An admissible upper bound on the stored score prunes whole
+subtrees once the current Nth-best score is known. The bound sums the
+member joins' scores plus the positive scores of all remaining joins in
+the component, applies the run-constant uncertainty propagation, and
+pads by a float-safety margin. Pruning is strict: a subtree whose bound
+equals the threshold is still explored, so score ties reach the unchanged
+id-ascending tie-break. A deterministic node budget fails the run loudly
+rather than returning an incomplete top-N. Every evaluated subset passes
+through the unchanged placement, overlap, and scoring pipeline in join-id
+byte order, so a completed run produces the same assemblies as exhaustive
+enumeration.
 
 The anchor fragment is the one with the least id bytes. Before the final
 shift its page rotation is 0 and its translation is ``(0, 0)``. The join
@@ -30,7 +50,6 @@ do not write a project directory.
 
 from __future__ import annotations
 
-import itertools
 import json
 import math
 import uuid
@@ -65,8 +84,10 @@ from prw.scale import (
 from prw.screening import ScreeningEvent, ScreeningLog
 
 ALGORITHM_NAME = "rigid_assembly_search"
-ALGORITHM_VERSION = "2"
+ALGORITHM_VERSION = "3"
 SCORE_NAME = "join_score_sum_minus_range_penalty"
+SEARCH_STRATEGY = "connected_component_branch_and_bound"
+SEARCH_NODE_BUDGET = 2**21
 _POSITIVE_AREA_MM2 = 1e-8
 _ADMITTED_STATUS = frozenset({"catalogued", "confirmed"})
 _CONTESTED_JOIN = frozenset({"rejected", "rejected-via-ValidationDecision"})
@@ -128,7 +149,7 @@ class AssemblySearch:
         if provenance.algorithm_name != ALGORITHM_NAME:
             raise ValueError("The assembly algorithm is rigid_assembly_search.")
         if provenance.algorithm_version != ALGORITHM_VERSION:
-            raise ValueError("The assembly algorithm version is 2.")
+            raise ValueError("The assembly algorithm version is 3.")
         if provenance.model_hash != ABSENT or provenance.random_seed is not None:
             raise ValueError("An assembly search omits a model and a random seed.")
         parameters = _blob(provenance)
@@ -251,11 +272,13 @@ class AssemblySearchLog:
         AlgorithmRun.create(
             prepared.envelope, status="completed", started_at=recorded_at
         )
+        kept = _kept_assemblies(prepared, completed_id)
+        if kept is None:
+            return self._fail(prepared.envelope, recorded_at)
         screening = tuple(
             self._screening.append(event)
             for event in _screening_events(prepared, completed_id)
         )
-        kept = _kept_assemblies(prepared, completed_id)
         ordered = _rank(kept, prepared.envelope, recorded_at)
         chosen = ordered[: prepared.n]
         run = AlgorithmRun.create(
@@ -582,6 +605,8 @@ def _envelope(
         ],
         "page_origin": "minimum_corner",
         "score": SCORE_NAME,
+        "search_strategy": SEARCH_STRATEGY,
+        "search_node_budget": SEARCH_NODE_BUDGET,
     }
     if outlines:
         cited = tuple(
@@ -659,15 +684,44 @@ def _screening_events(
     return tuple(events)
 
 
-def _subsets(
+def _connected_components(
     joins: Sequence[JoinHypothesis],
 ) -> tuple[tuple[JoinHypothesis, ...], ...]:
-    ordered = tuple(sorted(joins, key=lambda join: join.id.bytes))
-    groups: list[tuple[JoinHypothesis, ...]] = []
-    for size in range(1, len(ordered) + 1):
-        groups.extend(itertools.combinations(ordered, size))
-    groups.sort(key=lambda group: tuple(join.id.bytes for join in group))
-    return tuple(groups)
+    """Group joins into connected components via union-find over fragments.
+
+    Joins in different components can never co-occur in a valid assembly,
+    because pose propagation from one anchor cannot reach across components.
+    Components are ordered by their least join id bytes.
+    """
+    parent: dict[uuid.UUID, uuid.UUID] = {}
+
+    def find(x: uuid.UUID) -> uuid.UUID:
+        root = x
+        while parent[root] != root:
+            root = parent[root]
+        while parent[x] != root:
+            parent[x], x = root, parent[x]
+        return root
+
+    for join in joins:
+        for fragment_id in (join.fragment_a_id, join.fragment_b_id):
+            parent.setdefault(fragment_id, fragment_id)
+        left = find(join.fragment_a_id)
+        right = find(join.fragment_b_id)
+        if left != right:
+            parent[left] = right
+
+    groups: dict[uuid.UUID, list[JoinHypothesis]] = {}
+    for join in joins:
+        root = find(join.fragment_a_id)
+        groups.setdefault(root, []).append(join)
+
+    components = [
+        tuple(sorted(group, key=lambda join: join.id.bytes))
+        for group in groups.values()
+    ]
+    components.sort(key=lambda component: component[0].id.bytes)
+    return tuple(components)
 
 
 def _pose_of(transform: RigidTransform) -> Pose:
@@ -984,7 +1038,30 @@ def _extent(polygons: Mapping[uuid.UUID, tuple[Point, ...]]) -> tuple[float, flo
     return width, height
 
 
-def _kept_assemblies(prepared: _Prepared, run_id: uuid.UUID) -> tuple[_Kept, ...]:
+def _assembly_physical_value(assembly: AssemblyContent) -> float:
+    score = next(
+        item
+        for item in assembly.scores
+        if item.channel == "physical" and item.hypothesis_type == "assembly"
+    )
+    return float(score.value)
+
+
+def _kept_assemblies(
+    prepared: _Prepared, run_id: uuid.UUID
+) -> tuple[_Kept, ...] | None:
+    """Search connected join subsets with depth-first branch-and-bound.
+
+    Returns the kept assemblies, or None when the node budget is exhausted.
+    A None result means the run must fail loudly rather than return an
+    incomplete top-N. Every evaluated subset passes through the unchanged
+    placement, overlap, and scoring pipeline in join-id byte order, so a
+    completed run produces the same assemblies as exhaustive enumeration.
+    """
+    admitted = prepared.admitted
+    if not admitted:
+        return ()
+
     admitted_fragments = tuple(
         sorted(
             (
@@ -995,11 +1072,106 @@ def _kept_assemblies(prepared: _Prepared, run_id: uuid.UUID) -> tuple[_Kept, ...
             key=lambda fragment_id: fragment_id.bytes,
         )
     )
+
+    observations = tuple(
+        prepared.outlines[fragment_id].observation for fragment_id in admitted_fragments
+    )
+    r_run = cited_relative_uncertainty(observations)
+
+    components = _connected_components(admitted)
     kept: list[_Kept] = []
-    for subset in _subsets(prepared.admitted):
+    counter: list[int] = [0]
+
+    for component in components:
+        _search_component(
+            component,
+            prepared,
+            run_id,
+            admitted_fragments,
+            r_run,
+            kept,
+            counter,
+        )
+        if counter[0] > SEARCH_NODE_BUDGET:
+            return None
+
+    return tuple(kept)
+
+
+def _search_component(
+    component: tuple[JoinHypothesis, ...],
+    prepared: _Prepared,
+    run_id: uuid.UUID,
+    admitted_fragments: tuple[uuid.UUID, ...],
+    r_run: float,
+    kept: list[_Kept],
+    counter: list[int],
+) -> None:
+    """Depth-first branch-and-bound over connected subsets of one component.
+
+    The component's joins are sorted by physical score descending, then id
+    bytes ascending. This branch order decides high-value joins first so
+    the top-N threshold rises early. Each connected subset is enumerated
+    exactly once by a rooted DFS with ordered exclusion: a subset whose
+    minimum join in branch order is ``root`` is grown only from joins after
+    ``root``, and at each frontier the branch that includes frontier entry
+    ``i`` permanently excludes entries ``0..i-1`` within that branch.
+
+    An admissible upper bound prunes subtrees whose best possible stored
+    score is strictly below the current Nth-best kept score. The bound is
+    the member joins' score sum plus the positive scores of all remaining
+    joins in the component, propagated by the run-constant uncertainty
+    factor and padded by a float-safety margin. Pruning is strict so score
+    ties reach the unchanged id-ascending tie-break.
+    """
+    joins = tuple(
+        sorted(
+            component,
+            key=lambda join: (-_physical_value(join), join.id.bytes),
+        )
+    )
+    count = len(joins)
+    scores = [_physical_value(join) for join in joins]
+    sum_abs = math.fsum(abs(score) for score in scores)
+
+    suffix_positive: list[float] = [0.0] * (count + 1)
+    for index in range(count - 1, -1, -1):
+        suffix_positive[index] = suffix_positive[index + 1] + max(0.0, scores[index])
+
+    adjacency: dict[uuid.UUID, list[int]] = {}
+    for index, join in enumerate(joins):
+        adjacency.setdefault(join.fragment_a_id, []).append(index)
+        adjacency.setdefault(join.fragment_b_id, []).append(index)
+
+    margin = count * 2**-52 * (sum_abs + 1.0)
+
+    def threshold() -> float:
+        if len(kept) < prepared.n:
+            return -math.inf
+        ordered = sorted(
+            kept,
+            key=lambda item: (
+                -_assembly_physical_value(item.assembly),
+                item.assembly.id.bytes,
+            ),
+        )
+        return _assembly_physical_value(ordered[prepared.n - 1].assembly)
+
+    def bound(current_sum: float, root_index: int) -> float:
+        raw = math.fsum((current_sum, suffix_positive[root_index + 1]))
+        raw = math.nextafter(raw + margin, math.inf)
+        return propagate_physical_score(raw, r_run)
+
+    def evaluate(indices: tuple[int, ...]) -> None:
+        counter[0] += 1
+        if counter[0] > SEARCH_NODE_BUDGET:
+            return
+        subset = tuple(
+            joins[index] for index in sorted(indices, key=lambda i: joins[i].id.bytes)
+        )
         placed = _place_subset(subset, prepared)
         if placed is None:
-            continue
+            return
         shifted = _shift(
             placed,
             {
@@ -1009,9 +1181,62 @@ def _kept_assemblies(prepared: _Prepared, run_id: uuid.UUID) -> tuple[_Kept, ...
         )
         polygons = _polygons(shifted, prepared.outlines)
         if _overlaps(polygons):
-            continue
+            return
         kept.append(_assembly(prepared, subset, shifted, admitted_fragments, run_id))
-    return tuple(kept)
+
+    def extend(
+        current: frozenset[int],
+        vertices: frozenset[uuid.UUID],
+        current_sum: float,
+        root_index: int,
+        forbidden: frozenset[int],
+    ) -> None:
+        if counter[0] > SEARCH_NODE_BUDGET:
+            return
+
+        evaluate(tuple(current))
+        if counter[0] > SEARCH_NODE_BUDGET:
+            return
+
+        if bound(current_sum, root_index) < threshold():
+            return
+
+        candidates: set[int] = set()
+        for vertex in vertices:
+            for index in adjacency.get(vertex, []):
+                if (
+                    index > root_index
+                    and index not in current
+                    and index not in forbidden
+                ):
+                    candidates.add(index)
+
+        ordered_candidates = sorted(
+            candidates, key=lambda i: (-scores[i], joins[i].id.bytes)
+        )
+        for position, index in enumerate(ordered_candidates):
+            join = joins[index]
+            extend(
+                current | {index},
+                vertices | {join.fragment_a_id, join.fragment_b_id},
+                current_sum + scores[index],
+                root_index,
+                forbidden | frozenset(ordered_candidates[:position]),
+            )
+            if counter[0] > SEARCH_NODE_BUDGET:
+                return
+
+    for root_index in range(count):
+        if counter[0] > SEARCH_NODE_BUDGET:
+            return
+        root_join = joins[root_index]
+        extend(
+            frozenset({root_index}),
+            frozenset({root_join.fragment_a_id, root_join.fragment_b_id}),
+            scores[root_index],
+            root_index,
+            frozenset(),
+        )
 
 
 def _assembly(

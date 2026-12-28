@@ -584,7 +584,7 @@ def test_assembly_score_applies_relative_scale_penalty() -> None:
     assert blob["uncertainty_propagation"] == "relative_scale_penalty"
     assert blob["r"] == 0.02
     assert result.assemblies[0].scores[0].value == -0.5 * 1.02
-    assert result.run.provenance.algorithm_version == "2"
+    assert result.run.provenance.algorithm_version == "3"
 
 
 def _with_uncertainty(outline: FragmentOutline, uncertainty: float) -> FragmentOutline:

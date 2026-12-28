@@ -1,0 +1,72 @@
+{
+  "created_utc": "2026-12-28T00:00:00Z",
+  "record": "BenchmarkComparison",
+  "purpose": "Rule 13 comparison for rigid_assembly_search version 3, which replaces the version 2 exhaustive subset enumeration with a component-decomposed depth-first branch-and-bound over connected join subsets. All results are synthetic-fixture results. Q-SCI-15 still blocks any accuracy claim on a real manuscript.",
+  "previous_benchmark_record": "docs/ragged-synthetic-demo.md Measured record (rigid_assembly_search version 2, code_version 5b668f1ffdb78d4fbe5781c09a006038db29ecae)",
+  "fixture": {
+    "name": "ragged synthetic leaf",
+    "generator": "synthetic_tear version 1",
+    "random_seed": 3,
+    "parameter_blob": "{\"edge_erosion\":0.15,\"lighting_variation\":0.25,\"missing_fragment_percentage\":0.0,\"rotation\":0.3}",
+    "label_file_hash": "sha256:a837cb997ea892862275e853fa21c2e0172b34495f56e65ee8a17a6f381d48ac",
+    "admitted_joins": 12,
+    "label": "synthetic"
+  },
+  "accuracy_comparison": {
+    "note": "Version 3 produces identical top-N assemblies to version 2 on this fixture. All accuracy-related measures are unchanged.",
+    "assembly_rank_identical": true,
+    "placement_rmse_mm_version_2": [28.33419097479096, 46.94693565494972, 19.127628841908624, 17.694371869745904],
+    "placement_rmse_mm_version_3": [28.33419097479096, 46.94693565494972, 19.127628841908624, 17.694371869745904],
+    "placement_unplaced_count_version_2": 4,
+    "placement_unplaced_count_version_3": 4,
+    "recall_at_1_version_2": 0.25,
+    "recall_at_1_version_3": 0.25,
+    "recall_at_3_version_2": 0.75,
+    "recall_at_3_version_3": 0.75,
+    "rank_scores_identical": true,
+    "labels_unchanged": true
+  },
+  "performance_comparison": {
+    "note": "Version 2 enumerates all 2^n - 1 nonempty subsets. Version 3 enumerates only connected subsets within each component, with branch-and-bound pruning. The 25-join and 30-join fixtures cannot finish on version 2.",
+    "fixture_25_joins_single_component": {
+      "admitted_joins": 25,
+      "fragments": 26,
+      "version_2_subsets": 33554431,
+      "version_2_estimated_runtime": "hours (extrapolated, not measured to completion)",
+      "version_3_runtime_seconds": 0.106,
+      "version_3_peak_memory_mb": 0.2,
+      "version_3_node_evaluations": "bounded by connected subset count with score-bound pruning"
+    },
+    "fixture_30_joins_3_components": {
+      "admitted_joins": 30,
+      "fragments": 33,
+      "components": 3,
+      "version_2_subsets": 1073741823,
+      "version_2_estimated_runtime": "hours to days (extrapolated, not measured to completion)",
+      "version_3_runtime_seconds": 0.126,
+      "version_3_peak_memory_mb": 0.3,
+      "version_3_node_evaluations": "bounded by per-component connected subset count"
+    },
+    "fixture_ragged_12_joins": {
+      "admitted_joins": 12,
+      "version_2_subsets": 4095,
+      "version_2_runtime": "completes (baseline)",
+      "version_3_runtime": "completes, identical output",
+      "note": "Both versions finish on this fixture. Output is byte-identical except for the algorithm version and parameter hash."
+    }
+  },
+  "search_strategy": {
+    "version_2": "exhaustive enumeration of all 2^n - 1 nonempty subsets via itertools.combinations",
+    "version_3": "connected_component_branch_and_bound: union-find component decomposition, rooted DFS enumeration of connected subsets with ordered exclusion, admissible score upper-bound pruning, deterministic node budget of 2^21 evaluations",
+    "deterministic": true,
+    "random_seed": "absent (both versions)",
+    "model_hash": "absent (both versions)"
+  },
+  "limitations": [
+    "Q-SCI-15 stays open: these are synthetic-fixture results and make no accuracy claim about any real manuscript.",
+    "The worst case remains exponential for adversarial single-component inputs with many tied scores. The deterministic node budget (2^21 evaluations) fails the run loudly instead of hanging or returning an incomplete top-N.",
+    "Q-SCI-08 stays open: no near-duplicate diversity filter is applied, matching version 2 behavior.",
+    "The range penalty against page dimension ranges remains a known limitation of the rigid model, unchanged from version 2."
+  ],
+  "open_questions": ["Q-SCI-08", "Q-SCI-15"]
+}

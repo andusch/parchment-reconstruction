@@ -1111,7 +1111,7 @@ Lighting variation `0.25` is in the generator parameter blob and in the image ha
 
 ## Measured record
 
-The script prints this object on the `record` line when `code_version` is `5b668f1ffdb78d4fbe5781c09a006038db29ecae`. The algorithms are `pairwise_rigid_join` version `2` and `rigid_assembly_search` version `2`. Image files stay in `$DEST/images/` and are not committed.
+The script prints this object on the `record` line when `code_version` is `5b668f1ffdb78d4fbe5781c09a006038db29ecae`. The algorithms are `pairwise_rigid_join` version `2` and `rigid_assembly_search` version `3`. Version 3 replaces the version 2 exhaustive subset enumeration with a component-decomposed depth-first branch-and-bound over connected join subsets. The top-N assemblies, scores, placement RMSE values, and recall numbers are identical to the version 2 record; only the algorithm version and the assembly parameter hash change. Image files stay in `$DEST/images/` and are not committed.
 
 ```json
 {
@@ -1194,10 +1194,10 @@ The script prints this object on the `record` line when `code_version` is `5b668
   "labels_unchanged": true,
   "model_hash": "absent",
   "placement_algorithm_name": "rigid_assembly_search",
-  "placement_algorithm_version": "2",
+  "placement_algorithm_version": "3",
   "placement_n": 2,
   "placement_page_origin": "minimum_corner",
-  "placement_parameter_hash": "sha256:65580cfc213c1a97509e504b848bdd1935d74da9cea46a695d64afee18ba04e1",
+  "placement_parameter_hash": "sha256:76999a159b1415fc0036e65d1cc6bc13209830211b5fb453302140f859ceb7ee",
   "placement_previous_report": "absent",
   "placement_rmse_mm": [
     28.33419097479096,
