@@ -371,16 +371,21 @@ def _point_in_polygon(point: Point, polygon: Sequence[Point]) -> bool:
     return inside
 
 
-def _overlap_area(left: Sequence[Point], right: Sequence[Point]) -> float:
+def _overlap_area(
+    left: Sequence[Point],
+    right: Sequence[Point],
+    cell_mm: float = 0.05,
+) -> float:
     """Return the intersection area of two simple polygons.
 
     Uses grid sampling restricted to the intersection of the two bounding
     boxes. For adjacent fragments the bounding-box intersection is a thin
     strip along the shared boundary, so the sampled cell count is small and
     the estimate is accurate. For stacked fragments the intersection is
-    large and the estimate clearly separates from zero. The grid resolution
-    is chosen so the per-cell area is well below the assembly overlap
-    tolerance.
+    large and the estimate clearly separates from zero. The ``cell_mm``
+    parameter controls the grid resolution: 0.05 mm for assembly-check
+    precision, coarser (0.5 mm) for join-candidate scoring where only the
+    near-zero versus large distinction matters.
     """
     left_ccw = _ccw(left)
     right_ccw = _ccw(right)
@@ -403,12 +408,8 @@ def _overlap_area(left: Sequence[Point], right: Sequence[Point]) -> float:
         return 0.0
     width = int_max_x - int_min_x
     height = int_max_y - int_min_y
-    # Target cell size: 0.05 mm per side gives 0.0025 mm^2 per cell, well
-    # below the 0.01 mm^2 assembly overlap tolerance. Cap the grid at
-    # 512x512 to bound runtime.
-    target_cell_mm = 0.05
-    grid_x = min(512, max(1, math.ceil(width / target_cell_mm)))
-    grid_y = min(512, max(1, math.ceil(height / target_cell_mm)))
+    grid_x = min(256, max(1, math.ceil(width / cell_mm)))
+    grid_y = min(256, max(1, math.ceil(height / cell_mm)))
     cell_width = width / grid_x
     cell_height = height / grid_y
     cell_area = cell_width * cell_height
@@ -646,7 +647,7 @@ def _score_candidate(
     overlap_fraction = 0.0
     if outline_a is not None and outline_b is not None:
         moved_a = tuple(_map_point(rotation, translation, p) for p in outline_a)
-        intersection = _overlap_area(moved_a, outline_b)
+        intersection = _overlap_area(moved_a, outline_b, cell_mm=0.5)
         smaller = min(_area(moved_a), _area(outline_b))
         if smaller > 1e-12:
             overlap_fraction = intersection / smaller
