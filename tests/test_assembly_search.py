@@ -253,7 +253,7 @@ def test_parameter_blob_records_the_score_n_tolerances_and_page_ranges() -> None
     assert assembly.unplaced_fragment_ids == (spare.fragment.id,)
     assert assembly.scores[0].channel == "physical"
     assert assembly.scores[0].hypothesis_type == "assembly"
-    assert assembly.scores[0].value == -0.5
+    assert assembly.scores[0].value == -0.5 + math.log(2.0)
     assert assembly.epistemic_class == "hypothesis"
     pose_row = result.poses[0]
     assert pose_row.to_frame_id == frame.id
@@ -356,7 +356,7 @@ def test_overlap_is_dropped_and_a_disconnected_pair_is_not_inserted() -> None:
     assert len(disconnected.assemblies) == 1
     assert disconnected.assemblies[0].join_ids == (high.id,)
     assert low.id not in disconnected.assemblies[0].join_ids
-    assert disconnected.assemblies[0].scores[0].value == 3.0
+    assert disconnected.assemblies[0].scores[0].value == 3.0 + math.log(2.0)
 
 
 def test_equal_scores_follow_id_bytes_and_both_assemblies_stay() -> None:
@@ -561,7 +561,7 @@ def test_assembly_score_applies_relative_scale_penalty() -> None:
     right = _outline(Fragment.catalogued(project_id=project, label="b"), envelope)
     left = _with_uncertainty(left, 0.1)
     right = _with_uncertainty(right, 0.2)
-    join, pose = _join(left, right, run, envelope, value=-0.5, translation_x=-2.0)
+    join, pose = _join(left, right, run, envelope, value=-2.0, translation_x=-2.0)
     events = StatusStream()
     _mark(events, join)
     page, frame = _page()
@@ -583,8 +583,10 @@ def test_assembly_score_applies_relative_scale_penalty() -> None:
     blob = json.loads(result.run.provenance.parameter_blob)
     assert blob["uncertainty_propagation"] == "relative_scale_penalty"
     assert blob["r"] == 0.02
-    assert result.assemblies[0].scores[0].value == -0.5 * 1.02
-    assert result.run.provenance.algorithm_version == "3"
+    contribution = -2.0 + math.log(2.0)
+    assert contribution < 0.0
+    assert result.assemblies[0].scores[0].value == contribution * 1.02
+    assert result.run.provenance.algorithm_version == "4"
 
 
 def _with_uncertainty(outline: FragmentOutline, uncertainty: float) -> FragmentOutline:

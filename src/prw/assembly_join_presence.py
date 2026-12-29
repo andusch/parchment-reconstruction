@@ -54,7 +54,7 @@ from prw.provenance import AssemblyContent, ProvenanceEnvelope
 from prw.synthetic_tear import require_fixture_destination
 
 _ALGORITHM_NAME = "rigid_assembly_search"
-_ALGORITHM_VERSIONS = frozenset({"2", "3"})
+_ALGORITHM_VERSIONS = frozenset({"2", "3", "4"})
 _NO_PREVIOUS = "No previous end-to-end join-presence report exists."
 _REPORT_DIRECTORY = "assembly_join_presence"
 _REPORT_PREFIX = "assembly-join-presence-"

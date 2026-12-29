@@ -581,7 +581,7 @@ def test_parameter_blob_records_search_strategy() -> None:
     blob = json.loads(result.run.provenance.parameter_blob)
     assert blob["search_strategy"] == "connected_component_branch_and_bound"
     assert blob["search_node_budget"] == SEARCH_NODE_BUDGET
-    assert result.run.provenance.algorithm_version == "3"
+    assert result.run.provenance.algorithm_version == "4"
     assert result.run.provenance.model_hash == "absent"
     content = result.run.provenance.content_mapping()
     assert "random_seed" not in content

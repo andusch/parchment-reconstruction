@@ -2,39 +2,51 @@
 
 Stage 6 in ``docs/ALGORITHM.md`` places admitted pairwise joins in the one
 shared ``page_global_mm`` frame. The implemented algorithm is
-``rigid_assembly_search`` version ``3``. A kept assembly's geometric
-``physical`` score is ``join_score_sum_minus_range_penalty``: the sum of
-the member joins' stored ``physical`` scores minus the millimetres by
-which the shifted width or height falls outside the caller-supplied page
-ranges. Those join scores have already taken the calibration-uncertainty
-formula. That geometric result is ``s_raw``. Each cited source image
-contributes ``r_i = uncertainty_i / pixels_per_mm_i``. The assembly uses
+``rigid_assembly_search`` version ``4``. A kept assembly's geometric
+``physical`` score is ``signed_join_contribution_sum_minus_range_penalty``:
+each member join's stored ``physical`` score ``s`` maps to a signed
+contribution ``c(s) = s - break_even_score``, where the break-even score
+is ``-ln(2)``. The break-even derives from the ``pairwise_rigid_join``
+version ``4`` calibrated candidate threshold ``T = 1.0`` (label
+``mangalia_synthetic_development_v1``): the join score is
+``s = -log1p(total / T)``, so a join whose residual total equals ``T``
+scores exactly ``-log1p(T/T) = -ln(2)``. A join scoring above the
+break-even has below-threshold residual and adds a positive contribution;
+a join scoring below it subtracts. The break-even is a synthetic
+development value, not a validated acceptance cutoff. The assembly raw
+score is ``sum(c(s_j)) - range_penalty(width, height, page)``. Those join
+scores have already taken the calibration-uncertainty formula. That
+geometric result is ``s_raw``. Each cited source image contributes
+``r_i = uncertainty_i / pixels_per_mm_i``. The assembly uses
 ``r = max(r_i)`` over the fragments it cites. The stored score is
-``s_raw * (1 + r)`` when ``s_raw`` is negative, and ``0`` when ``s_raw``
-is ``0``. The blob records ``uncertainty_propagation``
-``relative_scale_penalty``, each cited ``pixels_per_mm``, each cited
-``uncertainty``, and ``r``. The range penalty is a known limitation of
-the rigid model. The score does not recover a historical page size.
+``s_raw * (1 + r)`` when ``s_raw`` is negative, ``0`` when ``s_raw`` is
+``0``, and ``s_raw`` when ``s_raw`` is positive. The blob records
+``uncertainty_propagation`` ``relative_scale_penalty``, each cited
+``pixels_per_mm``, each cited ``uncertainty``, and ``r``. The range
+penalty is a known limitation of the rigid model. The score does not
+recover a historical page size.
 
-Version 3 replaces the version 2 exhaustive subset enumeration with a
-component-decomposed depth-first branch-and-bound over connected join
-subsets. Admitted joins form a graph whose nodes are fragments and whose
-edges are joins. Joins in different connected components can never
-co-occur in a valid assembly, because pose propagation from one anchor
-cannot reach across components. Within each component a rooted depth-
-first search enumerates every connected join subset exactly once, in a
-deterministic order (physical score descending, then join id bytes
-ascending). An admissible upper bound on the stored score prunes whole
-subtrees once the current Nth-best score is known. The bound sums the
-member joins' scores plus the positive scores of all remaining joins in
-the component, applies the run-constant uncertainty propagation, and
-pads by a float-safety margin. Pruning is strict: a subtree whose bound
-equals the threshold is still explored, so score ties reach the unchanged
-id-ascending tie-break. A deterministic node budget fails the run loudly
-rather than returning an incomplete top-N. Every evaluated subset passes
-through the unchanged placement, overlap, and scoring pipeline in join-id
-byte order, so a completed run produces the same assemblies as exhaustive
-enumeration.
+Version 4 replaces the version 3 score ``join_score_sum_minus_range_penalty``,
+which summed non-positive join scores so an extra join could never raise
+the assembly score. Version 3 in turn replaced the version 2 exhaustive
+subset enumeration with a component-decomposed depth-first branch-and-bound
+over connected join subsets. Admitted joins form a graph whose nodes are
+fragments and whose edges are joins. Joins in different connected
+components can never co-occur in a valid assembly, because pose propagation
+from one anchor cannot reach across components. Within each component a
+rooted depth-first search enumerates every connected join subset exactly
+once, in a deterministic order (physical score descending, then join id
+bytes ascending). An admissible upper bound on the stored score prunes
+whole subtrees once the current Nth-best score is known. The bound sums
+the member joins' signed contributions plus the positive contributions of
+all remaining joins in the component, applies the run-constant uncertainty
+propagation, and pads by a float-safety margin. Pruning is strict: a
+subtree whose bound equals the threshold is still explored, so score ties
+reach the unchanged id-ascending tie-break. A deterministic node budget
+fails the run loudly rather than returning an incomplete top-N. Every
+evaluated subset passes through the unchanged placement, overlap, and
+scoring pipeline in join-id byte order, so a completed run produces the
+same assemblies as exhaustive enumeration.
 
 The anchor fragment is the one with the least id bytes. Before the final
 shift its page rotation is 0 and its translation is ``(0, 0)``. The join
@@ -85,10 +97,15 @@ from prw.scale import (
 from prw.screening import ScreeningEvent, ScreeningLog
 
 ALGORITHM_NAME = "rigid_assembly_search"
-ALGORITHM_VERSION = "3"
-SCORE_NAME = "join_score_sum_minus_range_penalty"
+ALGORITHM_VERSION = "4"
+SCORE_NAME = "signed_join_contribution_sum_minus_range_penalty"
 SEARCH_STRATEGY = "connected_component_branch_and_bound"
 SEARCH_NODE_BUDGET = 2**21
+# Break-even score derived from pairwise_rigid_join v4 calibrated candidate
+# threshold T = 1.0 (mangalia_synthetic_development_v1): a join whose
+# residual total equals T scores -log1p(T/T) = -ln(2). Synthetic development
+# value, not a validated acceptance cutoff.
+BREAK_EVEN_SCORE = -math.log(2.0)
 _POSITIVE_AREA_MM2 = 1e-8
 _ADMITTED_STATUS = frozenset({"catalogued", "confirmed"})
 _CONTESTED_JOIN = frozenset({"rejected", "rejected-via-ValidationDecision"})
@@ -150,13 +167,14 @@ class AssemblySearch:
         if provenance.algorithm_name != ALGORITHM_NAME:
             raise ValueError("The assembly algorithm is rigid_assembly_search.")
         if provenance.algorithm_version != ALGORITHM_VERSION:
-            raise ValueError("The assembly algorithm version is 3.")
+            raise ValueError("The assembly algorithm version is 4.")
         if provenance.model_hash != ABSENT or provenance.random_seed is not None:
             raise ValueError("An assembly search omits a model and a random seed.")
         parameters = _blob(provenance)
         if parameters.get("score") != SCORE_NAME:
             raise ValueError(
-                "The parameter blob names join_score_sum_minus_range_penalty."
+                "The parameter blob names "
+                "signed_join_contribution_sum_minus_range_penalty."
             )
         if self.run.assembly_ids != tuple(item.id for item in self.assemblies):
             raise ValueError("The completed run lists the assembly ids in rank order.")
@@ -608,6 +626,12 @@ def _envelope(
         "score": SCORE_NAME,
         "search_strategy": SEARCH_STRATEGY,
         "search_node_budget": SEARCH_NODE_BUDGET,
+        "break_even_score": BREAK_EVEN_SCORE,
+        "break_even_derivation": (
+            "negative_log1p_of_calibrated_candidate_threshold_over_itself"
+        ),
+        "break_even_label": "mangalia_synthetic_development_v1",
+        "contribution_transform": "join_score_minus_break_even",
     }
     if outlines:
         cited = tuple(
@@ -1182,11 +1206,11 @@ def _search_component(
     joins = tuple(
         sorted(
             component,
-            key=lambda join: (-_physical_value(join), join.id.bytes),
+            key=lambda join: (-_signed_contribution(join), join.id.bytes),
         )
     )
     count = len(joins)
-    scores = [_physical_value(join) for join in joins]
+    scores = [_signed_contribution(join) for join in joins]
     sum_abs = _safe_sum_abs(scores)
 
     suffix_positive: list[float] = [0.0] * (count + 1)
@@ -1384,7 +1408,7 @@ def _assembly(
     run_id: uuid.UUID,
 ) -> _Kept:
     ordered_joins = tuple(sorted(subset, key=lambda join: join.id.bytes))
-    score_value = sum(_physical_value(join) for join in ordered_joins)
+    score_value = sum(_signed_contribution(join) for join in ordered_joins)
     width, height = _extent(_polygons(poses, prepared.outlines))
     score_value -= _range_penalty(width, height, prepared.page)
     built: list[tuple[uuid.UUID, RigidTransform]] = []
@@ -1458,6 +1482,19 @@ def _physical_value(join: JoinHypothesis) -> float:
         if item.channel == "physical" and item.hypothesis_type == "join"
     )
     return float(score.value)
+
+
+def _signed_contribution(join: JoinHypothesis) -> float:
+    """Map a join's stored physical score to a signed assembly contribution.
+
+    ``c(s) = s - BREAK_EVEN_SCORE``. A join scoring above the break-even
+    adds a positive contribution; a join scoring below it subtracts. The
+    break-even is ``-ln(2)``, derived from the pairwise_rigid_join v4
+    calibrated candidate threshold ``T = 1.0``
+    (``mangalia_synthetic_development_v1``). It is a synthetic development
+    value, not a validated acceptance cutoff.
+    """
+    return _physical_value(join) - BREAK_EVEN_SCORE
 
 
 def _rank(
