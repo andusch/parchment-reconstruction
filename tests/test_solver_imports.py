@@ -19,10 +19,13 @@ from modulefinder import ModuleFinder
 _SOLVERS = (
     "prw.segment",
     "prw.edge_chord",
+    "prw.edge_arc",
     "prw.pairwise_join",
+    "prw.pairwise_join_v5",
     "prw.join_rank",
     "prw.assembly_rank",
     "prw.assembly_search",
+    "prw.assembly_search_v5",
     "prw.assembly_run",
     "prw.scale",
     "prw.language",
@@ -31,6 +34,7 @@ _SOLVERS = (
 )
 _BANNED = (
     "prw.synthetic_tear",
+    "prw.synthetic_tear_v2",
     "prw.synthetic_line",
     "prw.synthetic_line_geometry",
     "prw.synthetic_language_quality",
@@ -45,6 +49,9 @@ _BANNED = (
     "prw.language_quality",
     "prw.declared_sum_comparison",
     "prw.model_fetch",
+    "prw.pose_aware_metrics",
+    "prw.benchmark_svg",
+    "prw.benchmark_pairwise_v5",
 )
 _RECOGNIZE_BANNED = _BANNED
 _RUNTIME_IMPORTS = """

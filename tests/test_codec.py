@@ -67,6 +67,10 @@ _SKIPPED_MODULES = (
     "prw.codec",
     "prw.synthetic_line",
     "prw.synthetic_tear",
+    "prw.synthetic_tear_v2",
+    "prw.pose_aware_metrics",
+    "prw.benchmark_svg",
+    "prw.benchmark_pairwise_v5",
 )
 
 
