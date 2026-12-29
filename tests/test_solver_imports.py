@@ -31,6 +31,7 @@ _SOLVERS = (
 )
 _BANNED = (
     "prw.synthetic_tear",
+    "prw.synthetic_tear_v2",
     "prw.synthetic_line",
     "prw.synthetic_line_geometry",
     "prw.synthetic_language_quality",
