@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import math
-import resource
 import subprocess
 import sys
 import time
@@ -74,13 +73,52 @@ class _FragmentEntry:
 
 
 def _peak_memory_bytes() -> int:
-    """Return peak RSS in bytes (platform-aware)."""
+    """Return peak RSS in bytes (platform-aware).
+
+    macOS reports ``ru_maxrss`` in bytes; Linux reports kilobytes.
+    Windows has no ``resource`` module, so peak working set size is
+    read from ``GetProcessMemoryInfo`` via ``ctypes``.
+    """
     import platform
 
+    system = platform.system()
+    if system == "Windows":
+        import ctypes
+
+        DWORD = ctypes.c_ulong
+        SIZE_T = ctypes.c_size_t
+
+        class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+            _fields_ = [
+                ("cb", DWORD),
+                ("PageFaultCount", DWORD),
+                ("PeakWorkingSetSize", SIZE_T),
+                ("WorkingSetSize", SIZE_T),
+                ("QuotaPeakPagedPoolUsage", SIZE_T),
+                ("QuotaPagedPoolUsage", SIZE_T),
+                ("QuotaPeakNonPagedPoolUsage", SIZE_T),
+                ("QuotaNonPagedPoolUsage", SIZE_T),
+                ("PagefileUsage", SIZE_T),
+                ("PeakPagefileUsage", SIZE_T),
+            ]
+
+        counters = PROCESS_MEMORY_COUNTERS()
+        counters.cb = ctypes.sizeof(PROCESS_MEMORY_COUNTERS)
+        win_dll = getattr(ctypes, "WinDLL", ctypes.CDLL)
+        psapi = win_dll("psapi", use_last_error=True)
+        kernel32 = win_dll("kernel32", use_last_error=True)
+        process = kernel32.GetCurrentProcess()
+        ok = psapi.GetProcessMemoryInfo(process, ctypes.byref(counters), counters.cb)
+        if not ok:
+            return 0
+        return int(counters.PeakWorkingSetSize)
+
+    import resource
+
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    if platform.system() == "Darwin":
-        return rss
-    return rss * 1024
+    if system == "Darwin":
+        return int(rss)
+    return int(rss * 1024)
 
 
 def _build_fragment_entries(
