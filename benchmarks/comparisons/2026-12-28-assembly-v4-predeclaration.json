@@ -1,0 +1,65 @@
+{
+  "created_utc": "2026-12-28T00:00:00Z",
+  "record": "Predeclaration",
+  "purpose": "Predeclare the rigid_assembly_search version 4 score, every constant in it, the relative placement error definition, and the extra synthetic fixtures before any scoring. All results will be synthetic-fixture results. Q-SCI-15 still blocks any accuracy claim on a real manuscript.",
+  "confirmed_problem": {
+    "fixture": "ragged synthetic leaf, synthetic_tear version 1, random_seed 3",
+    "observation": "pairwise_rigid_join version 4 scores are negative_multiscale_contour_residual (zero or below). rigid_assembly_search version 3 sums them via join_score_sum_minus_range_penalty, so an extra join can never raise the assembly score. Both top assemblies place only 2 of 4 fragments.",
+    "join_scores": [0.0, 0.0, -0.214784182607, -0.214784182607, -0.214784182607, -0.214784182607, -3.913162696495, -3.99183264637, -4.508642167985, -4.508696667681, -4.508818376897, -4.508872914283],
+    "top_assembly_fragment_counts": [2, 2],
+    "confirmed_by": "Running samples/ragged-leaf/run.sh on commit 96352a8 before any edit"
+  },
+  "assembly_score_v4": {
+    "algorithm_name": "rigid_assembly_search",
+    "algorithm_version": "4",
+    "score_name": "signed_join_contribution_sum_minus_range_penalty",
+    "constants": {
+      "break_even_score": -0.6931471805599453,
+      "break_even_derivation": "negative_log1p_of_calibrated_candidate_threshold_over_itself",
+      "break_even_formula": "-log1p(T/T) = -ln(2) where T = calibrated_candidate_threshold = 1.0",
+      "break_even_label": "mangalia_synthetic_development_v1 (inherited from pairwise_rigid_join v4); synthetic development value, not a validated acceptance cutoff",
+      "contribution_transform": "join_score_minus_break_even",
+      "contribution_formula": "c(s) = s - break_even_score = s + ln(2)"
+    },
+    "raw_score_formula": "sum(c(s_j) for each member join j) - range_penalty(width, height, page)",
+    "stored_score_formula": "propagate_physical_score(s_raw, r) — unchanged from version 3 (negative: s_raw * (1+r); zero: 0; positive: unchanged)",
+    "unchanged_from_v3": [
+      "overlap rejection",
+      "cycle consistency",
+      "range penalty",
+      "uncertainty propagation (relative_scale_penalty)",
+      "unplaced records",
+      "contested handling",
+      "branch-and-bound search strategy (connected_component_branch_and_bound)",
+      "node budget (2^21 evaluations)",
+      "stored pairwise join scores"
+    ],
+    "bound_admissibility": "The upper bound sums member contributions plus max(0, c_j) for all remaining joins in the component, applies run-constant uncertainty propagation, and pads by a float-safety margin. Range penalty is always >= 0 so omitting it only overestimates. propagate_physical_score is monotonic non-decreasing. The bound stays admissible."
+  },
+  "relative_placement_error": {
+    "metric_name": "relative_placement_error",
+    "unit": "root-mean-square error in page millimetres",
+    "definition": "The anchor fragment is the placed fragment with the least fragment id bytes. One rigid transform (rotation and translation only, no scale, no reflection) maps the assembly's placed pose of the anchor fragment onto that fragment's frozen kind: placement label. That same transform is applied to every other placed fragment's pose, and RMSE between aligned predicted landmarks and label landmarks is reported for each other placed fragment. An assembly with one placed fragment has no value.",
+    "evaluation_only": true,
+    "cli_command": false,
+    "existing_placement_error_unchanged": true
+  },
+  "extra_fixtures": {
+    "generator": "synthetic_tear version 1",
+    "base_parameters": {
+      "edge_erosion": 0.15,
+      "lighting_variation": 0.25,
+      "rotation": 0.3,
+      "missing_fragment_percentage": 0.0
+    },
+    "frozen_fixture_seed": 3,
+    "extra_seeds_same_parameters": [4, 5, 6, 7, 8],
+    "missing_fragment_fixture": {
+      "random_seed": 9,
+      "missing_fragment_percentage": 0.25,
+      "note": "Omits 1 of 4 pieces (floor(0.25 * 4) = 1). Other parameters unchanged."
+    },
+    "label": "synthetic"
+  },
+  "revision_policy": "These declarations are frozen before scoring. If revision is required, the first result stays in the record with the reason."
+}
