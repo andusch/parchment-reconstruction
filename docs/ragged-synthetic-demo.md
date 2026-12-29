@@ -1563,9 +1563,9 @@ Placement error at N=2 lists four scored RMSE values in report order: `19.127628
 
 The deformation model is `rigid_only`. `warp_shrinkage_limitation` is `no_validated_deformation_model`. Texture, ink, and photometric evidence are unavailable from the current inputs. [Q-SCI-03](ALGORITHM.md#q-sci-03), [Q-SCI-20](ALGORITHM.md#q-sci-20), and the [Q-SCI-15](EVALUATION.md#q-sci-15) accuracy-claim block stay open. These are synthetic-fixture results, not real-manuscript accuracy.
 
-## Measured record
+## Previous measured record (assembly version 3)
 
-The script prints this object on the `record` line when `code_version` is `5b668f1ffdb78d4fbe5781c09a006038db29ecae`. The current algorithms are `fragment_outline` version `2`, `pairwise_rigid_join` version `4`, and `rigid_assembly_search` version `3`. The join-version-2 and join-version-3 objects are preserved above. The full comparison is [Mangalia damage matrix](../benchmarks/comparisons/2026-12-28-mangalia-damage-matrix.json). Image files stay in `$DEST/images/` and are not committed.
+The script prints this object on the `record` line when `code_version` is `5b668f1ffdb78d4fbe5781c09a006038db29ecae`. The algorithms were `fragment_outline` version `2`, `pairwise_rigid_join` version `4`, and `rigid_assembly_search` version `3`. The join-version-2 and join-version-3 objects are preserved above. The full comparison is [Mangalia damage matrix](../benchmarks/comparisons/2026-12-28-mangalia-damage-matrix.json). Image files stay in `$DEST/images/` and are not committed.
 
 ```json
 {
@@ -1765,12 +1765,224 @@ The script prints this object on the `record` line when `code_version` is `5b668
 }
 ```
 
-## Reading the current record
+## Reading the assembly version 3 record
 
 Join recall at 1 is `0.25` in join versions 2, 3, and 4. Join recall at 3 is `0.75` in version 2, `0.5` in version 3, and `0.75` in version 4 on this frozen synthetic fixture. Version 4 stores each final score rounded to 12 decimal places through the `decimal_places_12` parameter. This removes the one-unit floating-point difference that Ubuntu CI exposed in version 3 before content IDs are computed. Values that straddle a decimal rounding boundary can still differ.
 
 Quantization creates exact ties. Content-derived IDs then determine tie order, so the version 4 ranking differs from both earlier rankings. The return of recall at 3 to `0.75` is not an accuracy-improvement claim. Labels, K values, fixture parameters, and the twelve-candidate census were not changed to tune the result. Rank 1 is the pair `486d4093-d4a4-5cb2-88e2-8e0987316ed5` and `f42a0d5c-25a4-5358-8d70-d1619f920839`, with score `0.0`. It is a frozen synthetic join and remains a hypothesis, not truth.
 
 The version 4 rank parameter hash is `sha256:534783022c1841dead7c05d809da49d2975cfe17af9c43628caed5be6e5ed525`. The placement parameter hash is `sha256:af8934e17205fd25d6210a1c563ef6d0bc978ac47388fc0b9df5e9c38e8f3c9d`. Placement RMSE values in report order are `19.127628841908624`, `17.694371869745904`, `28.33419097479096`, and `46.94693565494972` page millimetres. These are the same four values as the earlier records in a different assembly order. Four rows are `unplaced` and carry no RMSE. The assembly scores are `-4.304478966144501` and `-4.391015911007`. The PR #86 assembly search remains version `3`.
+
+The deformation model is `rigid_only`. `warp_shrinkage_limitation` is `no_validated_deformation_model`. Texture, ink, and photometric evidence are unavailable from the current inputs. [Q-SCI-03](ALGORITHM.md#q-sci-03), [Q-SCI-20](ALGORITHM.md#q-sci-20), and the [Q-SCI-15](EVALUATION.md#q-sci-15) accuracy-claim block stay open. These are synthetic-fixture results, not real-manuscript accuracy.
+
+## Measured record
+
+The script prints this object on the `record` line when `code_version` is `5b668f1ffdb78d4fbe5781c09a006038db29ecae`. The current algorithms are `fragment_outline` version `2`, `pairwise_rigid_join` version `4`, and `rigid_assembly_search` version `4`. The assembly-version-3 object is preserved above. The full comparison is [assembly v4 comparison](../benchmarks/comparisons/2026-12-28-assembly-v4.json). Image files stay in `$DEST/images/` and are not committed.
+
+```json
+{
+  "assembly_rank": [
+    {
+      "channel": "physical",
+      "epistemic_class": "hypothesis",
+      "fixture_fragment_ids": [
+        "96ec4566-67eb-5ba6-be11-29b71e58fd06",
+        "a739e88b-81cd-5678-a266-4b8fb4fe6b9c"
+      ],
+      "score": -3.5420170675285605
+    },
+    {
+      "channel": "physical",
+      "epistemic_class": "hypothesis",
+      "fixture_fragment_ids": [
+        "486d4093-d4a4-5cb2-88e2-8e0987316ed5",
+        "f42a0d5c-25a4-5358-8d70-d1619f920839"
+      ],
+      "score": -3.62855401239106
+    }
+  ],
+  "chord_count_at_minimum_0": {
+    "486d4093-d4a4-5cb2-88e2-8e0987316ed5": 112,
+    "96ec4566-67eb-5ba6-be11-29b71e58fd06": 106,
+    "a739e88b-81cd-5678-a266-4b8fb4fe6b9c": 107,
+    "f42a0d5c-25a4-5358-8d70-d1619f920839": 112
+  },
+  "decoder_name": "synthetic_uncompressed_tiff",
+  "decoder_version": "1",
+  "generator_algorithm_name": "synthetic_tear",
+  "generator_algorithm_version": "1",
+  "generator_parameter_blob": "{\"edge_erosion\":0.15,\"lighting_variation\":0.25,\"missing_fragment_percentage\":0.0,\"rotation\":0.3}",
+  "generator_parameter_hash": "sha256:fb1cae07ef9d8c8558acd9bec77a8c3ede97637785567ff6c48fdfaa567c86cb",
+  "images": [
+    {
+      "byte_length": 14122,
+      "content_hash": "sha256:734beb89077706044883ae7e1d1d9954caf4e49b3fc926946bd7366d8764f267",
+      "height": 140,
+      "name": "page.tif",
+      "role": "page",
+      "width": 100
+    },
+    {
+      "byte_length": 3710,
+      "content_hash": "sha256:2b90816cb6d6286d67deb05effea388328e0af6404cd49696537a70052937a17",
+      "height": 69,
+      "name": "fragment-96ec4566-67eb-5ba6-be11-29b71e58fd06.tif",
+      "role": "fragment",
+      "width": 52
+    },
+    {
+      "byte_length": 4042,
+      "content_hash": "sha256:033220bd0a9831b373c5f39082e760a6ac6f044bee7e2fc82430bd57072bde4d",
+      "height": 70,
+      "name": "fragment-f42a0d5c-25a4-5358-8d70-d1619f920839.tif",
+      "role": "fragment",
+      "width": 56
+    },
+    {
+      "byte_length": 3658,
+      "content_hash": "sha256:40958b854251051de241547ac134c44c261dbfc88bab20233d55f5e9ddc0fb1c",
+      "height": 68,
+      "name": "fragment-a739e88b-81cd-5678-a266-4b8fb4fe6b9c.tif",
+      "role": "fragment",
+      "width": 52
+    },
+    {
+      "byte_length": 3986,
+      "content_hash": "sha256:e8456c78fc6fefa9da11f83d068a359df34cf75908b5dc266718806f9545a96c",
+      "height": 69,
+      "name": "fragment-486d4093-d4a4-5cb2-88e2-8e0987316ed5.tif",
+      "role": "fragment",
+      "width": 56
+    }
+  ],
+  "join_count": 12,
+  "label_file_hash": "sha256:a837cb997ea892862275e853fa21c2e0172b34495f56e65ee8a17a6f381d48ac",
+  "labels_unchanged": true,
+  "model_hash": "absent",
+  "placement_algorithm_name": "rigid_assembly_search",
+  "placement_algorithm_version": "4",
+  "placement_n": 2,
+  "placement_page_origin": "minimum_corner",
+  "placement_parameter_hash": "sha256:d1ad6738c25046a47ec0dc35f275a63edfdfe4d1ec514039cf194ef9f8b5a00c",
+  "placement_previous_report": "absent",
+  "placement_rmse_mm": [
+    19.127628841908624,
+    17.694371869745904,
+    28.33419097479096,
+    46.94693565494972
+  ],
+  "placement_scored_assemblies": [
+    {
+      "fixture_fragment_ids": [
+        "96ec4566-67eb-5ba6-be11-29b71e58fd06",
+        "a739e88b-81cd-5678-a266-4b8fb4fe6b9c"
+      ],
+      "frozen_join": true,
+      "rmse_mm": [
+        19.127628841908624,
+        17.694371869745904
+      ]
+    },
+    {
+      "fixture_fragment_ids": [
+        "486d4093-d4a4-5cb2-88e2-8e0987316ed5",
+        "f42a0d5c-25a4-5358-8d70-d1619f920839"
+      ],
+      "frozen_join": true,
+      "rmse_mm": [
+        28.33419097479096,
+        46.94693565494972
+      ]
+    }
+  ],
+  "placement_scored_pairs_are_frozen_joins": true,
+  "placement_unplaced_count": 4,
+  "random_seed": 3,
+  "rank_1_fixture_fragment_ids": [
+    "486d4093-d4a4-5cb2-88e2-8e0987316ed5",
+    "f42a0d5c-25a4-5358-8d70-d1619f920839"
+  ],
+  "rank_1_is_frozen_join": true,
+  "rank_1_score": 0.0,
+  "rank_algorithm_name": "pairwise_rigid_join",
+  "rank_algorithm_version": "4",
+  "rank_channel": "physical",
+  "rank_epistemic_class": "hypothesis",
+  "rank_parameter_hash": "sha256:534783022c1841dead7c05d809da49d2975cfe17af9c43628caed5be6e5ed525",
+  "rank_scores": [
+    0.0,
+    0.0,
+    -0.214784182607,
+    -0.214784182607,
+    -0.214784182607,
+    -0.214784182607,
+    -3.913162696495,
+    -3.99183264637,
+    -4.508642167985,
+    -4.508696667681,
+    -4.508818376897,
+    -4.508872914283
+  ],
+  "recall_algorithm_name": "pairwise_rigid_join",
+  "recall_algorithm_version": "4",
+  "recall_at_1": 0.25,
+  "recall_at_1_is_1": false,
+  "recall_at_1_previous_report": "absent",
+  "recall_at_1_status": [
+    {
+      "id": "6f5b0df5-3e56-5028-b283-e22aa0009db3",
+      "status": "absent"
+    },
+    {
+      "id": "719df390-2c7b-5e85-a27b-6419e6187ba7",
+      "status": "present"
+    },
+    {
+      "id": "8f61ea40-e4e9-509e-a6ed-48fdd2d0064e",
+      "status": "absent"
+    },
+    {
+      "id": "c4a29850-b170-575b-80f1-57049eb67782",
+      "status": "absent"
+    }
+  ],
+  "recall_at_3": 0.75,
+  "recall_at_3_previous_report": "join-recall-0001.json",
+  "recall_at_3_status": [
+    {
+      "id": "6f5b0df5-3e56-5028-b283-e22aa0009db3",
+      "status": "present"
+    },
+    {
+      "id": "719df390-2c7b-5e85-a27b-6419e6187ba7",
+      "status": "present"
+    },
+    {
+      "id": "8f61ea40-e4e9-509e-a6ed-48fdd2d0064e",
+      "status": "present"
+    },
+    {
+      "id": "c4a29850-b170-575b-80f1-57049eb67782",
+      "status": "absent"
+    }
+  ],
+  "recall_parameter_hash": "sha256:534783022c1841dead7c05d809da49d2975cfe17af9c43628caed5be6e5ed525",
+  "score_name": "negative_multiscale_contour_residual",
+  "surviving_chord_mm": {
+    "486d4093-d4a4-5cb2-88e2-8e0987316ed5": 15.0,
+    "96ec4566-67eb-5ba6-be11-29b71e58fd06": 16.0,
+    "a739e88b-81cd-5678-a266-4b8fb4fe6b9c": 16.0,
+    "f42a0d5c-25a4-5358-8d70-d1619f920839": 15.0
+  }
+}
+```
+
+## Reading the current record
+
+Join recall at 1 is `0.25` and join recall at 3 is `0.75` on this frozen synthetic fixture, unchanged from the assembly version 3 record. The join scores and ranking are identical because `pairwise_rigid_join` version 4 is unchanged. The assembly score changed from `join_score_sum_minus_range_penalty` to `signed_join_contribution_sum_minus_range_penalty`: each member join's stored physical score `s` maps to a signed contribution `c(s) = s + ln(2)`, where the break-even `-ln(2)` derives from the pairwise join calibrated candidate threshold `T = 1.0` (label `mangalia_synthetic_development_v1`, a synthetic development value, not a validated acceptance cutoff).
+
+The top two assemblies still place only 2 of 4 fragments. The cause is not the assembly scoring. Each fragment pair has two candidate joins: a high-scoring join (score `0.0` or `-0.21`) whose pose is near-identity (translation about `(0, 0)`), and a low-scoring join (score `-3.9` to `-4.5`) whose pose separates the fragments by a large translation. The near-identity poses cause positive overlap area when combined, so the assembly search rejects them. The low-scoring poses avoid overlap but align contours poorly. The join pose evidence is `compatibility_exterior_seat`; refining those poses is a separate `pairwise_rigid_join` version 5 change.
+
+Placement RMSE values in report order are `19.127628841908624`, `17.694371869745904`, `28.33419097479096`, and `46.94693565494972` page millimetres, unchanged from assembly version 3. The assembly scores are `-3.5420170675285605` and `-3.62855401239106`. Four rows are `unplaced` and carry no RMSE.
 
 The deformation model is `rigid_only`. `warp_shrinkage_limitation` is `no_validated_deformation_model`. Texture, ink, and photometric evidence are unavailable from the current inputs. [Q-SCI-03](ALGORITHM.md#q-sci-03), [Q-SCI-20](ALGORITHM.md#q-sci-20), and the [Q-SCI-15](EVALUATION.md#q-sci-15) accuracy-claim block stay open. These are synthetic-fixture results, not real-manuscript accuracy.

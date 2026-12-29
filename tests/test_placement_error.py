@@ -613,8 +613,11 @@ def test_relative_error_nonzero_for_wrong_assembly(tmp_path: Path) -> None:
     poses: list[RigidTransform] = []
     polygons: dict[uuid.UUID, tuple[Point, ...]] = {}
     correspondence: dict[uuid.UUID, uuid.UUID] = {}
+    # Deterministic ids: the anchor (least id bytes) is the correctly placed
+    # fragment, so the 5mm offset on the others survives anchor alignment.
+    project_ids = [uuid.UUID(int=1), uuid.UUID(int=2), uuid.UUID(int=3)]
     for index, label in enumerate(leaf.placements[:3]):
-        project_id = uuid.uuid4()
+        project_id = project_ids[index]
         if index == 0:
             # Anchor: placed exactly at its label.
             pose = _pose(
