@@ -102,6 +102,12 @@ Each metric has a unit and a limit on what it means. No target threshold is set.
 - **Unit.** Root-mean-square error, in page millimetres, between placed fragment landmarks and the generator's landmarks, on synthetic tears.
 - **Does not measure.** Error on warped or shrunken real parchment. See [Q-SCI-03](ALGORITHM.md#q-sci-03) and [Q-SCI-20](ALGORITHM.md#q-sci-20).
 
+### Relative placement error
+
+- **Unit.** Root-mean-square error, in page millimetres, between placed fragment landmarks after one aligning rigid transform and the generator's landmarks, on synthetic tears.
+- **Definition.** The anchor fragment is the placed fragment with the least fragment id bytes (the same anchor rule as the assembly search). One rigid transform (rotation and translation only, no scale, no reflection) maps the assembly's placed pose of the anchor fragment onto that fragment's frozen `kind: placement` label. That same transform is applied to every other placed fragment's pose, and the RMSE between the aligned predicted landmarks and the label landmarks is reported for each other placed fragment. An assembly with one placed fragment has no value.
+- **Does not measure.** The global page offset and rotation. The existing placement-error metric keeps those and stays unchanged. This metric isolates internal relative placement consistency. It does not measure error on warped or shrunken real parchment. See [Q-SCI-03](ALGORITHM.md#q-sci-03) and [Q-SCI-20](ALGORITHM.md#q-sci-20).
+
 ### Character error rate
 
 - **Unit.** Character error rate after the Unicode policy in [Q-SCI-16](#q-sci-16), frozen before any reportable run.

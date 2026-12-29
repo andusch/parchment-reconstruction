@@ -6,6 +6,8 @@ import math
 import uuid
 from pathlib import Path
 
+import pytest
+
 from prw.assemblies import placement_pose
 from prw.frames import CoordinateFrame
 from prw.identity import ABSENT, hash_value
@@ -476,7 +478,7 @@ def test_search_does_not_reference_placement_error() -> None:
         and value.__module__ == placement_error.__name__
         and not name.startswith("_")
     ]
-    assert public == ["write_placement_error"]
+    assert public == ["write_placement_error", "write_relative_placement_error"]
     defined = [
         name
         for name, value in vars(placement_error).items()
@@ -486,3 +488,217 @@ def test_search_does_not_reference_placement_error() -> None:
         "choose" not in name and "best" not in name and "threshold" not in name
         for name in defined
     )
+
+
+# --- Relative placement error tests ---
+
+
+def _v4_envelope() -> ProvenanceEnvelope:
+    return ProvenanceEnvelope.create(
+        source_hashes=(hash_value(b"fixture-source"),),
+        parameters={
+            "page_origin": "minimum_corner",
+            "score": "signed_join_contribution_sum_minus_range_penalty",
+        },
+        algorithm_name="rigid_assembly_search",
+        algorithm_version="4",
+        code_version=_CODE,
+        decoder_name="tiff",
+        decoder_version="1",
+    )
+
+
+def test_relative_error_zero_for_correct_assembly_under_global_shift(
+    tmp_path: Path,
+) -> None:
+    """A correct assembly under any global shift/rotation has ~0 relative error.
+
+    The assembly places fragments at the label poses composed with one global
+    rigid transform. After anchor alignment, every other fragment lands on its
+    label, so relative RMSE is about 0.
+    """
+    from prw.placement_error import write_relative_placement_error
+
+    benchmarks = tmp_path / "benchmarks"
+    images = tmp_path / "images"
+    leaf = generate_synthetic_leaf(
+        benchmarks,
+        images_dir=images,
+        missing_fragment_percentage=0.0,
+        edge_erosion=0.1,
+        rotation=0.2,
+        lighting_variation=0.0,
+        random_seed=7,
+        code_version=_CODE,
+    )
+    assert len(leaf.placements) >= 2
+    envelope = _v4_envelope()
+    local, page = _frames()
+
+    # Global shift applied to the whole assembly.
+    global_rotation = 0.5
+    global_tx = 30.0
+    global_ty = -17.0
+
+    def _shifted(pose: Pose) -> Pose:
+        """Compose the global transform with a label pose."""
+        gr, gx, gy = global_rotation, global_tx, global_ty
+        r, x, y = pose
+        cosine = math.cos(gr)
+        sine = math.sin(gr)
+        return (
+            gr + r,
+            cosine * x - sine * y + gx,
+            sine * x + cosine * y + gy,
+        )
+
+    placements: list[tuple[uuid.UUID, RigidTransform]] = []
+    poses: list[RigidTransform] = []
+    polygons: dict[uuid.UUID, tuple[Point, ...]] = {}
+    correspondence: dict[uuid.UUID, uuid.UUID] = {}
+    for label in leaf.placements[:3]:
+        project_id = uuid.uuid4()
+        label_pose = (
+            label.rotation_radians,
+            label.translation_x,
+            label.translation_y,
+        )
+        shifted = _shifted(label_pose)
+        pose = _pose(local, page, envelope, shifted[0], shifted[1], shifted[2])
+        placements.append((project_id, pose))
+        poses.append(pose)
+        polygons[project_id] = _MATCHED
+        correspondence[project_id] = label.fragment_id
+
+    assembly = _assembly(envelope, page.id, tuple(placements))
+    result = write_relative_placement_error(
+        benchmarks,
+        envelope=envelope,
+        ranked_assemblies=(assembly,),
+        poses=tuple(poses),
+        polygons=polygons,
+        n=1,
+        correspondence=correspondence,
+    )
+    body = json.loads(result.read_bytes())
+    assert body["metric"] == "relative_placement_error"
+    scored = [row for row in body["error_list"] if row["status"] == "scored"]
+    # 3 placed fragments, anchor excluded, so 2 scored rows.
+    assert len(scored) == 2
+    for row in scored:
+        assert row["rmse_mm"] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_relative_error_nonzero_for_wrong_assembly(tmp_path: Path) -> None:
+    """A wrong relative placement has nonzero relative error after alignment."""
+    from prw.placement_error import write_relative_placement_error
+
+    benchmarks = tmp_path / "benchmarks"
+    images = tmp_path / "images"
+    leaf = generate_synthetic_leaf(
+        benchmarks,
+        images_dir=images,
+        missing_fragment_percentage=0.0,
+        edge_erosion=0.1,
+        rotation=0.2,
+        lighting_variation=0.0,
+        random_seed=7,
+        code_version=_CODE,
+    )
+    assert len(leaf.placements) >= 2
+    envelope = _v4_envelope()
+    local, page = _frames()
+
+    placements: list[tuple[uuid.UUID, RigidTransform]] = []
+    poses: list[RigidTransform] = []
+    polygons: dict[uuid.UUID, tuple[Point, ...]] = {}
+    correspondence: dict[uuid.UUID, uuid.UUID] = {}
+    # Deterministic ids: the anchor (least id bytes) is the correctly placed
+    # fragment, so the 5mm offset on the others survives anchor alignment.
+    project_ids = [uuid.UUID(int=1), uuid.UUID(int=2), uuid.UUID(int=3)]
+    for index, label in enumerate(leaf.placements[:3]):
+        project_id = project_ids[index]
+        if index == 0:
+            # Anchor: placed exactly at its label.
+            pose = _pose(
+                local,
+                page,
+                envelope,
+                label.rotation_radians,
+                label.translation_x,
+                label.translation_y,
+            )
+        else:
+            # Wrong: offset by 5mm from the label.
+            pose = _pose(
+                local,
+                page,
+                envelope,
+                label.rotation_radians,
+                label.translation_x + 5.0,
+                label.translation_y,
+            )
+        placements.append((project_id, pose))
+        poses.append(pose)
+        polygons[project_id] = _MATCHED
+        correspondence[project_id] = label.fragment_id
+
+    assembly = _assembly(envelope, page.id, tuple(placements))
+    result = write_relative_placement_error(
+        benchmarks,
+        envelope=envelope,
+        ranked_assemblies=(assembly,),
+        poses=tuple(poses),
+        polygons=polygons,
+        n=1,
+        correspondence=correspondence,
+    )
+    body = json.loads(result.read_bytes())
+    scored = [row for row in body["error_list"] if row["status"] == "scored"]
+    assert len(scored) == 2
+    for row in scored:
+        assert row["rmse_mm"] > 1.0
+
+
+def test_relative_error_no_value_for_single_placed_fragment(tmp_path: Path) -> None:
+    """An assembly with one placed fragment has no relative error value."""
+    from prw.placement_error import write_relative_placement_error
+
+    benchmarks = tmp_path / "benchmarks"
+    images = tmp_path / "images"
+    leaf = generate_synthetic_leaf(
+        benchmarks,
+        images_dir=images,
+        missing_fragment_percentage=0.0,
+        edge_erosion=0.1,
+        rotation=0.2,
+        lighting_variation=0.0,
+        random_seed=7,
+        code_version=_CODE,
+    )
+    envelope = _v4_envelope()
+    local, page = _frames()
+    label = leaf.placements[0]
+    project_id = uuid.uuid4()
+    pose = _pose(
+        local,
+        page,
+        envelope,
+        label.rotation_radians,
+        label.translation_x,
+        label.translation_y,
+    )
+    assembly = _assembly(envelope, page.id, ((project_id, pose),))
+    result = write_relative_placement_error(
+        benchmarks,
+        envelope=envelope,
+        ranked_assemblies=(assembly,),
+        poses=(pose,),
+        polygons={project_id: _MATCHED},
+        n=1,
+        correspondence={project_id: label.fragment_id},
+    )
+    body = json.loads(result.read_bytes())
+    assert len(body["error_list"]) == 1
+    assert body["error_list"][0]["status"] == "single_placed_fragment"
+    assert "rmse_mm" not in body["error_list"][0]

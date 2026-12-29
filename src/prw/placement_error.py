@@ -32,10 +32,10 @@ with no placement label, or an unplaced fragment is listed with no error
 number. A polygon with no vertices refuses that fragment and writes no
 error number for it. The module does not write 0 for those rows.
 
-The report copies algorithm name ``rigid_assembly_search``, version ``2``
-or ``3``, the parameter hash, ``code_version``, ``model_hash`` ``absent``,
-the source hashes, and the absence of ``random_seed`` from the cited
-assembly envelope.
+The report copies algorithm name ``rigid_assembly_search``, version ``2``,
+``3``, or ``4``, the parameter hash, ``code_version``, ``model_hash``
+``absent``, the source hashes, and the absence of ``random_seed`` from the
+cited assembly envelope.
 It names the page-origin rule recorded on that envelope. It does not invent
 a second envelope. The freeze identifier is the ``sha256:`` digest of the
 label-file bytes. Join rows and page rows are not scored. The writer does
@@ -57,7 +57,7 @@ from prw.provenance import AssemblyContent, ProvenanceEnvelope
 from prw.synthetic_tear import _place, require_fixture_destination
 
 _ALGORITHM_NAME = "rigid_assembly_search"
-_ALGORITHM_VERSIONS = frozenset({"2", "3"})
+_ALGORITHM_VERSIONS = frozenset({"2", "3", "4"})
 _NO_PREVIOUS = "No previous placement-error report exists."
 _REPORT_DIRECTORY = "placement_error"
 _REPORT_PREFIX = "placement-error-"
@@ -482,13 +482,13 @@ def _unscored(ranked: Sequence[AssemblyContent]) -> list[dict[str, str]]:
     ]
 
 
-def _previous_report(report_dir: Path) -> Path | None:
+def _previous_report(report_dir: Path, *, prefix: str = _REPORT_PREFIX) -> Path | None:
     if not report_dir.is_dir():
         return None
     reports = sorted(
         path
         for path in report_dir.iterdir()
-        if path.is_file() and _report_index(path.name) is not None
+        if path.is_file() and _report_index(path.name, prefix=prefix) is not None
     )
     if not reports:
         return None
@@ -534,27 +534,286 @@ def _copied_error(value: object) -> dict[str, Any]:
     return entry
 
 
-def _report_index(name: str) -> int | None:
-    if not name.startswith(_REPORT_PREFIX) or not name.endswith(".json"):
+def _report_index(name: str, *, prefix: str = _REPORT_PREFIX) -> int | None:
+    if not name.startswith(prefix) or not name.endswith(".json"):
         return None
-    suffix = name[len(_REPORT_PREFIX) : -len(".json")]
+    suffix = name[len(prefix) : -len(".json")]
     if len(suffix) != 4 or not suffix.isdecimal():
         return None
     return int(suffix)
 
 
-def _next_index(report_dir: Path) -> int:
+def _next_index(report_dir: Path, *, prefix: str = _REPORT_PREFIX) -> int:
     if not report_dir.is_dir():
         return 1
     indexes = [
         index
         for path in report_dir.iterdir()
-        if (index := _report_index(path.name)) is not None
+        if (index := _report_index(path.name, prefix=prefix)) is not None
     ]
     if not indexes:
         return 1
     return max(indexes) + 1
 
 
-def _report_name(index: int) -> str:
-    return f"{_REPORT_PREFIX}{index:04d}.json"
+def _report_name(index: int, *, prefix: str = _REPORT_PREFIX) -> str:
+    return f"{prefix}{index:04d}.json"
+
+
+# --- Relative placement error (evaluation-only, no CLI command) ---
+
+_RELATIVE_REPORT_DIRECTORY = "relative_placement_error"
+_RELATIVE_REPORT_PREFIX = "relative-placement-error-"
+_RELATIVE_METRIC = "relative_placement_error"
+_RELATIVE_UNIT = "root-mean-square error in page millimetres after anchor alignment"
+_NO_RELATIVE_VALUE = "no_relative_value"
+_SINGLE_PLACED = "single_placed_fragment"
+
+
+def _pose_compose(
+    left: tuple[float, float, float],
+    right: tuple[float, float, float],
+) -> tuple[float, float, float]:
+    """Return ``left ∘ right``: apply ``right`` first, then ``left``."""
+    left_rotation, left_x, left_y = left
+    right_rotation, right_x, right_y = right
+    cosine = math.cos(left_rotation)
+    sine = math.sin(left_rotation)
+    return (
+        _wrap_angle(left_rotation + right_rotation),
+        cosine * right_x - sine * right_y + left_x,
+        sine * right_x + cosine * right_y + left_y,
+    )
+
+
+def _pose_invert(pose: tuple[float, float, float]) -> tuple[float, float, float]:
+    """Return the inverse of a rigid pose ``(rotation, tx, ty)``."""
+    rotation, tx, ty = pose
+    cosine = math.cos(rotation)
+    sine = math.sin(rotation)
+    return (
+        _wrap_angle(-rotation),
+        -(cosine * tx + sine * ty),
+        -(-sine * tx + cosine * ty),
+    )
+
+
+def _wrap_angle(radians: float) -> float:
+    return math.atan2(math.sin(radians), math.cos(radians))
+
+
+def write_relative_placement_error(
+    benchmarks_dir: Path,
+    *,
+    envelope: ProvenanceEnvelope,
+    ranked_assemblies: Sequence[AssemblyContent],
+    poses: Sequence[RigidTransform],
+    polygons: Mapping[uuid.UUID, Sequence[object]],
+    n: int,
+    correspondence: Mapping[uuid.UUID, uuid.UUID],
+) -> Path:
+    """Write one relative-placement-error report under ``benchmarks_dir``.
+
+    See the relative-placement-error section of ``docs/EVALUATION.md``.
+    The anchor fragment is the placed fragment with the least fragment id
+    bytes. One rigid transform (rotation and translation only, no scale,
+    no reflection) maps the assembly's placed pose of the anchor fragment
+    onto that fragment's frozen ``kind: placement`` label. That same
+    transform is applied to every other placed fragment's pose, and RMSE
+    between aligned predicted landmarks and label landmarks is reported
+    for each other placed fragment. An assembly with one placed fragment
+    has no value. The existing placement-error metric is unchanged; this
+    metric isolates internal relative placement consistency by removing
+    the global page offset and rotation.
+
+    ``n`` is the caller's integer, greater than or equal to 1. The first
+    N assemblies are scored in caller order. ``poses`` are the assembly
+    placement transforms. ``polygons`` maps a project fragment id to local
+    vertices in polygon order. ``correspondence`` maps project fragment
+    ids to fixture fragment ids. This function is evaluation-only bench
+    tooling; no CLI command exposes it.
+    """
+    recorded_n = _require_n(n)
+    _require_assembly_envelope(envelope)
+    ranked = _ranked_assemblies(ranked_assemblies, envelope)
+    pose_table = _pose_table(poses, envelope)
+    local_polygons = _polygons(polygons)
+    mapped = _correspondence(correspondence)
+    page_origin = _page_origin(envelope)
+    destination = _destination(benchmarks_dir)
+    label_path = destination / "labels.json"
+    label_bytes = _label_bytes(label_path)
+    placement_rows = _placement_rows(label_bytes)
+    error_list = _relative_error_list(
+        ranked[:recorded_n],
+        pose_table,
+        local_polygons,
+        dict(mapped),
+        placement_rows,
+    )
+    unscored = _unscored(ranked[recorded_n:])
+    report_dir = destination / _RELATIVE_REPORT_DIRECTORY
+    previous = _previous_report(report_dir, prefix=_RELATIVE_REPORT_PREFIX)
+    body: dict[str, Any] = {
+        "algorithm_name": envelope.algorithm_name,
+        "algorithm_version": envelope.algorithm_version,
+        "parameter_hash": envelope.parameter_hash,
+        "code_version": envelope.code_version,
+        "model_hash": envelope.model_hash,
+        "random_seed": ABSENT,
+        "source_hashes": envelope.source_hashes,
+        "n": recorded_n,
+        "page_origin": page_origin,
+        "correspondence": [
+            {
+                "project_fragment_id": project_id,
+                "fixture_fragment_id": fixture_id,
+            }
+            for project_id, fixture_id in mapped
+        ],
+        "reference": _REFERENCE,
+        "metric": _RELATIVE_METRIC,
+        "unit": _RELATIVE_UNIT,
+        "freeze_identifier": hash_value(label_bytes),
+        "error_list": error_list,
+        "unscored_assemblies": unscored,
+        "error_excludes": (
+            "The global page offset and rotation are removed by the anchor "
+            "alignment. The existing placement-error metric keeps those."
+        ),
+        "does_not_measure": _DOES_NOT_MEASURE,
+        "limiting_questions": ["Q-SCI-03", "Q-SCI-15", "Q-SCI-20"],
+        "previous_report": ABSENT if previous is None else previous.name,
+        "previous_report_statement": (
+            _NO_PREVIOUS
+            if previous is None
+            else f"The previous relative-placement-error report is {previous.name}."
+        ),
+    }
+    report_dir.mkdir(parents=True, exist_ok=True)
+    path = report_dir / _report_name(
+        _next_index(report_dir, prefix=_RELATIVE_REPORT_PREFIX),
+        prefix=_RELATIVE_REPORT_PREFIX,
+    )
+    if path.name == "labels.json":
+        raise ValueError("Overwriting labels.json is refused.")
+    try:
+        write_new_file(path, canonical_json_bytes(body))
+    except ValueError as exc:
+        raise ValueError("A relative-placement-error report is a new file.") from exc
+    return path
+
+
+def _relative_error_list(
+    ranked: Sequence[AssemblyContent],
+    poses: Mapping[uuid.UUID, RigidTransform],
+    polygons: Mapping[str, tuple[Point, ...]],
+    correspondence: Mapping[str, str],
+    placement_rows: Mapping[str, Mapping[str, float]],
+) -> list[dict[str, Any]]:
+    listed: list[dict[str, Any]] = []
+    for assembly in ranked:
+        placed = [
+            placement
+            for placement in assembly.placements
+            if placement.transform_id in poses
+        ]
+        if len(placed) < 2:
+            listed.append(
+                {
+                    "assembly_id": str(assembly.id),
+                    "status": _SINGLE_PLACED,
+                }
+            )
+            continue
+        anchor = min(placed, key=lambda p: p.fragment_id.bytes)
+        anchor_fixture_id = correspondence.get(str(anchor.fragment_id))
+        anchor_label = (
+            placement_rows.get(anchor_fixture_id)
+            if anchor_fixture_id is not None
+            else None
+        )
+        if anchor_label is None:
+            listed.append(
+                {
+                    "assembly_id": str(assembly.id),
+                    "status": _NO_PLACEMENT_LABEL,
+                }
+            )
+            continue
+        anchor_pose = poses[anchor.transform_id]
+        assembly_anchor = (
+            anchor_pose.rotation_radians,
+            anchor_pose.translation_x,
+            anchor_pose.translation_y,
+        )
+        label_anchor = (
+            anchor_label["rotation_radians"],
+            anchor_label["translation_x"],
+            anchor_label["translation_y"],
+        )
+        align = _pose_compose(label_anchor, _pose_invert(assembly_anchor))
+        for placement in placed:
+            if placement.fragment_id == anchor.fragment_id:
+                continue
+            listed.append(
+                _relative_fragment_error(
+                    assembly.id,
+                    placement.fragment_id,
+                    placement.transform_id,
+                    align,
+                    poses,
+                    polygons,
+                    correspondence,
+                    placement_rows,
+                )
+            )
+    return listed
+
+
+def _relative_fragment_error(
+    assembly_id: uuid.UUID,
+    fragment_id: uuid.UUID,
+    transform_id: uuid.UUID,
+    align: tuple[float, float, float],
+    poses: Mapping[uuid.UUID, RigidTransform],
+    polygons: Mapping[str, tuple[Point, ...]],
+    correspondence: Mapping[str, str],
+    placement_rows: Mapping[str, Mapping[str, float]],
+) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "assembly_id": str(assembly_id),
+        "fragment_id": str(fragment_id),
+    }
+    vertices = polygons.get(str(fragment_id), ())
+    if len(vertices) == 0:
+        entry["status"] = _REFUSED
+        return entry
+    fixture_id = correspondence.get(str(fragment_id))
+    if fixture_id is None:
+        entry["status"] = _NO_CORRESPONDENCE
+        return entry
+    label = placement_rows.get(fixture_id)
+    if label is None:
+        entry["status"] = _NO_PLACEMENT_LABEL
+        return entry
+    pose = poses[transform_id]
+    assembly_pose = (
+        pose.rotation_radians,
+        pose.translation_x,
+        pose.translation_y,
+    )
+    aligned_pose = _pose_compose(align, assembly_pose)
+    predicted = _place(
+        vertices,
+        aligned_pose[0],
+        (aligned_pose[1], aligned_pose[2]),
+    )
+    reference = _place(
+        vertices,
+        label["rotation_radians"],
+        (label["translation_x"], label["translation_y"]),
+    )
+    entry["status"] = _SCORED
+    entry["rmse_mm"] = _rmse(predicted, reference)
+    return entry

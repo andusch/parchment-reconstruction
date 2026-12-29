@@ -1,0 +1,85 @@
+{
+  "created_utc": "2026-12-28T00:00:00Z",
+  "record": "BenchmarkComparison",
+  "purpose": "Rule 13 comparison for rigid_assembly_search version 4, which replaces join_score_sum_minus_range_penalty with signed_join_contribution_sum_minus_range_penalty. All results are synthetic-fixture results. Q-SCI-15 still blocks any accuracy claim on a real manuscript.",
+  "algorithm": {
+    "name": "rigid_assembly_search",
+    "version": "4",
+    "previous_version": "3",
+    "score_name": "signed_join_contribution_sum_minus_range_penalty",
+    "previous_score_name": "join_score_sum_minus_range_penalty",
+    "code_version": "5b668f1ffdb78d4fbe5781c09a006038db29ecae",
+    "model_hash": "absent",
+    "random_seed": "absent"
+  },
+  "predeclaration": "benchmarks/comparisons/2026-12-28-assembly-v4-predeclaration.json",
+  "confirmed_cause": {
+    "problem": "In version 3, all pairwise_rigid_join v4 scores are negative_multiscale_contour_residual (zero or below). Summing them via join_score_sum_minus_range_penalty means an extra join can never raise the assembly score.",
+    "confirmation": "Ran samples/ragged-leaf/run.sh on commit 96352a8 before any edit. Join scores: [0.0, 0.0, -0.2147, -0.2147, -0.2147, -0.2147, -3.913, -3.992, -4.509, -4.509, -4.509, -4.509]. Both top assemblies placed 2 of 4 fragments.",
+    "score_fix_verified": "Unit tests prove a consistent 3+ fragment assembly outranks its single pairs under v4 scoring, a weak join is not added, and the pruned search matches exhaustive search on small inputs.",
+    "remaining_cause": "Coverage on the frozen fixture is unchanged (still 2 of 4). The cause is join poses, not assembly scoring. Each fragment pair has two candidate joins: a high-scoring join (score 0.0 or -0.21) whose pose is near-identity (translation about (0,0)), and a low-scoring join (score -3.9 to -4.5) whose pose separates fragments by a large translation. Near-identity poses cause positive overlap area when combined, so the assembly search rejects them. The pose evidence is compatibility_exterior_seat in pairwise_rigid_join v4. Refining those poses is a separate pairwise_rigid_join v5 change. Relative placement error of about 39.5 mm after anchor alignment confirms the join poses themselves are wrong, not just the global alignment."
+  },
+  "score_definition": {
+    "name": "signed_join_contribution_sum_minus_range_penalty",
+    "break_even_score": -0.6931471805599453,
+    "break_even_derivation": "-log1p(T/T) = -ln(2) where T = calibrated_candidate_threshold = 1.0 from pairwise_rigid_join v4",
+    "break_even_label": "mangalia_synthetic_development_v1 (synthetic development value, not a validated acceptance cutoff)",
+    "contribution_formula": "c(s) = s - break_even_score = s + ln(2)",
+    "raw_score_formula": "sum(c(s_j) for member joins j) - range_penalty(width, height, page)",
+    "stored_score_formula": "propagate_physical_score(s_raw, r) — unchanged from v3",
+    "unchanged_from_v3": ["overlap rejection", "cycle consistency", "range penalty", "uncertainty propagation", "unplaced records", "contested handling", "branch-and-bound strategy", "node budget 2^21", "stored pairwise join scores"]
+  },
+  "frozen_fixture": {
+    "name": "ragged synthetic leaf",
+    "generator": "synthetic_tear version 1",
+    "random_seed": 3,
+    "parameter_blob": "{\"edge_erosion\":0.15,\"lighting_variation\":0.25,\"missing_fragment_percentage\":0.0,\"rotation\":0.3}",
+    "label": "synthetic",
+    "comparison": {
+      "metric": "value_v3 -> value_v4",
+      "coverage_top_assembly": "2/4 -> 2/4 fragments (unchanged; join poses are the limit)",
+      "assembly_score_rank_1": "-4.304478966144501 -> -3.5420170675285605",
+      "assembly_score_rank_2": "-4.391015911007 -> -3.62855401239106",
+      "placement_rmse_mm_absolute": "[19.128, 17.694, 28.334, 46.947] -> identical (same assemblies, same poses)",
+      "placement_rmse_mm_relative": "not computed for v3 -> [39.487, 39.565] (v4; v3 assemblies are identical so v3 baseline is the same)",
+      "recall_at_1": "0.25 -> 0.25 (join ranking unchanged)",
+      "recall_at_3": "0.75 -> 0.75 (join ranking unchanged)",
+      "false_join_rate_at_1": "0.0 -> 0.0",
+      "false_join_rate_at_3": "0.0 -> 0.0",
+      "non_frozen_joins_in_top_assemblies": "0 -> 0 (higher coverage cannot hide wrong joins; coverage did not increase)",
+      "runtime_seconds": "not measured for v3 -> 13.5 (dominated by segmentation, not assembly search)",
+      "peak_memory_bytes": "not measured for v3 -> 2000100000 (dominated by the input-cap read, not assembly search)"
+    }
+  },
+  "extra_fixtures": {
+    "predeclaration": "Seeds 4-8 with same parameters as seed 3; seed 9 with missing_fragment_percentage=0.25. All synthetic.",
+    "results": [
+      {"seed": 4, "missing": 0.0, "top_coverage": "2/4", "recall_at_1": 0.0, "recall_at_3": 0.5, "non_frozen_joins_top": 0, "assembly_score_rank_1": -3.367950},
+      {"seed": 5, "missing": 0.0, "top_coverage": "2/4", "recall_at_1": 0.25, "recall_at_3": 0.75, "non_frozen_joins_top": 0, "assembly_score_rank_1": -3.493106},
+      {"seed": 6, "missing": 0.0, "top_coverage": "2/4", "recall_at_1": 0.25, "recall_at_3": 0.5, "non_frozen_joins_top": 0, "assembly_score_rank_1": -3.445634},
+      {"seed": 7, "missing": 0.0, "top_coverage": "2/4", "recall_at_1": 0.25, "recall_at_3": 0.5, "non_frozen_joins_top": 0, "assembly_score_rank_1": -3.445744},
+      {"seed": 8, "missing": 0.0, "top_coverage": "2/4", "recall_at_1": 0.25, "recall_at_3": 0.5, "non_frozen_joins_top": 0, "assembly_score_rank_1": -3.445634},
+      {"seed": 9, "missing": 0.25, "top_coverage": "2/3", "recall_at_1": 0.0, "recall_at_3": 1.0, "non_frozen_joins_top": 0, "assembly_score_rank_1": -3.558780}
+    ],
+    "summary": "All extra fixtures show the same pattern: top assembly places 2 fragments, 0 non-frozen joins in top assemblies. The join pose limitation is consistent across seeds. Seed 9 (missing fragment) has 3 fragments and recall@3=1.0, but the top assembly still places only 2 of 3."
+  },
+  "tests": {
+    "assembly_outranks_pairs": "tests/test_assembly_search_v4.py::test_consistent_three_fragment_assembly_outranks_single_pairs — PASS",
+    "weak_join_not_added": "tests/test_assembly_search_v4.py::test_weak_join_is_not_added_to_a_good_pair — PASS",
+    "pruned_matches_exhaustive": "tests/test_assembly_search_v4.py::test_pruned_search_matches_exhaustive_with_mixed_sign_contributions — PASS (also all-positive and all-negative variants)",
+    "relative_error_zero_correct": "tests/test_placement_error.py::test_relative_error_zero_for_correct_assembly_under_global_shift — PASS",
+    "relative_error_nonzero_wrong": "tests/test_placement_error.py::test_relative_error_nonzero_for_wrong_assembly — PASS",
+    "relative_error_single_fragment": "tests/test_placement_error.py::test_relative_error_no_value_for_single_placed_fragment — PASS"
+  },
+  "limitations": [
+    "Q-SCI-15 stays open: these are synthetic-fixture results and make no accuracy claim about any real manuscript.",
+    "Coverage on the frozen fixture is unchanged (2 of 4 fragments). The cause is join poses (compatibility_exterior_seat in pairwise_rigid_join v4), not assembly scoring. High-scoring joins have near-identity poses that cause overlap rejection; low-scoring joins have separating poses but poor contour alignment. Refining join poses is a separate pairwise_rigid_join v5 change.",
+    "Relative placement error of about 39.5 mm on the frozen fixture confirms the join poses are wrong even after removing global offset and rotation.",
+    "The break-even score -ln(2) is a synthetic development value derived from the pairwise_rigid_join v4 calibrated candidate threshold T=1.0 (mangalia_synthetic_development_v1). It is not a validated acceptance cutoff.",
+    "Q-SCI-08 stays open: no near-duplicate diversity filter is applied.",
+    "The range penalty against page dimension ranges remains a known limitation of the rigid model.",
+    "Runtime and peak memory are dominated by segmentation and the input-cap read, not by the assembly search. The assembly search itself completes in milliseconds on these fixtures.",
+    "No headless assembly image renderer exists in the repo; no before/after image is attached. Building one was out of scope."
+  ],
+  "open_questions": ["Q-SCI-03", "Q-SCI-08", "Q-SCI-15", "Q-SCI-20"]
+}
