@@ -113,9 +113,14 @@ def _peak_memory_bytes() -> int:
             return 0
         return int(counters.PeakWorkingSetSize)
 
-    import resource
+    import importlib
 
-    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # importlib.import_module returns ModuleType, so mypy on Windows
+    # (where resource is absent from typeshed) does not flag the
+    # attribute access. The Windows branch above returns before
+    # reaching this code at runtime.
+    resource = importlib.import_module("resource")
+    rss: int = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     if system == "Darwin":
         return int(rss)
     return int(rss * 1024)
