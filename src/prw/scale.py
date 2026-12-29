@@ -422,8 +422,10 @@ def _require_pixel_outline(
         raise ValueError("The pixel outline is in source_pixels.")
     if outline.frame_id != frame.id:
         raise ValueError("The outline cites the source_pixels frame.")
-    if outline.epistemic_class != "interpretation" or outline.producer != "machine":
-        raise ValueError("The pixel outline is a machine interpretation.")
+    if outline.epistemic_class != "interpretation":
+        raise ValueError("The pixel outline is an interpretation.")
+    # Producer is machine or human. A human outline has no machine envelope
+    # (ADR 0013, ADR 0025); the scale run keeps its own envelope.
 
 
 def _millimetre_polygon(
@@ -736,7 +738,11 @@ class ScaleLog:
         try:
             self._outlines.by_id(outline.id)
         except KeyError:
-            actor = str(outline.run_id)
+            actor = (
+                str(outline.run_id)
+                if outline.run_id is not None
+                else str(outline.operator_id)
+            )
             self._outlines.insert(
                 self._status,
                 outline,

@@ -151,18 +151,20 @@ def _chords(polygon: Sequence[Point], minimum: float) -> tuple[Chord, ...]:
 
 
 def _envelope(
-    outline_envelope: ProvenanceEnvelope,
+    source_hashes: Sequence[str],
+    decoder_name: str,
+    decoder_version: str,
     parameters: dict[str, object],
     code_version: str,
 ) -> ProvenanceEnvelope:
     return ProvenanceEnvelope.create(
-        source_hashes=outline_envelope.source_hashes,
+        source_hashes=source_hashes,
         parameters=parameters,
         algorithm_name=ALGORITHM_NAME,
         algorithm_version=ALGORITHM_VERSION,
         code_version=code_version,
-        decoder_name=outline_envelope.decoder_name,
-        decoder_version=outline_envelope.decoder_version,
+        decoder_name=decoder_name,
+        decoder_version=decoder_version,
     )
 
 
@@ -190,19 +192,63 @@ def _parameters(
     return parameters
 
 
+def _require_traceable_outline(
+    outline: object,
+    envelope: ProvenanceEnvelope | None,
+    source_hashes: Sequence[str] | None,
+    decoder_name: str | None,
+    decoder_version: str | None,
+) -> tuple[FragmentOutlineRevision, tuple[str, ...], str, str]:
+    """Return the outline and the source citation its chord run keeps.
+
+    A machine outline cites its own envelope. A human outline has no machine
+    envelope (ADR 0013, ADR 0025); the caller supplies the source hashes and
+    the decoder name and version, and the chord run keeps its own envelope
+    citing them.
+    """
+    if not isinstance(outline, FragmentOutlineRevision):
+        raise TypeError("A chord run traces a FragmentOutlineRevision.")
+    if outline.epistemic_class != "interpretation":
+        raise ValueError("An outline's epistemic class is interpretation.")
+    if outline.producer == "machine":
+        if not isinstance(envelope, ProvenanceEnvelope):
+            raise TypeError("The outline envelope is a ProvenanceEnvelope.")
+        if outline.provenance_id != envelope.id:
+            raise ValueError("A chord run traces a machine outline and its envelope.")
+        return (
+            outline,
+            envelope.source_hashes,
+            envelope.decoder_name,
+            envelope.decoder_version,
+        )
+    if envelope is not None:
+        raise ValueError("A human outline has no machine envelope.")
+    if source_hashes is None or decoder_name is None or decoder_version is None:
+        raise ValueError("A human outline trace cites the source hash and the decoder.")
+    hashes = tuple(source_hashes)
+    if not hashes:
+        raise ValueError("A human outline trace cites at least one source hash.")
+    return outline, hashes, decoder_name, decoder_version
+
+
 def _require_machine_outline(
     outline: object,
     envelope: object,
 ) -> tuple[FragmentOutlineRevision, ProvenanceEnvelope]:
-    if not isinstance(outline, FragmentOutlineRevision):
-        raise TypeError("A chord run traces a FragmentOutlineRevision.")
+    """Return a machine outline and its envelope.
+
+    Kept for ``prw.edge_arc``, which traces machine outlines only. A human
+    outline is refused here; the chord run path uses
+    ``_require_traceable_outline``.
+    """
     if not isinstance(envelope, ProvenanceEnvelope):
         raise TypeError("The outline envelope is a ProvenanceEnvelope.")
-    if outline.producer != "machine" or outline.provenance_id != envelope.id:
+    stored, _hashes, _name, _version = _require_traceable_outline(
+        outline, envelope, None, None, None
+    )
+    if stored.producer != "machine":
         raise ValueError("A chord run traces a machine outline and its envelope.")
-    if outline.epistemic_class != "interpretation":
-        raise ValueError("A machine outline's epistemic class is interpretation.")
-    return outline, envelope
+    return stored, envelope
 
 
 @dataclass(frozen=True, slots=True)
@@ -309,13 +355,16 @@ class EdgeChordLog:
         self,
         outline: FragmentOutlineRevision,
         frame: CoordinateFrame,
-        envelope: ProvenanceEnvelope,
+        envelope: ProvenanceEnvelope | None,
         *,
         minimum_edge_length_mm: object | None = None,
         minimum_edge_length_px: object | None = None,
         contour_vertex_budget: int | None = None,
         code_version: str,
         recorded_at: str,
+        source_hashes: Sequence[str] | None = None,
+        decoder_name: str | None = None,
+        decoder_version: str | None = None,
     ) -> ChordEdges | FailedEdgeChord:
         """Trace ``outline`` into chord edges, or record a failed run.
 
@@ -326,8 +375,18 @@ class EdgeChordLog:
         A side shorter than the minimum is omitted, as is a side of length
         zero. ``contour_vertex_budget`` samples the ring first. The outline
         object is not modified.
+
+        A machine outline cites its own envelope. A human outline passes
+        ``envelope=None`` and supplies ``source_hashes``, ``decoder_name``,
+        and ``decoder_version``; the chord run keeps its own envelope.
         """
-        stored_outline, stored_envelope = _require_machine_outline(outline, envelope)
+        stored_outline, hashes, dec_name, dec_version = _require_traceable_outline(
+            outline,
+            envelope,
+            source_hashes,
+            decoder_name,
+            decoder_version,
+        )
         if not isinstance(frame, CoordinateFrame):
             raise TypeError("The outline frame is a CoordinateFrame.")
         pixel = _one_minimum(minimum_edge_length_mm, minimum_edge_length_px)
@@ -343,7 +402,9 @@ class EdgeChordLog:
         if budget is not None:
             polygon, spacing = simplify_ring(polygon, budget)
         edge_envelope = _envelope(
-            stored_envelope,
+            hashes,
+            dec_name,
+            dec_version,
             _parameters(
                 pixel=pixel,
                 minimum=minimum,
@@ -372,13 +433,16 @@ class EdgeChordLog:
         self,
         outline: FragmentOutlineRevision,
         frame: CoordinateFrame,
-        envelope: ProvenanceEnvelope,
+        envelope: ProvenanceEnvelope | None,
         *,
         code_version: str,
         recorded_at: str,
         minimum_edge_length_mm: object | None = None,
         minimum_edge_length_px: object | None = None,
         vertex_budget: int = CONTOUR_VERTEX_BUDGET,
+        source_hashes: Sequence[str] | None = None,
+        decoder_name: str | None = None,
+        decoder_version: str | None = None,
     ) -> ChordEdges | FailedEdgeChord:
         """Trace ``outline``, subsampling when the chord count exceeds the budget.
 
@@ -395,6 +459,9 @@ class EdgeChordLog:
             minimum_edge_length_px=minimum_edge_length_px,
             code_version=code_version,
             recorded_at=recorded_at,
+            source_hashes=source_hashes,
+            decoder_name=decoder_name,
+            decoder_version=decoder_version,
         )
         if isinstance(traced, FailedEdgeChord) or len(traced.edges) <= vertex_budget:
             return traced
@@ -407,6 +474,9 @@ class EdgeChordLog:
             contour_vertex_budget=vertex_budget,
             code_version=code_version,
             recorded_at=recorded_at,
+            source_hashes=source_hashes,
+            decoder_name=decoder_name,
+            decoder_version=decoder_version,
         )
 
     def _fail(

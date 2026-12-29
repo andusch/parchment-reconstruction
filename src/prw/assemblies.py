@@ -283,6 +283,10 @@ def commit_placement_revision(
 
     Cited poses are inserted when they are not already stored. The same
     bytes are a no-op. The revision's first status event is ``proposed``.
+    The earlier assembly keeps its own first status event; when it is not
+    already stored, one is appended for it in the same write, because a
+    stored assembly with no status event is not valid (DATA_MODEL.md,
+    StatusEvent).
     """
     if not isinstance(store, ProjectStore):
         raise TypeError("A placement revision is written into a ProjectStore.")
@@ -293,9 +297,30 @@ def commit_placement_revision(
     for item in poses:
         store.insert("rigid_transform", transform_store_row(item))
     store.insert("rigid_transform", transform_store_row(pose))
+    earlier_status = store.connection.execute(
+        'SELECT 1 FROM "status_event" WHERE "target_id" = ? LIMIT 1',
+        (str(earlier.id),),
+    ).fetchone()
     store.insert("assembly_hypothesis", assembly_store_row(earlier))
     store.insert("assembly_hypothesis", assembly_store_row(revision))
     stream = StatusStream()
+    if earlier_status is None:
+        earlier_event = insert_hypothesis(
+            stream,
+            earlier,
+            recorded_at=recorded_at,
+            actor=actor,
+        )
+        store.insert(
+            "status_event",
+            {
+                "id": earlier_event.id,
+                "target_id": earlier_event.target_id,
+                "status": earlier_event.status,
+                "recorded_at": earlier_event.recorded_at,
+                "actor": earlier_event.actor,
+            },
+        )
     event = insert_hypothesis(
         stream,
         revision,

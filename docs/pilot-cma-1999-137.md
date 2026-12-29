@@ -7,6 +7,7 @@
 - Third run: 13 November 2026, code version `ce08a426236413031e14eccc5a341b58a27dbafe`. That run is the section [Third retry](#third-retry).
 - Fourth run: 19 November 2026, code version `94e9d5a2e0da6d88d0d7fed9da06f585c7e0e3c2`. That run is the section [Fourth retry](#fourth-retry).
 - Fifth run: 2 December 2026, a pixel-space rank with no scale flags. That run is the section [Fifth retry](#fifth-retry).
+- Sixth run: planned. One stored headless path from verify through export-verify. That run is the section [Sixth run](#sixth-run). Andu runs it himself; the agent does not.
 - Glossary: [DATA_MODEL.md](DATA_MODEL.md#glossary)
 
 The three TIFFs stayed outside the clone, under `$HOME/prw-pilot/1999.137/`. On this machine that directory was `/home/ubuntu/prw-pilot/1999.137`. Text sidecars sit beside the files and are not in Git. [`.gitignore`](../.gitignore) ignores `*.tif` and `*.tiff`. The files were never under `data/`, `scans/`, or `real_data/`.
@@ -14,6 +15,79 @@ The three TIFFs stayed outside the clone, under `$HOME/prw-pilot/1999.137/`. On 
 The Cleveland catalogue groups these three cuttings under accession `1999.137`. The object-page text read on this day does not say they are torn mates, and it does not say that an edge of one meets an edge of another. This note does not treat them as mates. It does not treat a join as a reconstruction. No join was emitted.
 
 [1951.314](pilot-first-run.md) was not opened. The group file `1999.137_full.tif` was not downloaded, and no whole leaf was cut to make a pool.
+
+## Sixth run
+
+This block is for Andu to run himself on the three Cleveland 1999.137 TIFFs. It uses the documented segmentation settings from the [fourth retry](#fourth-retry) and no scale. The agent does not run it and does not read the real TIFFs. Every join and assembly stays a hypothesis. [Q-SCI-15](OPEN_QUESTIONS.md#q-sci-15) still blocks any accuracy claim on this manuscript.
+
+```bash
+# From the checkout root. LEAF holds the three TIFFs outside the clone.
+export LEAF="$HOME/prw-pilot/1999.137"
+export CODE=$(git rev-parse HEAD)
+export PROJECT="$HOME/prw-pilot/1999.137-project"
+export BUNDLE="$HOME/prw-pilot/1999.137-bundle"
+
+# 1. Verify each file. Exit 0, record VerifiedBytes.
+uv run prw verify "$LEAF/1999.137.1_full.tif"
+uv run prw verify "$LEAF/1999.137.2_full.tif"
+uv run prw verify "$LEAF/1999.137.3_full.tif"
+
+# 2. Create the project directory.
+uv run prw project init "$PROJECT"
+
+# 3. Rank into the project with the fourth-retry segmentation settings,
+#    a candidate cap of 8 per fragment pair, and no scale.
+#    Expected: source_image rows are written; joins are stored hypotheses.
+uv run prw rank \
+  --image 1999.137.1 "$LEAF/1999.137.1_full.tif" \
+  --image 1999.137.2 "$LEAF/1999.137.2_full.tif" \
+  --image 1999.137.3 "$LEAF/1999.137.3_full.tif" \
+  --foreground-threshold 1 \
+  --border-mount-treatment frame_mode_support \
+  --minimum-edge-length-mm 6 \
+  --max-candidates-per-pair 8 \
+  --code-version "$CODE" \
+  --project "$PROJECT"
+
+# 4. Record a decision on rank 1. Replace 1=defer with the rank you choose.
+#    Every decision stays append-only; the hypothesis is not re-typed.
+uv run prw rank \
+  --image 1999.137.1 "$LEAF/1999.137.1_full.tif" \
+  --image 1999.137.2 "$LEAF/1999.137.2_full.tif" \
+  --image 1999.137.3 "$LEAF/1999.137.3_full.tif" \
+  --foreground-threshold 1 \
+  --border-mount-treatment frame_mode_support \
+  --minimum-edge-length-mm 6 \
+  --max-candidates-per-pair 8 \
+  --code-version "$CODE" \
+  --project "$PROJECT" \
+  --decision 1=defer
+
+# 5. Assemble from what the project stores.
+#    Expected: MissingScale, because no measured scale was supplied.
+#    No placement is stored. Scale is never derived from header PPI,
+#    catalogue sizes, or defaults.
+uv run prw assemble \
+  --project "$PROJECT" \
+  --code-version "$CODE" \
+  --n 5 \
+  --translation-tolerance-mm 1 \
+  --rotation-tolerance-radians 1 \
+  --min-width-mm 0 --max-width-mm 1000 \
+  --min-height-mm 0 --max-height-mm 1000
+
+# 6. Export a metadata-only bundle and verify every recorded hash.
+uv run prw export --project "$PROJECT" --out "$BUNDLE"
+uv run prw export-verify "$BUNDLE"
+
+# 7. Runtime, peak memory, and project size on macOS.
+#    Runtime: time the rank command above with `time`.
+#    Peak memory: /usr/bin/time -l uv run prw rank ... (reports maximum resident set size).
+#    Project size: du -sh "$PROJECT"
+du -sh "$PROJECT"
+```
+
+The expected `assemble --project` result is `MissingScale`: the project has no measured scale, so no placement is stored. This is the correct behavior, not a failure. To produce placements, supply a measured `--pixels-per-mm` and `--uncertainty` pair to `rank` from a physical measurement of your own. Do not divide the 400 ppi header claim by 25.4 and pass the quotient as `--pixels-per-mm`.
 
 ## Fifth retry
 

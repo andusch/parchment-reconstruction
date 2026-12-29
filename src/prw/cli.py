@@ -95,6 +95,7 @@ from prw.export import (
     verify_payload,
 )
 from prw.false_join_rate import write_false_join_rate
+from prw.fixture_tiff import FixtureSamples, read_fixture_tiff
 from prw.frames import CoordinateFrame
 from prw.htr_lines import (
     LineHtrBatch,
@@ -110,6 +111,7 @@ from prw.ingest import (
     IntegrityFailure,
     UnsupportedMediaType,
     VerifiedBytes,
+    content_hash_id,
     ingest_bytes,
 )
 from prw.join_rank import HUMAN_REVIEW_COUNT, physical_join_order, require_review_count
@@ -130,7 +132,7 @@ from prw.line_detect import (
     detect_text_lines,
 )
 from prw.line_detection_report import write_line_detection
-from prw.lossless_tiff import TiffDecodeFailure
+from prw.lossless_tiff import TiffDecodeFailure, read_tiff_header
 from prw.model_cache import (
     PINNED_MODEL,
     ModelCacheStatus,
@@ -138,7 +140,7 @@ from prw.model_cache import (
     resolve_cache_dir,
 )
 from prw.outline_agreement import write_outline_agreement
-from prw.outlines import FragmentOutlineRevision
+from prw.outlines import Fragment, FragmentOutlineRevision, OutlineRevisionLog
 from prw.pairwise_join import (
     ChordRecords,
     FailedPairwiseJoin,
@@ -160,6 +162,7 @@ from prw.rank_project import (
     read_join_ids,
     session_from_rank,
     write_review_session,
+    write_source_images,
 )
 from prw.readings import (
     GraphemeHypothesis,
@@ -381,6 +384,50 @@ def _parser() -> argparse.ArgumentParser:
             "Stdout stays the physical join order."
         ),
     )
+    rank.add_argument(
+        "--outline",
+        action="append",
+        default=None,
+        metavar="LABEL=POLYGON_FILE",
+        help=(
+            "Supply an operator polygon for one image label, in source "
+            "pixels, as a JSON file with a polygon key. Requires "
+            "--operator-id and --session-id. Repeat for each outline. "
+            "The stored row has producer human and class interpretation."
+        ),
+    )
+    rank.add_argument(
+        "--operator-id",
+        default=None,
+        help="Operator id recorded on a human outline. Required by --outline.",
+    )
+    rank.add_argument(
+        "--session-id",
+        default=None,
+        help="Session id recorded on a human outline. Required by --outline.",
+    )
+    rank.add_argument(
+        "--skip-failed-mask",
+        action="store_true",
+        default=False,
+        help=(
+            "Skip a fragment whose mask fails segmentation and report each "
+            "skipped fragment and its failure. Decode and integrity "
+            "failures still stop the run. Without this flag, one failed "
+            "mask stops the pool."
+        ),
+    )
+    rank.add_argument(
+        "--max-candidates-per-pair",
+        type=int,
+        default=None,
+        metavar="K",
+        help=(
+            "Store at most K candidates per fragment pair, chosen by the "
+            "existing v4 order and tie-break. Recorded in the parameter "
+            "blob. Omit for unchanged output."
+        ),
+    )
 
     recall = commands.add_parser(
         "recall",
@@ -395,7 +442,7 @@ def _parser() -> argparse.ArgumentParser:
         "assemble",
         help="Print rigid assembly search. Unfrozen; not a stable interface.",
     )
-    _add_assembly_arguments(assemble)
+    _add_assemble_arguments(assemble)
 
     assembly_rank = commands.add_parser(
         "assembly-rank",
@@ -860,6 +907,51 @@ def _add_assembly_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--max-width-mm", type=float, default=None)
     parser.add_argument("--min-height-mm", type=float, default=None)
     parser.add_argument("--max-height-mm", type=float, default=None)
+
+
+def _add_assemble_arguments(parser: argparse.ArgumentParser) -> None:
+    """Assembly arguments where --project replaces the image pool.
+
+    Without --project the image-pool flags are required, as before. With
+    --project the joins, outlines, and scale come from the project store;
+    the assembly search parameters and --code-version are still supplied.
+    The command handler validates which set applies.
+    """
+    parser.add_argument(
+        "--image",
+        action="append",
+        nargs=2,
+        default=None,
+        metavar=("LABEL", "PATH"),
+        dest="images",
+        help=("One pool image: a label and an existing path. Repeat for each image."),
+    )
+    parser.add_argument("--foreground-threshold", type=int, default=None)
+    parser.add_argument("--code-version", required=True)
+    _add_enclosed_background_argument(parser)
+    _add_border_mount_argument(parser)
+    _add_scale_arguments(parser)
+    parser.add_argument("--minimum-edge-length-mm", type=float, default=0.0)
+    parser.add_argument("--n", type=int, default=None)
+    parser.add_argument("--translation-tolerance-mm", type=float, default=None)
+    parser.add_argument("--rotation-tolerance-radians", type=float, default=None)
+    parser.add_argument("--min-width-mm", type=float, default=None)
+    parser.add_argument("--max-width-mm", type=float, default=None)
+    parser.add_argument("--min-height-mm", type=float, default=None)
+    parser.add_argument("--max-height-mm", type=float, default=None)
+    parser.add_argument(
+        "--project",
+        type=Path,
+        default=None,
+        help=(
+            "Assemble from the joins, outlines, scale, and decisions this "
+            "project already stores, instead of recomputing joins from "
+            "images. Rejected and invalidated joins are excluded. The "
+            "assembly run, assemblies, poses, screening events, and a "
+            "proposed status event per assembly are persisted. Without "
+            "--project, assemble behaves as before."
+        ),
+    )
 
 
 def _add_report_arguments(parser: argparse.ArgumentParser) -> None:
@@ -1571,6 +1663,9 @@ def _cmd_rank(args: argparse.Namespace) -> int:
     decisions = () if args.decision is None else tuple(args.decision)
     if decisions and args.project is None:
         raise ValueError("A validation decision is stored with --project.")
+    max_candidates = getattr(args, "max_candidates_per_pair", None)
+    if max_candidates is not None and max_candidates < 1:
+        raise ValueError("max_candidates_per_pair is at least 1.")
     prepared = _pool(
         args,
         "A BenchmarkLabel join file is not a rank path.",
@@ -1582,6 +1677,7 @@ def _cmd_rank(args: argparse.Namespace) -> int:
         prepared,
         code_version=args.code_version,
         recorded_at=_utc_now(),
+        max_candidates_per_pair=max_candidates,
     )
     if isinstance(result, FailedPairwiseJoin):
         _print_run_failure(
@@ -1613,6 +1709,11 @@ def _cmd_rank(args: argparse.Namespace) -> int:
             apply_rank_decisions(session, decisions, decided_at=_utc_now())
         sources = tuple(path for path, _label in _image_pairs(args.images))
         write_review_session(store, session, sources)
+        write_source_images(
+            store,
+            session,
+            _image_pairs(args.images),
+        )
         _emit_sync_notices(store.notices)
         _print_ranked(result, ordered, claim, review_count=review_count)
         return 0
@@ -1651,6 +1752,12 @@ def _cmd_recall(args: argparse.Namespace) -> int:
 
 
 def _cmd_assemble(args: argparse.Namespace) -> int:
+    if args.project is not None:
+        return _cmd_assemble_project(args)
+    if not args.images:
+        raise ValueError("A pool image is one label and one existing path.")
+    if args.foreground_threshold is None:
+        raise ValueError("foreground_threshold is required without --project.")
     outcome = run_assembly(
         _assembly_request(
             args, "A BenchmarkLabel join file is not an assembly-search path."
@@ -1661,6 +1768,54 @@ def _cmd_assemble(args: argparse.Namespace) -> int:
         return result
     _print_assembly_search(result)
     return 0
+
+
+def _cmd_assemble_project(args: argparse.Namespace) -> int:
+    """Assemble from what the project stores. No image recompute."""
+    from prw.assembly_project import MissingScaleError, run_stored_assembly
+
+    if args.images:
+        raise ValueError("--image is not used with --project.")
+    try:
+        store = open_project(args.project, **_rank_project_arguments())
+    except StoreError as exc:
+        _emit_sync_notices(_notices_from(exc))
+        print(str(exc), file=sys.stderr)
+        return 2
+    try:
+        _emit_sync_notices(store.notices)
+        try:
+            result = run_stored_assembly(
+                store,
+                n=args.n,
+                translation_tolerance_mm=args.translation_tolerance_mm,
+                rotation_tolerance_radians=args.rotation_tolerance_radians,
+                min_width_mm=args.min_width_mm,
+                max_width_mm=args.max_width_mm,
+                min_height_mm=args.min_height_mm,
+                max_height_mm=args.max_height_mm,
+                code_version=args.code_version,
+                recorded_at=_utc_now(),
+            )
+        except MissingScaleError as exc:
+            _print_record(
+                {
+                    "record": "MissingScale",
+                    "message": str(exc),
+                    "status": "no_placement_stored",
+                }
+            )
+            return 1
+        if isinstance(result, FailedAssemblySearch):
+            _print_run_failure("FailedAssemblySearch", result.run.id)
+            return 1
+        _print_assembly_search(result)
+        return 0
+    except StoreError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    finally:
+        store.close()
 
 
 def _cmd_assembly_rank(args: argparse.Namespace) -> int:
@@ -2079,6 +2234,53 @@ def _image_pairs(images: Sequence[Sequence[str]]) -> tuple[tuple[Path, str], ...
     return tuple(pairs)
 
 
+def _parse_outline_specs(
+    specs: Sequence[str] | None,
+) -> dict[str, Path]:
+    """Parse repeated ``--outline LABEL=POLYGON_FILE`` into a label map."""
+    if not specs:
+        return {}
+    parsed: dict[str, Path] = {}
+    for spec in specs:
+        label, separator, raw = spec.partition("=")
+        if separator != "=" or label == "" or raw == "":
+            raise ValueError("An outline is LABEL=POLYGON_FILE.")
+        if label in parsed:
+            raise ValueError("An outline label is given once.")
+        parsed[label] = Path(raw)
+    return parsed
+
+
+def _load_operator_polygon(path: Path) -> tuple[tuple[float, float], ...]:
+    """Read an operator polygon from a JSON file with a ``polygon`` key."""
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"{path} is not a readable JSON polygon file.") from exc
+    if not isinstance(loaded, dict):
+        raise ValueError("An operator polygon file is a JSON object.")
+    raw = loaded.get("polygon")
+    if not isinstance(raw, list):
+        raise ValueError("An operator polygon file has a polygon array.")
+    points: list[tuple[float, float]] = []
+    for item in raw:
+        if (
+            not isinstance(item, list)
+            or len(item) != 2
+            or any(isinstance(coord, bool) for coord in item)
+            or any(not isinstance(coord, int | float) for coord in item)
+        ):
+            raise ValueError("An operator polygon vertex is [x, y].")
+        x_coord = float(item[0])
+        y_coord = float(item[1])
+        if not math.isfinite(x_coord) or not math.isfinite(y_coord):
+            raise ValueError("An operator polygon coordinate is finite.")
+        points.append((x_coord, y_coord))
+    if len(points) < 3:
+        raise ValueError("An operator polygon has at least three vertices.")
+    return tuple(points)
+
+
 def _pool(
     args: argparse.Namespace,
     refuse_message: str,
@@ -2089,19 +2291,224 @@ def _pool(
     for path, _label in pairs:
         _refuse_join_label_path(path, refuse_message)
     _require_scale_choice(args)
+    outline_specs = _parse_outline_specs(getattr(args, "outline", None))
+    raw_operator_id = getattr(args, "operator_id", None)
+    raw_session_id = getattr(args, "session_id", None)
+    operator_id = raw_operator_id if isinstance(raw_operator_id, str) else None
+    session_id = raw_session_id if isinstance(raw_session_id, str) else None
+    if outline_specs and (not operator_id or not session_id):
+        raise ValueError("--outline requires --operator-id and --session-id.")
+    labels = {label for _path, label in pairs}
+    unknown = set(outline_specs) - labels
+    if unknown:
+        raise ValueError(
+            f"An outline label is one of the pool labels: {sorted(unknown)}."
+        )
+    skip_failed = bool(getattr(args, "skip_failed_mask", False))
     pool: list[FragmentChords] = []
     for path, label in pairs:
         presented = _presented_bytes(path)
+        if label in outline_specs:
+            assert operator_id is not None and session_id is not None
+            human_contribution = _human_outline_chords(
+                args,
+                presented,
+                label,
+                outline_specs[label],
+                operator_id=operator_id,
+                session_id=session_id,
+                allow_pixels=allow_pixels,
+            )
+            if isinstance(human_contribution, int):
+                return human_contribution
+            pool.append(human_contribution)
+            continue
         segmented = _segment_presented(args, presented, label)
         if not isinstance(segmented, SegmentedOutline):
+            if skip_failed and isinstance(segmented, FailedSegmentation):
+                _print_record(
+                    {
+                        "record": "SkippedFragment",
+                        "label": label,
+                        "failure": "FailedSegmentation",
+                        "kind": segmented.kind,
+                        "run_id": str(segmented.run.id),
+                    }
+                )
+                continue
             _print_failure(segmented, args)
             return 1
-        contribution = _chords_for(segmented, args, allow_pixels=allow_pixels)
-        if isinstance(contribution, FailedEdgeChord):
-            _print_run_failure("FailedEdgeChord", contribution.run.id)
+        chord_contribution = _chords_for(segmented, args, allow_pixels=allow_pixels)
+        if isinstance(chord_contribution, FailedEdgeChord):
+            _print_run_failure("FailedEdgeChord", chord_contribution.run.id)
             return 1
-        pool.append(contribution)
+        pool.append(chord_contribution)
     return tuple(pool)
+
+
+def _human_outline_chords(
+    args: argparse.Namespace,
+    presented: bytes,
+    label: str,
+    polygon_path: Path,
+    *,
+    operator_id: str,
+    session_id: str,
+    allow_pixels: bool,
+) -> FragmentChords | int:
+    """Build pool chords from an operator-supplied polygon (ADR 0025).
+
+    The polygon is in ``source_pixels``. When segmentation succeeds, the
+    human outline supersedes the machine outline. When segmentation fails
+    with ``FailedSegmentation``, the human outline is stored with no
+    predecessor and the failed run is kept. Decode and integrity failures
+    still stop the run.
+    """
+    polygon = _load_operator_polygon(polygon_path)
+    source_hash = hash_value(presented)
+    source_id = content_hash_id(source_hash)
+    header = read_tiff_header(presented)
+    if isinstance(header, TiffDecodeFailure):
+        _print_record({"record": "TiffDecodeFailure", "kind": header.kind})
+        return 1
+    project_id = pool_project_id(label)
+    fragment = Fragment.catalogued(project_id=project_id, label=label)
+    frame = CoordinateFrame.source_pixels(owner_id=source_id)
+    segmented = _segment_presented(args, presented, label)
+    supersedes_id: uuid.UUID | None = None
+    source_run = None
+    source_outline = None
+    source_outline_status = None
+    if isinstance(segmented, SegmentedOutline):
+        supersedes_id = segmented.outline.id
+        source_run = segmented.run
+        source_outline = segmented.outline
+        source_outline_status = segmented.proposed
+    elif isinstance(segmented, FailedSegmentation):
+        # The failed run is kept; the human outline has no predecessor.
+        source_run = segmented.run
+    elif isinstance(
+        segmented, IntegrityFailure | UnsupportedMediaType | TiffDecodeFailure
+    ):
+        _print_failure(segmented, args)
+        return 1
+    else:
+        raise ValueError("Segmentation returned an unknown record.")
+    human_outline = FragmentOutlineRevision.human(
+        fragment_id=fragment.id,
+        frame_id=frame.id,
+        polygon=polygon,
+        operator_id=operator_id,
+        session_id=session_id,
+        supersedes_id=supersedes_id,
+    )
+    recorded_at = _utc_now()
+    outline_log = OutlineRevisionLog()
+    status_stream = StatusStream()
+    if source_outline is not None and source_outline_status is not None:
+        outline_log.insert(
+            status_stream,
+            source_outline,
+            recorded_at=recorded_at,
+            actor=str(source_run.id) if source_run is not None else operator_id,
+        )
+    human_status = outline_log.insert(
+        status_stream,
+        human_outline,
+        recorded_at=recorded_at,
+        actor=operator_id,
+    )
+    decoder_name = "lossless_tiff"
+    decoder_version = "1"
+    fixture = read_fixture_tiff(presented)
+    if isinstance(fixture, FixtureSamples):
+        decoder_name = fixture.decoder_name
+        decoder_version = fixture.decoder_version
+    if args.pixels_per_mm is None:
+        if not allow_pixels:
+            raise ValueError("A pixel rank requires the rank command.")
+        if args.minimum_edge_length_mm != 0.0:
+            raise ValueError(
+                "minimum_edge_length_mm applies only when pixels_per_mm is measured."
+            )
+        traced = EdgeChordLog().build_tractable(
+            human_outline,
+            frame,
+            None,
+            minimum_edge_length_px=0.0,
+            code_version=args.code_version,
+            recorded_at=recorded_at,
+            source_hashes=(source_hash,),
+            decoder_name=decoder_name,
+            decoder_version=decoder_version,
+        )
+        if isinstance(traced, FailedEdgeChord):
+            _print_run_failure("FailedEdgeChord", traced.run.id)
+            return 1
+        return FragmentChords(
+            fragment=fragment,
+            frame=traced.frame,
+            edges=traced.edges,
+            envelope=traced.run.provenance,
+            outline=human_outline.polygon,
+            records=ChordRecords(
+                edge_run=traced.run,
+                edge_status=traced.proposed,
+                ranked_outline=human_outline,
+                ranked_outline_status=human_status,
+                source_frame=frame,
+                source_outline=source_outline,
+                source_outline_status=source_outline_status,
+                source_run=source_run,
+            ),
+        )
+    scaled = ScaleLog().apply(
+        human_outline,
+        frame,
+        CallerScale(
+            pixels_per_mm=args.pixels_per_mm,
+            uncertainty=args.uncertainty,
+            producer="human",
+        ),
+        source_hashes=(source_hash,),
+        code_version=args.code_version,
+        decoder_name=decoder_name,
+        decoder_version=decoder_version,
+        recorded_at=recorded_at,
+    )
+    if not isinstance(scaled, ScaledOutline):
+        raise ValueError("A supplied scale stores a millimetre outline.")
+    traced = EdgeChordLog().build_tractable(
+        scaled.outline,
+        scaled.frame,
+        scaled.run.provenance,
+        minimum_edge_length_mm=args.minimum_edge_length_mm,
+        code_version=args.code_version,
+        recorded_at=recorded_at,
+    )
+    if isinstance(traced, FailedEdgeChord):
+        _print_run_failure("FailedEdgeChord", traced.run.id)
+        return 1
+    return FragmentChords(
+        fragment=fragment,
+        frame=traced.frame,
+        edges=traced.edges,
+        envelope=traced.run.provenance,
+        observation=scaled.observation,
+        transform=scaled.transform,
+        outline=scaled.outline.polygon,
+        records=ChordRecords(
+            edge_run=traced.run,
+            edge_status=traced.proposed,
+            ranked_outline=traced.outline,
+            ranked_outline_status=scaled.proposed,
+            scale_run=scaled.run,
+            source_frame=frame,
+            source_outline=human_outline,
+            source_outline_status=human_status,
+            source_run=source_run,
+        ),
+    )
 
 
 def _chords_for(

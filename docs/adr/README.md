@@ -61,3 +61,4 @@ Agent rules that are not given their own ADR remain in force from [AGENTS.md](..
 | [0022](0022-free-text-restriction-note.md) | Free-text restriction note on export | Accepted |
 | [0023](0023-unlabeled-gap-markers.md) | Export emits unlabeled gap markers | Accepted |
 | [0024](0024-restoration-authoring-out-of-p8-v1.md) | Scholarly restoration authoring is out of P8 v1 | Accepted |
+| [0025](0025-operator-outline-and-skip.md) | Operator outline without a machine predecessor, and the skip flag | Accepted |

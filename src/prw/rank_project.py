@@ -15,11 +15,13 @@ import re
 import uuid
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Literal
 
 from prw.frames import CoordinateFrame
 from prw.identity import hash_value
-from prw.ingest import MAX_INPUT_BYTES
+from prw.ingest import MAX_INPUT_BYTES, content_hash_id
 from prw.joins import EdgeArc, JoinHypothesis, RigidTransform
+from prw.lossless_tiff import TiffDecodeFailure, read_tiff_header
 from prw.outlines import Fragment, FragmentOutlineRevision
 from prw.pairwise_join import FragmentChords
 from prw.provenance import AlgorithmRun, ProvenanceEnvelope, Score, StatusEvent
@@ -57,13 +59,20 @@ def session_from_rank(
     for item in pool:
         if item.outline is None:
             raise ValueError("A stored rank cites each fragment outline.")
+        producer: Literal["machine", "human"] = "machine"
+        if item.records is not None:
+            ranked_producer = item.records.ranked_outline.producer
+            if ranked_producer == "human":
+                producer = "human"
+            elif ranked_producer != "machine":
+                raise ValueError("An outline producer is machine or human.")
         fragments.append(
             ReviewFragment(
                 label=item.fragment.label,
                 fragment_id=item.fragment.id,
                 polygon=item.outline,
                 epistemic_class="interpretation",
-                producer="machine",
+                producer=producer,
             )
         )
         for edge in item.edges:
@@ -151,6 +160,56 @@ def write_review_session(
         _insert_status(store, event)
     for decision in session.decisions():
         _insert_decision(store, decision)
+
+
+def write_source_images(
+    store: ProjectStore,
+    session: ReviewSession,
+    sources: Sequence[tuple[Path, str]],
+) -> None:
+    """Insert one ``source_image`` row per imported image.
+
+    Dimensions and color space come from the file header. ``face`` and
+    ``protocol_version`` stay ``unknown`` and ``group_scan`` stays false
+    unless the operator states otherwise; this path states neither. Source
+    URL and licence stay in the operator sidecar; no columns are added.
+    Rerunning does not fail on or duplicate an existing row: the store
+    keeps the first row when the content-derived id is already stored.
+    """
+    if not isinstance(store, ProjectStore):
+        raise TypeError("Source images are written into a ProjectStore.")
+    if not isinstance(session, ReviewSession):
+        raise TypeError("A stored rank is a ReviewSession.")
+    by_label = {item.fragment.label: item.fragment for item in session.materials}
+    for raw_path, label in sources:
+        path = Path(raw_path)
+        data = _read_cited_source(path)
+        content_hash = hash_value(data)
+        header = read_tiff_header(data)
+        if isinstance(header, TiffDecodeFailure):
+            raise StoreError(f"{path} does not decode for a source row: {header.kind}.")
+        fragment = by_label.get(label)
+        if fragment is None:
+            raise StoreError(f"No stored fragment has label {label}.")
+        store.store_original(data)
+        digest = content_hash.removeprefix("sha256:")
+        store.insert(
+            "source_image",
+            {
+                "id": content_hash_id(content_hash),
+                "content_hash": content_hash,
+                "byte_length": len(data),
+                "media_type": "image/tiff",
+                "pixel_width": header.width,
+                "pixel_height": header.height,
+                "fragment_id": fragment.id,
+                "face": "unknown",
+                "group_scan": False,
+                "color_space": header.color_space,
+                "protocol_version": "unknown",
+                "storage_path": f"originals/{digest}",
+            },
+        )
 
 
 def read_join_ids(store: ProjectStore) -> tuple[uuid.UUID, ...]:

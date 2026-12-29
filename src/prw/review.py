@@ -159,14 +159,15 @@ class ReviewFragment:
 
     The polygon is in ``fragment_local_mm`` for a calibrated rank and in
     ``source_pixels`` when calibration is absent. A pixel polygon is not a
-    millimetre measurement.
+    millimetre measurement. Producer is ``machine`` for a detector outline
+    and ``human`` for an operator-supplied outline (ADR 0013, ADR 0025).
     """
 
     label: str
     fragment_id: uuid.UUID
     polygon: tuple[Point, ...]
     epistemic_class: Literal["interpretation"]
-    producer: Literal["machine"]
+    producer: Literal["machine", "human"]
 
 
 @dataclass(frozen=True, slots=True)
