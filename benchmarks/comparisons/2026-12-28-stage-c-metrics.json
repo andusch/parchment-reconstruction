@@ -1,0 +1,197 @@
+{
+  "accuracy_comparison": {
+    "assembly_coverage": {
+      "definitions_source": "docs/EVALUATION.md section 'Assembly coverage', written before any number was computed",
+      "fixture_fragment_count": 4,
+      "label": "synthetic",
+      "limiting_questions": ["Q-SCI-15"],
+      "metric": "fraction of fixture fragments placed by each assembly in the predeclared top N, with unplaced and gap counts",
+      "n": 2,
+      "new": {
+        "assembly_list": [
+          {
+            "coverage": 0.5,
+            "gap_count": 0,
+            "placed_count": 2,
+            "rank": 1,
+            "unplaced_count": 2
+          },
+          {
+            "coverage": 0.5,
+            "gap_count": 0,
+            "placed_count": 2,
+            "rank": 2,
+            "unplaced_count": 2
+          }
+        ],
+        "report_sha256": "sha256:c2457f91ba179531f15df92edffe70c7d534af0b4d9ce414ef43f638b159df20"
+      },
+      "previous": "No previous assembly-coverage report exists. This metric is defined and measured for the first time in this record.",
+      "previous_report_sha256": "absent"
+    },
+    "assembly_join_presence": {
+      "labels_unchanged": true,
+      "limiting_questions": ["Q-SCI-08", "Q-SCI-15"],
+      "metric": "fraction of synthetic fixtures with a known join in the assembly top N",
+      "n": 2,
+      "new": 1.0,
+      "previous": 1.0,
+      "report_sha256_new": "sha256:bd00635eced5e8f7581818c420c11a7a610ed53258e9f4681b2e912d06cca397",
+      "report_sha256_previous": "sha256:68b2a654b466ac0a2ebd9d363a194d5269de0a6c138cf1d2d67be524b48ae79b"
+    },
+    "claim": "synthetic only; no real-manuscript accuracy is claimed",
+    "false_join_rate": {
+      "definitions_source": "docs/EVALUATION.md section 'False-join rate at K', written before any number was computed",
+      "is_recall_complement": false,
+      "label": "synthetic",
+      "limiting_questions": ["Q-SCI-15"],
+      "metric": "fraction of the physical-channel top K join hypotheses that are not a frozen synthetic join",
+      "new": {
+        "at_1": {
+          "denominator": 1,
+          "false_join_count": 0,
+          "false_join_rate": 0.0,
+          "join_list": [
+            {"rank": 1, "status": "frozen_join"}
+          ],
+          "report_sha256": "sha256:23229435cc25744a7b9e613369360b415e6c1ae7ed84e47572bea0fe60e8376d"
+        },
+        "at_3": {
+          "denominator": 3,
+          "false_join_count": 0,
+          "false_join_rate": 0.0,
+          "join_list": [
+            {"rank": 1, "status": "frozen_join"},
+            {"rank": 2, "status": "frozen_join"},
+            {"rank": 3, "status": "frozen_join"}
+          ],
+          "report_sha256": "sha256:85ee4f4336ac176d0c4f311f988a37c17db2c9c998936b6c071d4880ad289e19"
+        }
+      },
+      "previous": "No previous false-join-rate report exists. This metric is defined and measured for the first time in this record.",
+      "previous_report_sha256": "absent",
+      "tie_handling": "physical score descending, then content-derived join id ascending bytewise"
+    },
+    "join_recall": {
+      "candidate_count": 12,
+      "metric": "fraction of four frozen synthetic joins in the physical top K",
+      "new": {
+        "recall_at_1": 0.25,
+        "recall_at_3": 0.75,
+        "report_sha256_at_1": "sha256:f1c39fddbd83f2c5c2337687effe9629af4f72ef9eda126bc8c71a38e755e034",
+        "report_sha256_at_3": "sha256:47ad8bf94d74271ebc0b67d457a17c14c1cd73af364793a883ad283a86bd8a14"
+      },
+      "previous": {
+        "recall_at_1": 0.25,
+        "recall_at_3": 0.75,
+        "report_sha256_at_1": "sha256:8228e6e96bc6430eb2401676558a953137aaa005bc9fc1d7fe747b040bf747d4",
+        "report_sha256_at_3": "sha256:3f4ce4fac06893223ed1472a0ecc3fda501e081bfcfc944c5f54bbea15f3a905"
+      },
+      "rank_1_is_truth": false
+    },
+    "labels_unchanged": true,
+    "placement_error": {
+      "metric": "RMSE in page_global_mm at N=2",
+      "new": {
+        "n": 2,
+        "rmse_mm": [19.127628841908624, 17.694371869745904, 28.33419097479096, 46.94693565494972],
+        "scored_count": 4,
+        "unplaced_count": 4,
+        "report_sha256": "sha256:5a818433e88e381f76fac924c4d71805fb653a2a629b03530df9eb27fdad6faf"
+      },
+      "previous": {
+        "n": 2,
+        "rmse_mm": [19.127628841908624, 17.694371869745904, 28.33419097479096, 46.94693565494972],
+        "scored_count": 4,
+        "unplaced_count": 4,
+        "report_sha256": "sha256:9efa5d0ac12a7bc1ca630f57b5f8e5c5882f77f9de532bec4bf2186e16c90acc"
+      }
+    }
+  },
+  "algorithms": {
+    "assembly": {
+      "name": "rigid_assembly_search",
+      "version": "3",
+      "parameter_hash": "sha256:af8934e17205fd25d6210a1c563ef6d0bc978ac47388fc0b9df5e9c38e8f3c9d",
+      "changed_in_this_pr": false
+    },
+    "join": {
+      "name": "pairwise_rigid_join",
+      "version": "4",
+      "parameter_hash": "sha256:534783022c1841dead7c05d809da49d2975cfe17af9c43628caed5be6e5ed525",
+      "changed_in_this_pr": false
+    },
+    "segmentation": {
+      "name": "fragment_outline",
+      "version": "2",
+      "changed_in_this_pr": false
+    }
+  },
+  "code_version": "83547eda5f44a560dc35b56c00b36729073b4e68",
+  "created_utc": "2026-12-28T17:10:00Z",
+  "definitions_predeclared": {
+    "assembly_coverage": "docs/EVALUATION.md section 'Assembly coverage'",
+    "false_join_rate": "docs/EVALUATION.md section 'False-join rate at K'",
+    "note": "Both definitions were written into docs/EVALUATION.md and into this record before any number was computed. Neither definition was changed after seeing the result."
+  },
+  "fixture": {
+    "generator": "synthetic_tear version 1",
+    "image_manifest_sha256": "sha256:f75599480883daabd09c0f88659fff6e61229247d4b9634eca1746427aee9a89",
+    "label": "synthetic",
+    "label_file_hash": "sha256:a837cb997ea892862275e853fa21c2e0172b34495f56e65ee8a17a6f381d48ac",
+    "name": "ragged synthetic leaf",
+    "parameters": {
+      "assembly_n": 2,
+      "edge_erosion": 0.15,
+      "foreground_threshold": 1,
+      "lighting_variation": 0.25,
+      "minimum_edge_length_mm": 6,
+      "missing_fragment_percentage": 0.0,
+      "pixels_per_mm": 1,
+      "random_seed": 3,
+      "rank_n": 12,
+      "recall_k": [1, 3],
+      "rotation": 0.3,
+      "uncertainty": 0.1
+    },
+    "same_fixture_as": "benchmarks/comparisons/2026-12-28-mangalia-damage-matrix.json"
+  },
+  "goal": "Define and measure the Stage C exit-gate metrics false-join rate and assembly coverage on the frozen synthetic development fixture, alongside the existing recall, placement error, runtime, and peak memory. Measurement only. No solver, segmentation, join scoring, or assembly search change.",
+  "limitations": [
+    "All results are synthetic-fixture results. Q-SCI-15 blocks any accuracy claim on a real manuscript.",
+    "False-join rate at K=1 and K=3 is 0.0 on this fixture. All top-K proposed joins match a frozen synthetic join. This does not mean the joins are historically correct. It means the proposed fragment pairs match the generator's frozen join pairs on this synthetic tear.",
+    "Assembly coverage at N=2 is 0.5 for both ranked assemblies. Each places 2 of 4 fixture fragments and leaves 2 unplaced. No gap hypotheses are recorded by the assembly search on this fixture. The metric does not force a complete page and does not infer a missing fragment.",
+    "The previous benchmark record (2026-12-28-mangalia-damage-matrix.json) does not contain false-join rate or assembly coverage values. Those metrics had no definitions at that time. No previous value is invented here.",
+    "Runtime and peak memory are single-run measurements on one host. They include subprocess startup and are not a general performance ratio.",
+    "Peak RSS covers the whole measurement process including the Python interpreter. It is not an algorithm-stage memory measurement.",
+    "Q-SCI-08 stays open: no near-duplicate diversity filter is applied to assemblies.",
+    "The deformation model is rigid only. Q-SCI-03 and Q-SCI-20 stay open.",
+    "Rank 1 remains a hypothesis. A top rank is not truth."
+  ],
+  "open_questions": ["Q-SCI-03", "Q-SCI-08", "Q-SCI-15", "Q-SCI-20"],
+  "performance_comparison": {
+    "label": "synthetic",
+    "limitations": [
+      "Single run per command on one host. No repetition count establishes spread.",
+      "Wall time includes uv run subprocess startup and Python interpreter startup.",
+      "Peak RSS is the maximum resident set size of the child process, including interpreter and imports.",
+      "One small four-fragment synthetic fixture. No real-manuscript claim."
+    ],
+    "machine": "arm64",
+    "platform": "macOS-27.0.1-arm64-arm-64bit",
+    "python_version": "3.12.0",
+    "measured_commands": {
+      "recall_k1": {"wall_seconds": 0.1412, "peak_rss_bytes": 32210944},
+      "recall_k3": {"wall_seconds": 0.1446, "peak_rss_bytes": 32210944},
+      "false_join_rate_k1": {"wall_seconds": 0.1474, "peak_rss_bytes": 32587776},
+      "false_join_rate_k3": {"wall_seconds": 0.1404, "peak_rss_bytes": 32587776},
+      "placement_error_n2": {"wall_seconds": 2.8516, "peak_rss_bytes": 32899072},
+      "join_presence_n2": {"wall_seconds": 2.8707, "peak_rss_bytes": 32899072},
+      "assembly_coverage_n2": {"wall_seconds": 2.8438, "peak_rss_bytes": 32899072}
+    },
+    "reproduction": "benchmarks/comparisons/stage-c-metrics/measure_stage_c.py"
+  },
+  "previous_benchmark_record": "benchmarks/comparisons/2026-12-28-mangalia-damage-matrix.json",
+  "purpose": "Stage C exit-gate measurement: define and measure false-join rate at K and assembly coverage at N on the frozen synthetic development fixture, reported alongside join recall, placement error, assembly join presence, runtime, and peak memory. This is a measurement-only change. No algorithm, solver, segmentation, or search code changed.",
+  "record": "BenchmarkComparison"
+}
