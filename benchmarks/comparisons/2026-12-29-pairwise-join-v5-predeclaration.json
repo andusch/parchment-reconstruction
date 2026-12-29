@@ -1,0 +1,126 @@
+{
+  "created_utc": "2026-12-29T00:00:00Z",
+  "record": "Predeclaration",
+  "purpose": "Predeclare the synthetic_tear v2 generator settings, development and evaluation seeds, K and N, pose tolerances, top-K candidate policy, score scale, and development targets before any development or scoring. All results will be synthetic-fixture results. Q-SCI-15 still blocks any accuracy claim on a real manuscript. Mangalia continues on synthetic data only. Vesuvius stays gated.",
+  "base_commit": "904b0f373bd9581e99be6fa486e77d6eb71d1813",
+  "confirmed_problem": {
+    "source": "benchmarks/comparisons/2026-12-28-assembly-v4.json confirmed_cause.remaining_cause",
+    "observation": "In pairwise_rigid_join v4 the best-scoring joins can stack two fragments on top of each other. The score uses abs(dot) of tangents and ignores overlap, and the fallback pose is a rectangle heuristic (compatibility_exterior_seat). edge_chord v1 makes one chord per polygon side, so the multiscale contour is usually a straight segment. synthetic_tear v1 cuts a page into four straight-edged rectangles, rotates all of them by the same angle, and shrinks them toward their centroids. Recall and false-join rate only check the fragment pair, not the pose."
+  },
+  "generator": {
+    "algorithm_name": "synthetic_tear",
+    "algorithm_version": "2",
+    "previous_version": "1 (kept byte-identical)",
+    "page_width_mm": 100.0,
+    "page_height_mm": 140.0,
+    "pixels_per_mm": 4.0,
+    "page_image_width_px": 400,
+    "page_image_height_px": 560,
+    "fragment_count_min": 5,
+    "fragment_count_max": 8,
+    "tear_curve": "irregular seeded polyline shared exactly by the two neighbouring fragments on each side of the cut",
+    "tear_curve_vertex_count_min": 8,
+    "tear_curve_vertex_count_max": 16,
+    "tear_curve_max_deviation_mm": 8.0,
+    "rotation": "independent uniform random rotation per fragment over the full circle [0, 2*pi)",
+    "edge_erosion": 0.0,
+    "lighting_variation": 0.25,
+    "harder_variant": {
+      "name": "boundary_noise_and_missing_fragment",
+      "boundary_noise_mm": 0.5,
+      "boundary_noise_description": "uniform random perpendicular displacement of each outline vertex, seeded",
+      "missing_fragment_count": 1,
+      "target": "none (reported without a target)"
+    },
+    "label_store": "BenchmarkLabel store under benchmarks/ only; generated images are not committed"
+  },
+  "edge_extraction": {
+    "algorithm_name": "edge_chord",
+    "algorithm_version": "2",
+    "previous_version": "1 (kept for comparison)",
+    "descriptor": "corner_split_arc",
+    "description": "Split the outline ring at sharp corners (interior angle below corner_angle_threshold_degrees) to build longer edge arcs. Use only observed vertices; no vertices are invented.",
+    "corner_angle_threshold_degrees": 135.0,
+    "minimum_edge_length_mm": 2.0,
+    "contour_vertex_budget": 48
+  },
+  "pairwise_join": {
+    "algorithm_name": "pairwise_rigid_join",
+    "algorithm_version": "5",
+    "previous_version": "4 (kept for comparison)",
+    "score_name": "negative_least_squares_contour_residual_with_overlap_penalty",
+    "pose_fitting": "one rigid pose by least squares over corresponding contour samples; partial overlap of the two arcs is supported",
+    "winding": "normalize both outlines to counter-clockwise before pairing",
+    "pairing": "pair edges in opposite directions so interiors face away from each other",
+    "overlap": "penalize or reject poses with substantial polygon overlap; a stacked pose never outranks the correct side-by-side pose",
+    "featureless_edges": "straight or featureless edges score as weak evidence",
+    "rectangle_seat": "dropped (no compatibility_exterior_seat fallback)",
+    "candidate_policy": "top_k_per_fragment_pair",
+    "top_k_per_pair": 4,
+    "score_quantization": "decimal_places_12",
+    "score_scale": "compatible with the -ln(2) break-even in rigid_assembly_search v4; the calibrated candidate threshold T = 1.0 is unchanged so the break-even derivation still holds",
+    "calibrated_candidate_threshold": 1.0,
+    "threshold_calibration": "mangalia_synthetic_development_v1 (synthetic development value, not a validated acceptance cutoff)",
+    "determinism": "deterministic; random_seed omitted; model_hash absent"
+  },
+  "assembly_search": {
+    "algorithm_name": "rigid_assembly_search",
+    "algorithm_version": "5 (only if ground-truth poses cannot assemble the full page under v4)",
+    "previous_version": "4",
+    "overlap_tolerance_mm2": 0.01,
+    "overlap_tolerance_description": "small documented positive-area tolerance so that boundary-contact poses from least-squares fitting are not rejected; zero-tolerance rejection is kept if ground-truth poses already assemble",
+    "search_node_budget": 2097152,
+    "ground_truth_test": "feed ground-truth join poses to the assembly search in a test; it must recover the full page"
+  },
+  "pose_aware_metrics": {
+    "translation_tolerance_mm": 3.0,
+    "rotation_tolerance_degrees": 5.0,
+    "rotation_tolerance_radians": 0.08726646259971647,
+    "description": "A join counts as correct only if the unordered fragment pair matches a frozen kind: join row AND the relative pose is within the predeclared tolerance of the frozen kind: placement rows for those two fragments. Old pair-only metrics are unchanged."
+  },
+  "seeds": {
+    "development_seeds": [101, 102, 103, 104, 105],
+    "evaluation_seeds": [201, 202, 203, 204, 205, 206, 207, 208, 209, 210],
+    "harder_variant_evaluation_seeds": [301, 302, 303],
+    "policy": "Develop only on development seeds. Score evaluation seeds once at the end and report the result even if it fails."
+  },
+  "k_and_n": {
+    "join_recall_k": "number of true joins on each page (varies per page; recorded per page in the measurement script)",
+    "false_join_rate_k": "same K values as join recall",
+    "assembly_top_n": 3,
+    "svg_seed": 201,
+    "svg_seed_policy": "first evaluation seed, chosen in advance"
+  },
+  "development_targets": {
+    "label": "clean evaluation pages (no boundary noise, no missing fragment); development targets, not scientific acceptance thresholds",
+    "pose_aware_recall_at_k_avg_min": 0.8,
+    "pose_aware_recall_definition": "pose-aware recall at K = number of true joins, averaged over the 10 clean evaluation pages",
+    "full_page_assembly_pages_min": 8,
+    "full_page_assembly_definition": "at least 8 of 10 clean evaluation pages have a top assembly placing every fragment with relative RMSE of 3 mm or less",
+    "relative_rmse_mm_max": 3.0,
+    "per_page_runtime_seconds_max": 60.0
+  },
+  "comparison": {
+    "old_pipeline": "synthetic_tear v1 + edge_chord v1 + pairwise_rigid_join v4 + rigid_assembly_search v4 on the same evaluation pages",
+    "new_pipeline": "synthetic_tear v2 + edge_chord v2 + pairwise_rigid_join v5 + rigid_assembly_search v4/v5",
+    "frozen_fixture": "ragged synthetic leaf (synthetic_tear v1, seed 3) re-scored with old and new join/edge versions; any regression is explained",
+    "measurement_script": "committed; every number in the record comes from it, including runtime and peak memory for both pipelines, with the real date and commit"
+  },
+  "required_tests": [
+    "Two neighbours with a shared irregular edge recover the known pose under any rotation.",
+    "A stacked pose never outranks the correct side-by-side pose.",
+    "Unrelated edges score below break-even.",
+    "Ground-truth poses assemble the full page."
+  ],
+  "constraints": {
+    "solver_code_never_reads_benchmark_label": true,
+    "frozen_ground_truth_and_old_records_unchanged": true,
+    "fragment_outline_v2_and_8_row_damage_matrix_unchanged": true,
+    "no_new_dependency_cli_command_flag_project_format_or_evidence_semantics_change": true,
+    "existing_cli_commands_use_new_versions": true,
+    "label_results_synthetic": true,
+    "no_real_manuscript_claims": "Q-SCI-15",
+    "rank_1_stays_a_hypothesis": true
+  },
+  "revision_policy": "These declarations are frozen before development and scoring. If revision is required, the first result stays in the record with the reason."
+}
