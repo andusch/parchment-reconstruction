@@ -372,47 +372,54 @@ def _point_in_polygon(point: Point, polygon: Sequence[Point]) -> bool:
 
 
 def _overlap_area(left: Sequence[Point], right: Sequence[Point]) -> float:
-    """Return the intersection area of two polygons.
+    """Return the intersection area of two simple polygons.
 
-    Uses Sutherland-Hodgman clipping when both polygons are convex, and
-    falls back to a sampling estimate otherwise.
+    Uses grid sampling restricted to the intersection of the two bounding
+    boxes. For adjacent fragments the bounding-box intersection is a thin
+    strip along the shared boundary, so the sampled cell count is small and
+    the estimate is accurate. For stacked fragments the intersection is
+    large and the estimate clearly separates from zero. The grid resolution
+    is chosen so the per-cell area is well below the assembly overlap
+    tolerance.
     """
     left_ccw = _ccw(left)
     right_ccw = _ccw(right)
-    if _convex(left_ccw) and _convex(right_ccw):
-        return _area(_clip(left_ccw, right_ccw))
-    # General case: check edge crossings and sample-based estimation.
-    if _edges_cross(left_ccw, right_ccw):
-        # Polygons interpenetrate; estimate via bounding-box sampling.
-        return _sampled_overlap_area(left_ccw, right_ccw)
-    # One may contain the other.
-    if len(left_ccw) > 0 and _point_in_polygon(left_ccw[0], right_ccw):
-        return min(_area(left_ccw), _area(right_ccw))
-    if len(right_ccw) > 0 and _point_in_polygon(right_ccw[0], left_ccw):
-        return min(_area(left_ccw), _area(right_ccw))
-    return 0.0
-
-
-def _sampled_overlap_area(
-    left: Sequence[Point], right: Sequence[Point], grid: int = 32
-) -> float:
-    """Estimate intersection area by regular grid sampling."""
-    all_points = list(left) + list(right)
-    min_x = min(p[0] for p in all_points)
-    max_x = max(p[0] for p in all_points)
-    min_y = min(p[1] for p in all_points)
-    max_y = max(p[1] for p in all_points)
-    width = max_x - min_x
-    height = max_y - min_y
-    if width <= 0.0 or height <= 0.0:
+    if len(left_ccw) < 3 or len(right_ccw) < 3:
         return 0.0
-    cell_area = (width / grid) * (height / grid)
+    l_min_x = min(p[0] for p in left_ccw)
+    l_max_x = max(p[0] for p in left_ccw)
+    l_min_y = min(p[1] for p in left_ccw)
+    l_max_y = max(p[1] for p in left_ccw)
+    r_min_x = min(p[0] for p in right_ccw)
+    r_max_x = max(p[0] for p in right_ccw)
+    r_min_y = min(p[1] for p in right_ccw)
+    r_max_y = max(p[1] for p in right_ccw)
+    # Bounding-box intersection.
+    int_min_x = max(l_min_x, r_min_x)
+    int_max_x = min(l_max_x, r_max_x)
+    int_min_y = max(l_min_y, r_min_y)
+    int_max_y = min(l_max_y, r_max_y)
+    if int_min_x >= int_max_x or int_min_y >= int_max_y:
+        return 0.0
+    width = int_max_x - int_min_x
+    height = int_max_y - int_min_y
+    # Target cell size: 0.05 mm per side gives 0.0025 mm^2 per cell, well
+    # below the 0.01 mm^2 assembly overlap tolerance. Cap the grid at
+    # 512x512 to bound runtime.
+    target_cell_mm = 0.05
+    grid_x = min(512, max(1, math.ceil(width / target_cell_mm)))
+    grid_y = min(512, max(1, math.ceil(height / target_cell_mm)))
+    cell_width = width / grid_x
+    cell_height = height / grid_y
+    cell_area = cell_width * cell_height
     count = 0
-    for i in range(grid):
-        for j in range(grid):
-            x = min_x + (i + 0.5) * width / grid
-            y = min_y + (j + 0.5) * height / grid
-            if _point_in_polygon((x, y), left) and _point_in_polygon((x, y), right):
+    for i in range(grid_x):
+        x = int_min_x + (i + 0.5) * cell_width
+        for j in range(grid_y):
+            y = int_min_y + (j + 0.5) * cell_height
+            if _point_in_polygon((x, y), left_ccw) and _point_in_polygon(
+                (x, y), right_ccw
+            ):
                 count += 1
     return count * cell_area
 

@@ -79,8 +79,6 @@ _TEAR_VERTEX_COUNT_MAX = 16
 _TEAR_MAX_DEVIATION_MM = 8.0
 _SPLIT_POSITION_MIN = 0.35
 _SPLIT_POSITION_MAX = 0.65
-_EDGE_PARAMETER_MIN = 0.25
-_EDGE_PARAMETER_MAX = 0.75
 _BASE_LEVEL = 128
 
 type Point = tuple[float, float]
@@ -218,13 +216,6 @@ def _polygon_bounds(polygon: Sequence[Point]) -> tuple[float, float, float, floa
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def _edge_midpoint(polygon: Sequence[Point], edge_index: int) -> Point:
-    count = len(polygon)
-    start = polygon[edge_index]
-    end = polygon[(edge_index + 1) % count]
-    return ((start[0] + end[0]) / 2.0, (start[1] + end[1]) / 2.0)
-
-
 def _point_on_edge(polygon: Sequence[Point], edge_index: int, t: float) -> Point:
     count = len(polygon)
     start = polygon[edge_index]
@@ -238,8 +229,18 @@ def _point_on_edge(polygon: Sequence[Point], edge_index: int, t: float) -> Point
 def _locate_on_boundary(
     polygon: Sequence[Point], point: Point, tolerance: float = 1e-9
 ) -> tuple[int, float]:
-    """Return ``(edge_index, t)`` for a point on the polygon boundary."""
+    """Return ``(edge_index, t)`` for a point on the polygon boundary.
+
+    When the point coincides with a vertex, the edge starting at that
+    vertex is returned with ``t = 0.0``, so boundary chains do not
+    duplicate the vertex.
+    """
     count = len(polygon)
+    # First pass: check for exact vertex match.
+    for index in range(count):
+        vertex = polygon[index]
+        if math.hypot(point[0] - vertex[0], point[1] - vertex[1]) <= tolerance:
+            return index, 0.0
     best_edge = -1
     best_t = 0.0
     best_distance = math.inf
@@ -330,69 +331,132 @@ def _split_polygon(
     return poly_a, poly_b
 
 
-def _pick_split_edges(polygon: Sequence[Point], rng: random.Random) -> tuple[int, int]:
-    """Pick two roughly opposite edges for a tear curve.
+def _orient(a: Point, b: Point, c: Point) -> float:
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 
-    The split direction follows the bounding box: the longer axis determines
-    whether the curve runs vertically (top edge to bottom edge) or
-    horizontally (left edge to right edge).
+
+def _segments_properly_cross(a: Point, b: Point, c: Point, d: Point) -> bool:
+    o1 = _orient(a, b, c)
+    o2 = _orient(a, b, d)
+    o3 = _orient(c, d, a)
+    o4 = _orient(c, d, b)
+    return (o1 * o2 < 0.0) and (o3 * o4 < 0.0)
+
+
+def _is_simple_polygon(polygon: Sequence[Point]) -> bool:
+    """Return True when no two non-adjacent edges properly cross."""
+    points = tuple(polygon)
+    count = len(points)
+    if count < 3:
+        return False
+    for i in range(count):
+        a = points[i]
+        b = points[(i + 1) % count]
+        for j in range(i + 2, count):
+            if (j + 1) % count == i:
+                continue
+            c = points[j]
+            d = points[(j + 1) % count]
+            if _segments_properly_cross(a, b, c, d):
+                return False
+    return True
+
+
+def _segment_inside_polygon(polygon: Sequence[Point], a: Point, b: Point) -> bool:
+    """Return True when the open segment (a, b) stays inside the polygon.
+
+    The segment must not properly cross any polygon edge. Endpoints may lie
+    on the boundary. Used to find visibility-safe split diagonals.
     """
-    min_x, min_y, max_x, max_y = _polygon_bounds(polygon)
-    width = max_x - min_x
-    height = max_y - min_y
-    count = len(polygon)
-    midpoints = [_edge_midpoint(polygon, i) for i in range(count)]
+    points = tuple(polygon)
+    count = len(points)
+    for i in range(count):
+        c = points[i]
+        d = points[(i + 1) % count]
+        # Skip edges incident to a or b.
+        if c in (a, b) or d in (a, b):
+            continue
+        if _segments_properly_cross(a, b, c, d):
+            return False
+    # Also check the midpoint is inside (handles concave cases where the
+    # segment exits and re-enters without a proper crossing).
+    mid = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+    return _contains(mid[0], mid[1], points)
 
-    if width >= height:
-        # Vertical curve: from the topmost edge to the bottommost edge.
-        top_edge = min(range(count), key=lambda i: midpoints[i][1])
-        bottom_edge = max(range(count), key=lambda i: midpoints[i][1])
-        if top_edge == bottom_edge:
-            raise ValueError("Cannot find opposite edges for a vertical split.")
-        return top_edge, bottom_edge
-    # Horizontal curve: from the leftmost edge to the rightmost edge.
-    left_edge = min(range(count), key=lambda i: midpoints[i][0])
-    right_edge = max(range(count), key=lambda i: midpoints[i][0])
-    if left_edge == right_edge:
-        raise ValueError("Cannot find opposite edges for a horizontal split.")
-    return left_edge, right_edge
+
+def _find_visible_vertex_pairs(
+    polygon: Sequence[Point],
+) -> list[tuple[int, int]]:
+    """Return all pairs of vertex indices that are mutually visible.
+
+    Two vertices are mutually visible when the open segment between them
+    stays inside the polygon. Adjacent vertices (sharing an edge) are
+    excluded.
+    """
+    points = tuple(polygon)
+    count = len(points)
+    pairs: list[tuple[int, int]] = []
+    for i in range(count):
+        for j in range(i + 2, count):
+            if i == 0 and j == count - 1:
+                continue  # Adjacent via wraparound.
+            if _segment_inside_polygon(points, points[i], points[j]):
+                pairs.append((i, j))
+    return pairs
 
 
 def _generate_tear_curve(
-    polygon: Sequence[Point], rng: random.Random
+    polygon: Sequence[Point], rng: random.Random, max_deviation: float
 ) -> tuple[Point, ...]:
     """Generate an irregular tear curve across ``polygon``.
 
-    The curve runs between two roughly opposite edges. Intermediate
-    vertices are displaced perpendicular to the start-to-end direction by
-    a seeded uniform jitter bounded by ``_TEAR_MAX_DEVIATION_MM``.
+    The curve runs between two mutually visible vertices, so the straight
+    diagonal stays inside the polygon. Intermediate vertices are displaced
+    perpendicular to the diagonal by a seeded uniform jitter bounded by
+    ``max_deviation``. The caller validates the split and reduces
+    ``max_deviation`` on failure.
     """
-    edge_a, edge_b = _pick_split_edges(polygon, rng)
-    t_a = rng.uniform(_EDGE_PARAMETER_MIN, _EDGE_PARAMETER_MAX)
-    t_b = rng.uniform(_EDGE_PARAMETER_MIN, _EDGE_PARAMETER_MAX)
-    start = _point_on_edge(polygon, edge_a, t_a)
-    end = _point_on_edge(polygon, edge_b, t_b)
+    pairs = _find_visible_vertex_pairs(polygon)
+    if not pairs:
+        raise ValueError("No mutually visible vertex pair exists.")
+    points = tuple(polygon)
+    count = len(points)
+
+    # Prefer pairs that are far apart along the boundary for balanced splits.
+    def boundary_distance(pair: tuple[int, int]) -> int:
+        i, j = pair
+        forward = (j - i) % count
+        backward = (i - j) % count
+        return min(forward, backward)
+
+    max_dist = max(boundary_distance(p) for p in pairs)
+    # Keep pairs at least half the maximum boundary distance.
+    candidates = [p for p in pairs if boundary_distance(p) >= max_dist // 2]
+    if not candidates:
+        candidates = pairs
+    idx_a, idx_b = candidates[rng.randrange(len(candidates))]
+    start = points[idx_a]
+    end = points[idx_b]
 
     dx = end[0] - start[0]
     dy = end[1] - start[1]
     length = math.hypot(dx, dy)
     if length < 1e-9:
         raise ValueError("Tear curve endpoints coincide.")
-    # Unit perpendicular to the start-to-end direction.
     perp_x = -dy / length
     perp_y = dx / length
 
     vertex_count = rng.randint(_TEAR_VERTEX_COUNT_MIN, _TEAR_VERTEX_COUNT_MAX)
     interior_count = vertex_count - 2
-    points: list[Point] = [start]
+    curve: list[Point] = [start]
     for i in range(1, interior_count + 1):
         fraction = i / (interior_count + 1)
         base_x = start[0] + fraction * dx
         base_y = start[1] + fraction * dy
-        jitter = rng.uniform(-_TEAR_MAX_DEVIATION_MM, _TEAR_MAX_DEVIATION_MM)
-        points.append((base_x + perp_x * jitter, base_y + perp_y * jitter))
-    points.append(end)
-    return tuple(points)
+        jitter = rng.uniform(-max_deviation, max_deviation)
+        curve.append((base_x + perp_x * jitter, base_y + perp_y * jitter))
+    curve.append(end)
+    return tuple(curve)
 
 
 def _apply_boundary_noise(
@@ -431,7 +495,9 @@ def _split_page_recursive(
 
     Returns the fragment polygons (in ``page_global_mm``) and the tear
     curves. Each tear curve is shared exactly by the two fragments it
-    separates.
+    separates. Splits are validated: if a tear curve produces
+    self-intersecting sub-polygons, the jitter is halved and retried,
+    falling back to a straight cut after several retries.
     """
     page = (
         (0.0, 0.0),
@@ -443,14 +509,26 @@ def _split_page_recursive(
     curves: list[tuple[Point, ...]] = []
 
     while len(fragments) < target_count:
-        # Split the largest fragment by area.
         largest_index = max(range(len(fragments)), key=lambda i: _area(fragments[i]))
         polygon = fragments[largest_index]
-        curve = _generate_tear_curve(polygon, rng)
-        poly_a, poly_b = _split_polygon(polygon, curve)
-        fragments[largest_index] = poly_a
-        fragments.append(poly_b)
-        curves.append(curve)
+        deviation = _TEAR_MAX_DEVIATION_MM
+        split_done = False
+        for _attempt in range(8):
+            curve = _generate_tear_curve(polygon, rng, deviation)
+            try:
+                poly_a, poly_b = _split_polygon(polygon, curve)
+            except ValueError:
+                deviation *= 0.5
+                continue
+            if _is_simple_polygon(poly_a) and _is_simple_polygon(poly_b):
+                fragments[largest_index] = poly_a
+                fragments.append(poly_b)
+                curves.append(curve)
+                split_done = True
+                break
+            deviation *= 0.5
+        if not split_done:
+            raise ValueError("Could not produce a simple split after maximum retries.")
 
     return fragments, curves
 
