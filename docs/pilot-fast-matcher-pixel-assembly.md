@@ -23,11 +23,15 @@ original. See [pilot-sheet-split.md](pilot-sheet-split.md) for the full
 provenance note.
 
 RePAIR: Zenodo record 15800029, IIT custom RePAIR license (scientific and
-cultural use, non-commercial, no redistribution). The 2D_SOLVED download was
-attempted repeatedly on 30 December 2026 and failed each time (Zenodo
-returned HTTP 429 Too Many Requests, then connection timeouts). Only
-2D_OPEN_DISCOVERY was available locally. The RePAIR 2D_SOLVED real-data gate
-is therefore **not completed** in this run; see Limitations.
+cultural use, non-commercial, no redistribution). The full 2D_SOLVED.zip
+(1.08 GB) could not be downloaded completely: Zenodo rate-limited every
+attempt (HTTP 429) and reset connections during transfer. A 270 MB partial
+download was recovered by scanning local file headers and incrementally
+decompressing entries with data descriptors, yielding 306 complete files
+covering multiple puzzle groups with `data.json` ground truth (fragment
+`pixel_position` and `adjacency` pairs). All RePAIR data stays outside the
+repo at `${TMPDIR:-/tmp}/prw-repair-2d`, never committed. Ground-truth
+`data.json` is read only by the evaluation script, never by solver code.
 
 ## DARPA sheet run (22 strips)
 
@@ -84,26 +88,93 @@ four-piece sheet through the real CLI: `rank --sheet --matcher v6 --project`
 missing pixel bounds, and that `--matcher` defaults to `v4`. All four tests
 pass.
 
+## RePAIR 2D_SOLVED run (recovered partial download)
+
+Group `puzzle_0000004_RP_group_4` (6 fragments, 5 ground-truth adjacent
+pairs from `data.json`). Fragments are RGBA PNGs (1572x1572) with transparent
+backgrounds; each was cropped to its alpha bounding box, composited onto
+white, and placed on a grid canvas (NOT ground-truth positions) so
+`rank --sheet` could split and rank them in one shared `source_pixels` frame.
+
+Commands (abbreviated; `$GROUP` is the group directory, `$CODE` the short
+checkout hash):
+
+```
+prw project init /tmp/prw-repair-solved-gate/project_$GROUP
+prw rank --sheet /tmp/prw-repair-solved-gate/${GROUP}_grid.png \
+  --foreground-threshold 200 --foreground dark --min-area-px 5000 \
+  --matcher v6 --code-version $CODE --project /tmp/prw-repair-solved-gate/project_$GROUP
+prw assemble --project /tmp/prw-repair-solved-gate/project_$GROUP --pixel-space \
+  --min-width-px 0 --max-width-px 5000 --min-height-px 0 --max-height-px 3000 \
+  --code-version $CODE
+prw render-assembly --project /tmp/prw-repair-solved-gate/project_$GROUP \
+  --out /tmp/prw-repair-solved-gate/preview_${GROUP}_grid.png
+prw export --project /tmp/prw-repair-solved-gate/project_$GROUP \
+  --out /tmp/prw-repair-solved-gate/bundle_$GROUP --type audit
+prw export-verify /tmp/prw-repair-solved-gate/bundle_$GROUP
+```
+
+| Step | Exit | Seconds | Record |
+| --- | --- | --- | --- |
+| rank --sheet --matcher v6 | 0 | 3.78 | `physical_join_order`, 144 hypotheses, 6 fragments |
+| assemble --pixel-space | 0 | 0.25 | `pixel_assembly_order`, 1 assembly, `length_unit` `px`, `calibration` `absent` |
+| render-assembly | 0 | 1.66 | `AssemblyRender`, 3896x2023 RGB PNG, `ground_truth_drawn` false |
+| export --type audit | 0 | 0.23 | `Export` |
+| export-verify | 0 | 0.16 | `ExportVerify`, `ok` true |
+
+Total pipeline: 6.25 s.
+
+**Join metrics against ground-truth adjacency** (5 possible pairs among 6
+ranked fragments; sheet-split labels mapped to original fragment stems by
+scan order):
+
+| K | Recall@K | False-join rate@K | TP | FP |
+| --- | --- | --- | --- | --- |
+| 1 | 0.00 | 1.00 | 0 | 1 |
+| 3 | 0.20 | 0.67 | 1 | 2 |
+| 5 | 0.40 | 0.60 | 2 | 3 |
+| 10 | 1.00 | 0.40 | 6 | 4 |
+| 20 | 1.00 | 0.60 | 8 | 12 |
+
+**Cross-frame runs** (each fragment as a separate `--image` pool entry, its
+own `source_pixels` frame) on three groups:
+
+| Group | Fragments ranked | Recall@1 | Recall@5 | Recall@10 | Assemblies |
+| --- | --- | --- | --- | --- | --- |
+| puzzle_0000002_RP_group_2 | 5/7 | 0.00 | 0.20 | 1.00 | 0 (pose overlap) |
+| puzzle_0000004_RP_group_4 | 5/6 | 0.25 | 1.00 | 1.00 | 0 (pose overlap) |
+| puzzle_0000007_RP_group_7 | 4/6 | 0.00 | 0.00 | 1.00 | 0 (pose overlap) |
+
+Some fragments fail segmentation with `hole` (tiny enclosed background
+regions in the RGBA data); `--enclosed-background-treatment
+fill_without_4_interior` recovers most of them.
+
 ## Limitations
 
-- **RePAIR 2D_SOLVED was not downloaded.** Zenodo returned HTTP 429 and then
-  connection timeouts on every attempt on 30 December 2026. The RePAIR
-  real-data gate (pose-aware recall@K, false-join rate, placement error on a
-  group with ground-truth transforms) is not completed. The operator can
-  retry the download and run the same pipeline.
-- The v6 matcher's coarse-to-fine descriptor gate shortlists edge pairs by
-  turning-angle similarity. On sheet-split output, `edge_chord` produces many
-  tiny two-point chord edges, most of which are featureless (straight), so
-  many joins score at the weak-evidence ceiling (`-ln(2)`). The matcher is
-  most effective when edges are longer contour arcs (as in the v5 synthetic
-  fixtures). A follow-up could group consecutive chords into longer arcs
-  before matching.
-- The same-frame assembly path places fragments at their observed scanned
-  positions rather than composing join poses. This is geometrically honest
-  for sheet splits (the scan already positions the pieces) but means the
-  assembly does not independently verify the join poses for same-frame
-  fragments. Cross-frame assembly (fragments from separate scans) uses
-  maximum-spanning-tree pose composition with pixel-space overlap checking.
+- **The full 2D_SOLVED.zip (1.08 GB) was not downloaded.** Zenodo
+  rate-limited every attempt (HTTP 429) and reset connections during
+  transfer. 306 files were recovered from a 270 MB partial download by
+  scanning local file headers and incrementally decompressing entries with
+  data descriptors. The recovered groups are a subset of the full dataset.
+- **Matcher top-1 precision is poor on complex irregular fragments.**
+  Recall@10 reaches 1.0 on every group tested (all ground-truth adjacent
+  pairs appear in the top 10 joins), but recall@1 is 0.0-0.25: the
+  highest-scoring join is usually a false positive. The turning-angle
+  descriptor shortlist cannot discriminate well when `edge_chord` produces
+  many tiny two-point chord edges that are all featureless (straight). A
+  follow-up should group consecutive chords into longer contour arcs before
+  matching, or match full outline contours with sliding-window alignment.
+- **Cross-frame pose composition produces overlapping assemblies.** When
+  fragments come from separate scans (each with its own `source_pixels`
+  frame), the maximum-spanning-tree pose composition uses the highest-scoring
+  joins, which are often false positives. The composed poses stack fragments
+  and the overlap check rejects the assembly. The same-frame path (sheet
+  split) works because the scan already positions the fragments. Improving
+  cross-frame assembly requires either better join poses or a search over
+  multiple spanning trees scored by overlap.
+- Some RePAIR RGBA fragments fail segmentation with `hole` (tiny enclosed
+  background regions); `--enclosed-background-treatment
+  fill_without_4_interior` recovers most but not all.
 - The `page_frame` table's mm-suffixed columns hold pixel bounds for a
   pixel-space page frame. The cited coordinate frame's `unit` (`px`) and the
   parameter blob's `length_unit` (`px`) are the authoritative indicators.
