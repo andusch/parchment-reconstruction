@@ -116,6 +116,7 @@ NORMAL_WEIGHT = 0.20
 COVERAGE_WEIGHT = 0.25
 CALIBRATED_CANDIDATE_THRESHOLD = 1.0
 CANDIDATE_POLICY = "retain_all_candidates"
+CANDIDATE_POLICY_CAPPED = "top_k_per_pair"
 DEFORMATION_MODEL = "rigid_only"
 # A shared boundary leaves no measurable rectangle area. Rectangles are used
 # only by the compatibility pose seat, never by the physical score.
@@ -250,6 +251,7 @@ def _parameters(
     admitted: Sequence[FragmentChords],
     length_unit: str | None,
     contours: _ContourPool | None = None,
+    max_candidates_per_pair: int | None = None,
 ) -> dict[str, object]:
     candidate_count = _candidate_count(admitted)
     analysis_computed = contours is not None and candidate_count > 0
@@ -259,10 +261,11 @@ def _parameters(
     else:
         limitations = list(contours.limitations)
         has_outlines = analysis_computed and not limitations
+    capped = max_candidates_per_pair is not None
     parameters: dict[str, object] = {
         "calibrated_candidate_threshold": CALIBRATED_CANDIDATE_THRESHOLD,
         "candidate_count": candidate_count,
-        "candidate_policy": CANDIDATE_POLICY,
+        "candidate_policy": (CANDIDATE_POLICY_CAPPED if capped else CANDIDATE_POLICY),
         "contour_evidence": (
             "not_computed"
             if not analysis_computed
@@ -303,6 +306,8 @@ def _parameters(
         "threshold_calibration": "mangalia_synthetic_development_v1",
         "warp_shrinkage_limitation": "no_validated_deformation_model",
     }
+    if capped:
+        parameters["max_candidates_per_pair"] = max_candidates_per_pair
     if length_unit is not None:
         parameters["length_unit"] = length_unit
     outline_ids = sorted(
@@ -329,6 +334,7 @@ def _envelope(
     code_version: str,
     length_unit: str | None,
     contours: _ContourPool | None = None,
+    max_candidates_per_pair: int | None = None,
 ) -> tuple[ProvenanceEnvelope, bool]:
     hashes = sorted(
         {digest for item in admitted for digest in item.envelope.source_hashes}
@@ -344,7 +350,12 @@ def _envelope(
         agreed = len(decoders) == 1
     envelope = ProvenanceEnvelope.create(
         source_hashes=hashes,
-        parameters=_parameters(admitted, length_unit, contours),
+        parameters=_parameters(
+            admitted,
+            length_unit,
+            contours,
+            max_candidates_per_pair,
+        ),
         algorithm_name=ALGORITHM_NAME,
         algorithm_version=ALGORITHM_VERSION,
         code_version=code_version,
@@ -553,10 +564,22 @@ class PairwiseJoins:
             raise ValueError("The parameter blob records contour_scales.")
         if parameters.get("pose_samples") != POSE_SAMPLES:
             raise ValueError("The parameter blob records pose_samples.")
-        if parameters.get("candidate_policy") != CANDIDATE_POLICY:
-            raise ValueError("The parameter blob records retain_all_candidates.")
-        if parameters.get("candidate_count") != len(self.joins):
-            raise ValueError("The completed run keeps every candidate.")
+        policy = parameters.get("candidate_policy")
+        if policy == CANDIDATE_POLICY:
+            if parameters.get("candidate_count") != len(self.joins):
+                raise ValueError("The completed run keeps every candidate.")
+        elif policy == CANDIDATE_POLICY_CAPPED:
+            cap = parameters.get("max_candidates_per_pair")
+            if isinstance(cap, bool) or not isinstance(cap, int) or cap < 1:
+                raise ValueError("The parameter blob records the candidate cap.")
+            generated = parameters.get("candidate_count")
+            if isinstance(generated, bool) or not isinstance(generated, int):
+                raise ValueError("The parameter blob records the candidate count.")
+            if len(self.joins) > generated:
+                raise ValueError("A capped run stores no more than it generated.")
+            _check_pair_cap(self.joins, cap)
+        else:
+            raise ValueError("The parameter blob records the candidate policy.")
         if parameters.get("deformation_model") != DEFORMATION_MODEL:
             raise ValueError("The parameter blob records the rigid-model limitation.")
         if parameters.get("seat") != POSE_NAME:
@@ -647,6 +670,7 @@ class PairwiseJoinLog:
         *,
         code_version: str,
         recorded_at: str,
+        max_candidates_per_pair: int | None = None,
     ) -> PairwiseJoins | FailedPairwiseJoin:
         """Propose pairwise joins, or record a failed run.
 
@@ -655,7 +679,18 @@ class PairwiseJoinLog:
         without calibration, a mix of pixel and millimetre frames, or
         disagreeing decoder names or versions fails the run and emits no
         pose. An uncalibrated ``source_pixels`` pool completes in pixels.
+
+        ``max_candidates_per_pair`` caps the stored candidates per fragment
+        pair at K, chosen by the existing v4 order and tie-break. Scores and
+        poses are not changed. When it is None every candidate is stored.
         """
+        if max_candidates_per_pair is not None:
+            if isinstance(max_candidates_per_pair, bool) or not isinstance(
+                max_candidates_per_pair, int
+            ):
+                raise TypeError("max_candidates_per_pair is an integer.")
+            if max_candidates_per_pair < 1:
+                raise ValueError("max_candidates_per_pair is at least 1.")
         contributions = _require_pool(pool)
         admitted = tuple(
             sorted(
@@ -667,17 +702,25 @@ class PairwiseJoinLog:
         length_unit = (
             "px" if admitted and all(_pixel_ready(item) for item in admitted) else None
         )
-        envelope, decoders_agree = _envelope(admitted, version, length_unit)
+        envelope, decoders_agree = _envelope(
+            admitted, version, length_unit, None, max_candidates_per_pair
+        )
         if len(admitted) < 2:
             return self._complete(envelope, (), (), recorded_at)
         millimetre = all(_millimetre_ready(item) for item in admitted)
         if not decoders_agree or not (millimetre or length_unit == "px"):
             return self._fail(envelope, recorded_at)
         contours = _build_contours(admitted)
-        envelope, decoders_agree = _envelope(admitted, version, length_unit, contours)
+        envelope, decoders_agree = _envelope(
+            admitted, version, length_unit, contours, max_candidates_per_pair
+        )
         if not decoders_agree:
             return self._fail(envelope, recorded_at)
         joins, transforms = _candidates(admitted, envelope, contours)
+        if max_candidates_per_pair is not None:
+            joins, transforms = _cap_candidates(
+                joins, transforms, max_candidates_per_pair
+            )
         return self._complete(envelope, joins, transforms, recorded_at)
 
     def _fail(
@@ -1295,6 +1338,53 @@ def _opposed_seat(
         return (dot, translation[0], translation[1])
 
     return min(unturned, key=sort_key)
+
+
+def _pair_key(join: JoinHypothesis) -> tuple[uuid.UUID, uuid.UUID]:
+    """The unordered fragment pair a join cites, ordered by id string."""
+    first, second = sorted((str(join.fragment_a_id), str(join.fragment_b_id)))
+    return (uuid.UUID(first), uuid.UUID(second))
+
+
+def _check_pair_cap(joins: tuple[JoinHypothesis, ...], cap: int) -> None:
+    """Refuse a stored set where one fragment pair exceeds the cap."""
+    counts: dict[tuple[uuid.UUID, uuid.UUID], int] = {}
+    for join in joins:
+        key = _pair_key(join)
+        counts[key] = counts.get(key, 0) + 1
+        if counts[key] > cap:
+            raise ValueError("A fragment pair stores more than the candidate cap.")
+
+
+def _cap_candidates(
+    joins: tuple[JoinHypothesis, ...],
+    transforms: tuple[RigidTransform, ...],
+    cap: int,
+) -> tuple[tuple[JoinHypothesis, ...], tuple[RigidTransform, ...]]:
+    """Keep at most ``cap`` candidates per fragment pair.
+
+    The order inside one pair is the existing v4 order: a higher physical
+    score first, then the content-derived join id ascending bytewise. Scores
+    and poses are not changed. Pairs are independent.
+    """
+    by_pair: dict[tuple[uuid.UUID, uuid.UUID], list[int]] = {}
+    for index, join in enumerate(joins):
+        by_pair.setdefault(_pair_key(join), []).append(index)
+    kept: list[int] = []
+    for key in sorted(by_pair):
+        indices = by_pair[key]
+        indices.sort(
+            key=lambda index: (
+                -float(joins[index].scores[0].value),
+                joins[index].id.bytes,
+            )
+        )
+        kept.extend(indices[:cap])
+    kept.sort()
+    return (
+        tuple(joins[index] for index in kept),
+        tuple(transforms[index] for index in kept),
+    )
 
 
 def _candidates(

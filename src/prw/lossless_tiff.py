@@ -87,6 +87,12 @@ TiffDecodeFailureKind = Literal[
 
 _NUMERIC = {1: (1, "B"), 3: (2, "H"), 4: (4, "I")}
 _COLOR_SAMPLES = {0: 1, 1: 1, 2: 3, 3: 1}
+_PHOTOMETRIC_COLOR_SPACE = {
+    0: "WhiteIsZero",
+    1: "BlackIsZero",
+    2: "RGB",
+    3: "Palette",
+}
 _SUPPORTED_COMPRESSION = frozenset({1, 5, 8, 32771, 32773, 32946})
 _LUMA_RED = 19595
 _LUMA_GREEN = 38470
@@ -975,6 +981,59 @@ class DecodedRaster:
             raise ValueError("A decoded image has a positive width and height.")
         if len(self.samples) != self.width * self.height:
             raise ValueError("Grayscale samples are one byte per pixel.")
+
+
+@dataclass(frozen=True, slots=True)
+class TiffHeader:
+    """Width, height, and color space from a TIFF header. No pixel decode.
+
+    ``color_space`` is the photometric interpretation label from the file.
+    It is not a color measurement and not a calibration.
+    """
+
+    width: int
+    height: int
+    color_space: str
+
+    def __post_init__(self) -> None:
+        if self.width < 1 or self.height < 1:
+            raise ValueError("A TIFF header has a positive width and height.")
+        if self.color_space not in _PHOTOMETRIC_COLOR_SPACE.values():
+            raise ValueError("A TIFF header color space is a photometric label.")
+
+
+def read_tiff_header(payload: bytes | bytearray) -> TiffHeader | TiffDecodeFailure:
+    """Read width, height, and color space from a TIFF header.
+
+    ``payload`` is not modified. Only the IFD entries for ImageWidth (256),
+    ImageLength (257), and PhotometricInterpretation (262) are read. Pixel
+    data is not decoded. A layout the header parser refuses returns
+    ``TiffDecodeFailure``.
+    """
+    if not isinstance(payload, bytes | bytearray):
+        raise TypeError("The TIFF header reader takes TIFF bytes.")
+    data = bytes(payload) if isinstance(payload, bytearray) else payload
+    try:
+        return _read_header(data)
+    except _Rejected as rejected:
+        return TiffDecodeFailure(kind=rejected.kind)
+
+
+def _read_header(data: bytes) -> TiffHeader:
+    endian = _endian(data)
+    first = struct.unpack_from(endian + "I", data, 4)[0]
+    ifd = _select_ifd(data, endian, first)
+    width = _required_one(data, endian, ifd, 256)
+    height = _required_one(data, endian, ifd, 257)
+    if width < 1 or height < 1:
+        _reject("inconsistent")
+    if width > _MAX_EDGE or height > _MAX_EDGE or width * height > _MAX_PIXELS:
+        _reject("oversized")
+    photometric = _required_one(data, endian, ifd, 262)
+    color_space = _PHOTOMETRIC_COLOR_SPACE.get(photometric)
+    if color_space is None:
+        _reject("unsupported_photometric")
+    return TiffHeader(width=width, height=height, color_space=color_space)
 
 
 @dataclass(frozen=True, slots=True)

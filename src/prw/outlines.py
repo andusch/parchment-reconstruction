@@ -282,29 +282,60 @@ class FragmentOutlineRevision:
         Storing that row appends ``invalidated`` on this revision's edges
         and on joins that cite them. Those content rows stay.
         """
+        return FragmentOutlineRevision.human(
+            fragment_id=self.fragment_id,
+            frame_id=self.frame_id,
+            polygon=polygon,
+            operator_id=operator_id,
+            session_id=session_id,
+            supersedes_id=self.id,
+        )
+
+    @classmethod
+    def human(
+        cls,
+        *,
+        fragment_id: uuid.UUID,
+        frame_id: uuid.UUID,
+        polygon: Sequence[object],
+        operator_id: str,
+        session_id: str,
+        supersedes_id: uuid.UUID | None = None,
+    ) -> FragmentOutlineRevision:
+        """Build a human outline, with or without a machine predecessor.
+
+        See ``docs/adr/0025-operator-outline-and-skip.md``. When
+        ``supersedes_id`` is set it cites the machine revision this row
+        corrects, as ADR 0013 decides. When it is None there is no machine
+        predecessor, for example when segmentation failed. The id omits an
+        absent ``supersedes_id``; it is not stored as null in the id.
+        """
+        stored_fragment = _require_uuid(fragment_id, "fragment_id")
+        stored_frame = _require_uuid(frame_id, "frame_id")
         stored_polygon = _polygon(polygon)
         stored_operator = _require_text(operator_id, "operator_id")
         stored_session = _require_text(session_id, "session_id")
-        revision_id = content_id(
-            [
-                self.fragment_id,
-                self.id,
-                stored_operator,
-                stored_session,
-                stored_polygon,
-            ]
+        stored_supersedes = (
+            None
+            if supersedes_id is None
+            else _require_uuid(supersedes_id, "supersedes_id")
         )
-        if revision_id == self.id:
+        id_inputs: list[Any] = [stored_fragment]
+        if stored_supersedes is not None:
+            id_inputs.append(stored_supersedes)
+        id_inputs.extend([stored_operator, stored_session, stored_polygon])
+        revision_id = content_id(id_inputs)
+        if stored_supersedes is not None and stored_supersedes == revision_id:
             raise ValueError("supersedes_id cites a previous outline revision.")
-        return FragmentOutlineRevision(
-            fragment_id=self.fragment_id,
-            frame_id=self.frame_id,
+        return cls(
+            fragment_id=stored_fragment,
+            frame_id=stored_frame,
             polygon=stored_polygon,
             producer="human",
             run_id=None,
             epistemic_class="interpretation",
             provenance_id=None,
-            supersedes_id=self.id,
+            supersedes_id=stored_supersedes,
             operator_id=stored_operator,
             session_id=stored_session,
             id=revision_id,
@@ -313,18 +344,18 @@ class FragmentOutlineRevision:
     def id_inputs(self) -> list[Any]:
         """Run id and polygon, or the human correction's distinguishing fields.
 
-        A null ``run_id`` uses the fragment, the superseded revision, the
-        operator, the session, and the polygon. Two corrections that share a
-        polygon and differ in any of those fields are different rows.
+        A null ``run_id`` uses the fragment, the superseded revision when
+        one exists, the operator, the session, and the polygon. An absent
+        ``supersedes_id`` is omitted from the id; it is not stored as null.
+        Two corrections that share a polygon and differ in any of those
+        fields are different rows.
         """
         if self.run_id is None:
-            return [
-                self.fragment_id,
-                self.supersedes_id,
-                self.operator_id,
-                self.session_id,
-                self.polygon,
-            ]
+            inputs: list[Any] = [self.fragment_id]
+            if self.supersedes_id is not None:
+                inputs.append(self.supersedes_id)
+            inputs.extend([self.operator_id, self.session_id, self.polygon])
+            return inputs
         return [self.run_id, self.polygon]
 
     def __post_init__(self) -> None:
@@ -342,8 +373,8 @@ class FragmentOutlineRevision:
                 raise ValueError(
                     "A human outline correction sets operator_id and session_id."
                 )
-            if self.supersedes_id is None:
-                raise ValueError("supersedes_id cites the machine outline revision.")
+            # supersedes_id is None when there is no machine predecessor,
+            # for example when segmentation failed (ADR 0025).
         else:
             raise ValueError("An outline producer is machine or human.")
         if self.supersedes_id == self.id:

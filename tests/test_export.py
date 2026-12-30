@@ -137,23 +137,26 @@ def _store_source_and_reconstruction(home: Path, project: Path, source: Path) ->
         assert fragments
         fragment_id = str(fragments[0]["id"])
         store.store_original(data)
-        store.insert(
-            "source_image",
-            {
-                "id": str(content_hash_id(digest)),
-                "content_hash": digest,
-                "byte_length": len(data),
-                "media_type": "image/tiff",
-                "pixel_width": 8,
-                "pixel_height": 8,
-                "fragment_id": fragment_id,
-                "face": "unknown",
-                "group_scan": False,
-                "color_space": "gray",
-                "protocol_version": "synthetic",
-                "storage_path": f"originals/{digest.removeprefix('sha256:')}",
-            },
-        )
+        # rank --project now writes source_image rows itself. Only insert
+        # one when the rank did not already store this content hash.
+        if store.fetch("source_image", str(content_hash_id(digest))) is None:
+            store.insert(
+                "source_image",
+                {
+                    "id": str(content_hash_id(digest)),
+                    "content_hash": digest,
+                    "byte_length": len(data),
+                    "media_type": "image/tiff",
+                    "pixel_width": 8,
+                    "pixel_height": 8,
+                    "fragment_id": fragment_id,
+                    "face": "unknown",
+                    "group_scan": False,
+                    "color_space": "gray",
+                    "protocol_version": "synthetic",
+                    "storage_path": f"originals/{digest.removeprefix('sha256:')}",
+                },
+            )
         assemblies = store.list_rows("assembly_hypothesis")
         assembly_id = (
             uuid.UUID(str(assemblies[0]["id"]))
