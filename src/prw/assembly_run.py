@@ -42,6 +42,7 @@ from prw.pairwise_join import (
     PairwiseJoinLog,
     PairwiseJoins,
 )
+from prw.pillow_raster import RasterDecodeFailure
 from prw.provenance import AlgorithmRun, AssemblyContent, StatusEvent, StatusStream
 from prw.scale import CallerScale, ScaledOutline, ScaleLog
 from prw.segment import (
@@ -55,6 +56,7 @@ AssemblyStop = (
     IntegrityFailure
     | UnsupportedMediaType
     | TiffDecodeFailure
+    | RasterDecodeFailure
     | FailedSegmentation
     | FailedEdgeChord
     | FailedPairwiseJoin

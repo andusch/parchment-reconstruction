@@ -40,6 +40,7 @@ from prw.pairwise_join import (
     FragmentChords,
     PairwiseJoinLog,
 )
+from prw.pillow_raster import RasterDecodeFailure
 from prw.provenance import (
     AlgorithmRun,
     HypothesisStatus,
@@ -1008,6 +1009,8 @@ def _segment_failure(result: object) -> ReviewFailure | None:
         )
     if isinstance(result, TiffDecodeFailure):
         return ReviewFailure("TiffDecodeFailure", result.kind)
+    if isinstance(result, RasterDecodeFailure):
+        return ReviewFailure("RasterDecodeFailure", result.kind)
     if isinstance(result, FailedSegmentation):
         return ReviewFailure("FailedSegmentation", result.kind)
     return None

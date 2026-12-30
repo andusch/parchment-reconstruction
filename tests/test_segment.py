@@ -1,16 +1,21 @@
 """One-fragment segmentation of synthetic rasters."""
 
+import io
 import json
 import struct
 import uuid
+import zlib
 from pathlib import Path
 
+import PIL
 import pytest
+from PIL import Image
 
 from prw.identity import content_id, hash_value
 from prw.ingest import IntegrityFailure, UnsupportedMediaType
 from prw.lossless_tiff import TiffDecodeFailure
 from prw.outlines import FragmentOutlineRevision
+from prw.pillow_raster import RasterDecodeFailure
 from prw.provenance import AlgorithmRun
 from prw.segment import (
     FILL_WITHOUT_4_INTERIOR,
@@ -19,6 +24,7 @@ from prw.segment import (
     FailedSegmentation,
     SegmentationLog,
     SegmentedOutline,
+    _ProvenancedRasterDecodeFailure,
 )
 from prw.synthetic_tear import (
     DECODER_NAME,
@@ -601,3 +607,88 @@ def test_unknown_treatment_is_rejected_and_the_default_polygon_is_unchanged() ->
     assert json.loads(baseline.run.provenance.parameter_blob) == {
         "foreground_threshold": 1
     }
+
+
+def _rgba_png(width: int, height: int, foreground: set[tuple[int, int]]) -> bytes:
+    """An RGBA PNG: one bright rectangle on a fully transparent background."""
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    for x_coord, y_coord in foreground:
+        image.putpixel((x_coord, y_coord), (255, 255, 255, 255))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def test_an_rgba_png_on_a_transparent_background_segments_one_outline() -> None:
+    foreground = {
+        (x_coord, y_coord) for x_coord in range(1, 5) for y_coord in range(2, 5)
+    }
+    payload = _rgba_png(8, 8, foreground)
+    log = SegmentationLog()
+    result = _segment(log, payload, expected_hash=hash_value(payload))
+    assert isinstance(result, SegmentedOutline)
+    assert result.run.status == "completed"
+    assert result.run.attempt_id is None
+    assert len(log.outlines) == 1
+    assert log.outlines == (result.outline,)
+    assert len(log.runs) == 1
+    # The transparent background composites to 0, so the polygon is the same
+    # one the equivalent TIFF fixture produces.
+    assert result.outline.polygon == (
+        (1.0, 2.0),
+        (4.0, 2.0),
+        (4.0, 4.0),
+        (1.0, 4.0),
+    )
+    assert result.outline.epistemic_class == "interpretation"
+    assert result.outline.producer == "machine"
+    envelope = result.run.provenance
+    assert envelope.decoder_name == "pillow"
+    assert envelope.decoder_version == PIL.__version__
+    assert envelope.algorithm_name == "fragment_outline"
+    assert envelope.algorithm_version == "2"
+    assert envelope.source_hashes == (hash_value(payload),)
+    assert envelope.model_hash == "absent"
+    assert "random_seed" not in envelope.content_mapping()
+
+    repeated = _segment(log, payload, expected_hash=hash_value(payload))
+    assert repeated is result
+    assert len(log.outlines) == 1
+
+
+def test_a_corrupt_png_returns_a_provenanced_raster_decode_failure() -> None:
+    payload = b"\x89PNG\r\n\x1a\n" + b"garbage-garbage"
+    log = SegmentationLog()
+    result = _segment(log, payload)
+    assert isinstance(result, RasterDecodeFailure)
+    assert isinstance(result, _ProvenancedRasterDecodeFailure)
+    assert result.kind == "corrupt"
+    assert not hasattr(result, "polygon")
+    assert not isinstance(result, FragmentOutlineRevision)
+    assert log.runs == ()
+    assert log.outlines == ()
+    envelope = result.provenance
+    assert envelope.decoder_name == "pillow"
+    assert envelope.decoder_version == PIL.__version__
+    blob = json.loads(envelope.parameter_blob)
+    analysis = blob["segmentation_analysis"]
+    assert analysis["input_failure"] == {"stage": "decode", "kind": "corrupt"}
+    assert analysis["damage_preserved"] is True
+    assert analysis["invented_support"] is False
+    assert analysis["invented_ink"] is False
+
+
+def test_an_oversized_png_is_refused_before_segmentation() -> None:
+    # A crafted IHDR that declares 100000 by 100000 pixels and no IDAT.
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", 100_000, 100_000, 8, 0, 0, 0, 0)
+    payload = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IEND", b"")
+    log = SegmentationLog()
+    result = _segment(log, payload)
+    assert isinstance(result, RasterDecodeFailure)
+    assert result.kind == "oversized"
+    assert log.runs == ()
+    assert log.outlines == ()

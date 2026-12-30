@@ -7,7 +7,7 @@ This guide runs the commands that exist in version `0.0.0`. The headless console
 
 Terms are defined in the [glossary](DATA_MODEL.md#glossary). A ranked row is a hypothesis. The first row is the highest score in that list.
 
-Work on a synthetic leaf in a disposable directory outside the checkout. Real scans stay out of Git. See [Security and privacy](SECURITY_AND_PRIVACY.md). A public image from [Public-corpus pilot](pilot-public-corpus.md) also stays outside the checkout. Its directory, checksum, and scale note are [Public import path](pilot-import-path.md). A classic lossless TIFF that is not the synthetic fixture layout can be passed to `segment` and `rank`; the layouts those commands still refuse are in that note. One worked publisher TIFF is [First public-leaf run](pilot-first-run.md). The synthetic pair that ranks a list of join hypotheses, and the `prw-review` flags for that pair, are [Multi-fragment pool](pilot-multi-fragment-pool.md). [samples/fragmented-leaf](../samples/fragmented-leaf/README.md) generates that leaf in one command. A second leaf, with non-zero edge erosion, rotation, and lighting variation, is [Ragged synthetic demo](ragged-synthetic-demo.md). [samples/ragged-leaf](../samples/ragged-leaf/README.md) runs that demo in one command. This guide keeps using a synthetic leaf.
+Work on a synthetic leaf in a disposable directory outside the checkout. Real scans stay out of Git. See [Security and privacy](SECURITY_AND_PRIVACY.md). A public image from [Public-corpus pilot](pilot-public-corpus.md) also stays outside the checkout. Its directory, checksum, and scale note are [Public import path](pilot-import-path.md). A classic lossless TIFF that is not the synthetic fixture layout can be passed to `segment` and `rank`; the layouts those commands still refuse are in that note. PNG and JPEG files can also be passed to `verify`, `segment`, `edge`, `rank`, and `assemble` with no conversion step. The `pillow` decoder reads them ([ADR-0026](adr/0026-png-jpeg-ingest.md)). One worked publisher TIFF is [First public-leaf run](pilot-first-run.md). The synthetic pair that ranks a list of join hypotheses, and the `prw-review` flags for that pair, are [Multi-fragment pool](pilot-multi-fragment-pool.md). [samples/fragmented-leaf](../samples/fragmented-leaf/README.md) generates that leaf in one command. A second leaf, with non-zero edge erosion, rotation, and lighting variation, is [Ragged synthetic demo](ragged-synthetic-demo.md). [samples/ragged-leaf](../samples/ragged-leaf/README.md) runs that demo in one command. This guide keeps using a synthetic leaf.
 
 ## Before you start
 
@@ -565,7 +565,7 @@ uv run prw project init "$DEMO/project"
 uv run prw project verify "$DEMO/project"
 ```
 
-Exit `0` for both. `init` has `record` `ProjectInit` and `schema_version` `3`. `verify` has `record` `ProjectVerify`, `ok` true, and `problems` an empty array. `manifest.json` and `records.sqlite` exist. `originals/` exists and is empty until an original is stored. Opening a project whose `schema_version` is `1` runs `migrate_1_to_2` and `migrate_2_to_3` and rewrites the manifest to `3`. Opening a project whose `schema_version` is `2` runs `migrate_2_to_3` and rewrites the manifest to `3`. Earlier rows stay.
+Exit `0` for both. `init` has `record` `ProjectInit` and `schema_version` `4`. `verify` has `record` `ProjectVerify`, `ok` true, and `problems` an empty array. `manifest.json` and `records.sqlite` exist. `originals/` exists and is empty until an original is stored. Opening a project whose `schema_version` is `1` runs `migrate_1_to_2`, `migrate_2_to_3`, and `migrate_3_to_4` and rewrites the manifest to `4`. Opening a project whose `schema_version` is `2` runs `migrate_2_to_3` and `migrate_3_to_4` and rewrites the manifest to `4`. Opening a project whose `schema_version` is `3` runs `migrate_3_to_4` and rewrites the manifest to `4`. Earlier rows stay.
 
 ```bash
 uv run prw project restriction "$DEMO/project"
@@ -601,7 +601,7 @@ Line detection uses the segmenter bundled with locked Kraken 7.1.1. That choice 
 
 ## 19. Record a validation decision
 
-`decide` appends `accept`, `reject`, or `defer` on one hypothesis id already stored in a project. A schema version 1 or 2 project is migrated to schema version 3 when opened. The actor is `local-operator`. The hypothesis row is not rewritten. Its epistemic class stays what it was. Accepting a reading does not change that class or a grapheme's text status. Every join stays a hypothesis. Rank 1 is not a mate.
+`decide` appends `accept`, `reject`, or `defer` on one hypothesis id already stored in a project. A schema version 1, 2, or 3 project is migrated to schema version 4 when opened. The actor is `local-operator`. The hypothesis row is not rewritten. Its epistemic class stays what it was. Accepting a reading does not change that class or a grapheme's text status. Every join stays a hypothesis. Rank 1 is not a mate.
 
 ```bash
 uv run prw decide \

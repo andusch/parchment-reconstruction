@@ -8,8 +8,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
-from prw.rank_project import write_review_session
+from prw.rank_project import write_review_session, write_source_images
 from prw.review import PoolImage, RankRequest, ReviewSession, load_ranked_joins
 from prw.schema import StoreError
 from prw.store import init_project
@@ -115,7 +116,7 @@ def test_rank_project_matches_stdout_and_reads_decisions_back(tmp_path: Path) ->
     report = json.loads(verified.stdout)
     assert report["ok"] is True
     assert report["problems"] == []
-    assert report["schema_version"] == 3
+    assert report["schema_version"] == 4
     assert report["original_count"] == 2
     hashes = {
         "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
@@ -427,5 +428,39 @@ def test_rank_persist_refuses_a_missing_cited_source(tmp_path: Path) -> None:
         with pytest.raises(StoreError, match="is not a cited source"):
             write_review_session(store, session, (missing, fragments[2]))
         assert list((store.root / "originals").iterdir()) == []
+    finally:
+        store.close()
+
+
+def test_source_image_row_for_a_png_carries_its_media_type_and_dimensions(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    fragments = _leaf(tmp_path)
+    session = _ranked_session(fragments)
+    store = init_project(tmp_path / "project", home=home, env={}, platform="linux")
+    try:
+        write_review_session(store, session, (fragments[0], fragments[2]))
+        image = Image.new("RGB", (11, 7), color=(200, 100, 50))
+        png_path = tmp_path / "capture.png"
+        image.save(png_path, format="PNG")
+        write_source_images(store, session, [(png_path, "piece-a")])
+        rows = store.list_rows("source_image")
+        assert len(rows) == 1
+        row = rows[0]
+        assert row["media_type"] == "image/png"
+        assert row["pixel_width"] == 11
+        assert row["pixel_height"] == 7
+        assert row["color_space"] == "RGB"
+        payload = png_path.read_bytes()
+        digest = hashlib.sha256(payload).hexdigest()
+        assert row["content_hash"] == f"sha256:{digest}"
+        assert row["byte_length"] == len(payload)
+        assert row["storage_path"] == f"originals/{digest}"
+        assert (store.root / "originals" / digest).read_bytes() == payload
+        assert row["face"] == "unknown"
+        assert row["group_scan"] is False
+        assert row["protocol_version"] == "unknown"
     finally:
         store.close()

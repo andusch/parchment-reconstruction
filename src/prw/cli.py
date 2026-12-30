@@ -113,6 +113,7 @@ from prw.ingest import (
     VerifiedBytes,
     content_hash_id,
     ingest_bytes,
+    sniff_media_type,
 )
 from prw.join_rank import HUMAN_REVIEW_COUNT, physical_join_order, require_review_count
 from prw.join_recall import write_join_recall
@@ -148,6 +149,9 @@ from prw.pairwise_join import (
     PairwiseJoinLog,
     PairwiseJoins,
 )
+from prw.pillow_raster import DECODER_NAME as PILLOW_DECODER_NAME
+from prw.pillow_raster import DECODER_VERSION as PILLOW_DECODER_VERSION
+from prw.pillow_raster import RasterDecodeFailure, read_pillow_header
 from prw.placement_error import write_placement_error
 from prw.provenance import (
     AlgorithmRun,
@@ -283,7 +287,10 @@ def _parser() -> argparse.ArgumentParser:
 
     verify = commands.add_parser(
         "verify",
-        help="Hash a TIFF and print the content hash or an IntegrityFailure.",
+        help=(
+            "Hash a TIFF, PNG, or JPEG and print the content hash or an "
+            "IntegrityFailure."
+        ),
     )
     verify.add_argument("path", type=Path)
     verify.add_argument("--expected", default=None)
@@ -369,8 +376,9 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "Write this rank and its validation decisions into an existing "
-            "project. A schema version 1 or 2 project is migrated to schema "
-            "version 3 when opened. Omit it and the rank stays in memory."
+            "project. A schema version 1, 2, or 3 project is migrated to "
+            "schema version 4 when opened. Omit it and the rank stays in "
+            "memory."
         ),
     )
     rank.add_argument(
@@ -627,8 +635,8 @@ def _parser() -> argparse.ArgumentParser:
         required=True,
         help=(
             "Existing project that already stores the hypothesis. "
-            "A schema version 1 or 2 project is migrated to schema version 3 "
-            "when opened."
+            "A schema version 1, 2, or 3 project is migrated to schema "
+            "version 4 when opened."
         ),
     )
     decide.add_argument("--target", required=True, help="Hypothesis id.")
@@ -666,8 +674,8 @@ def _parser() -> argparse.ArgumentParser:
             type=Path,
             required=True,
             help=(
-                "Existing project. A schema version 1 or 2 project is migrated "
-                "to schema version 3 when opened."
+                "Existing project. A schema version 1, 2, or 3 project is "
+                "migrated to schema version 4 when opened."
             ),
         )
     readings_add.add_argument(
@@ -723,7 +731,10 @@ def _parser() -> argparse.ArgumentParser:
         "--project",
         type=Path,
         required=True,
-        help="Existing project. A schema version 1 or 2 project is migrated.",
+        help=(
+            "Existing project. A schema version 1, 2, or 3 project is "
+            "migrated to schema version 4."
+        ),
     )
     export_command.add_argument(
         "--out",
@@ -2367,10 +2378,17 @@ def _human_outline_chords(
     polygon = _load_operator_polygon(polygon_path)
     source_hash = hash_value(presented)
     source_id = content_hash_id(source_hash)
-    header = read_tiff_header(presented)
-    if isinstance(header, TiffDecodeFailure):
-        _print_record({"record": "TiffDecodeFailure", "kind": header.kind})
-        return 1
+    media_type = sniff_media_type(presented)
+    if media_type == "image/tiff":
+        header = read_tiff_header(presented)
+        if isinstance(header, TiffDecodeFailure):
+            _print_record({"record": "TiffDecodeFailure", "kind": header.kind})
+            return 1
+    elif media_type in ("image/png", "image/jpeg"):
+        pillow_header = read_pillow_header(presented, media_type)
+        if isinstance(pillow_header, RasterDecodeFailure):
+            _print_record({"record": "RasterDecodeFailure", "kind": pillow_header.kind})
+            return 1
     project_id = pool_project_id(label)
     fragment = Fragment.catalogued(project_id=project_id, label=label)
     frame = CoordinateFrame.source_pixels(owner_id=source_id)
@@ -2388,7 +2406,11 @@ def _human_outline_chords(
         # The failed run is kept; the human outline has no predecessor.
         source_run = segmented.run
     elif isinstance(
-        segmented, IntegrityFailure | UnsupportedMediaType | TiffDecodeFailure
+        segmented,
+        IntegrityFailure
+        | UnsupportedMediaType
+        | TiffDecodeFailure
+        | RasterDecodeFailure,
     ):
         _print_failure(segmented, args)
         return 1
@@ -2418,12 +2440,16 @@ def _human_outline_chords(
         recorded_at=recorded_at,
         actor=operator_id,
     )
-    decoder_name = "lossless_tiff"
-    decoder_version = "1"
-    fixture = read_fixture_tiff(presented)
-    if isinstance(fixture, FixtureSamples):
-        decoder_name = fixture.decoder_name
-        decoder_version = fixture.decoder_version
+    if media_type == "image/tiff":
+        decoder_name = "lossless_tiff"
+        decoder_version = "1"
+        fixture = read_fixture_tiff(presented)
+        if isinstance(fixture, FixtureSamples):
+            decoder_name = fixture.decoder_name
+            decoder_version = fixture.decoder_version
+    else:
+        decoder_name = PILLOW_DECODER_NAME
+        decoder_version = PILLOW_DECODER_VERSION
     if args.pixels_per_mm is None:
         if not allow_pixels:
             raise ValueError("A pixel rank requires the rank command.")
@@ -2736,6 +2762,13 @@ def _print_failure(result: object, args: argparse.Namespace | None = None) -> No
         return
     if isinstance(result, TiffDecodeFailure):
         payload = {"record": "TiffDecodeFailure", "kind": result.kind}
+        envelope = getattr(result, "provenance", None)
+        if isinstance(envelope, ProvenanceEnvelope):
+            payload["envelope"] = _envelope_payload(envelope)
+        _print_record(payload)
+        return
+    if isinstance(result, RasterDecodeFailure):
+        payload = {"record": "RasterDecodeFailure", "kind": result.kind}
         envelope = getattr(result, "provenance", None)
         if isinstance(envelope, ProvenanceEnvelope):
             payload["envelope"] = _envelope_payload(envelope)

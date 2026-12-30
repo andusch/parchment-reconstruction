@@ -12,6 +12,7 @@ import importlib
 import importlib.util
 import json
 import pkgutil
+import subprocess
 import sys
 import uuid
 from modulefinder import ModuleFinder
@@ -60,6 +61,23 @@ class _Finder(ModuleFinder):
             return super().import_hook(name, caller, fromlist, level)
         except AttributeError:
             return None
+
+
+_RUNTIME_NO_QT = """
+import importlib
+import json
+import sys
+
+PREFIXES = ("PySide2", "PySide6", "PyQt5", "PyQt6")
+
+importlib.import_module(sys.argv[1])
+loaded = sorted(
+    name
+    for name in sys.modules
+    if any(name == prefix or name.startswith(prefix + ".") for prefix in PREFIXES)
+)
+print(json.dumps(loaded))
+"""
 
 
 _UNHASHED = (StatusEvent, ValidationDecision, IntegrityFailure)
@@ -265,13 +283,24 @@ def test_codec_imports_no_qt_and_no_benchmark_generator() -> None:
     finder = _Finder()
     finder.import_hook("prw.codec")
     names = set(finder.modules)
-    assert "PySide6" not in names
     assert "prw.synthetic_tear" not in names
     assert "prw.synthetic_line" not in names
     assert "sqlite3" not in names
     source = Path(prw.codec.__file__).read_text(encoding="utf-8")
     assert "sqlite3" not in source
     assert "PySide6" not in source
+    # Qt is banned from the running process, not from third-party sources.
+    # Pillow's own TYPE_CHECKING import of PIL.ImageQt never executes, so
+    # the static walk reaches PySide6 through site-packages; the runtime
+    # check below is the gate, and the walk above still guards prw's edges.
+    completed = subprocess.run(
+        [sys.executable, "-c", _RUNTIME_NO_QT, "prw.codec"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert json.loads(completed.stdout) == []
 
 
 def _id_name(record: object) -> object | None:

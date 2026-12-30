@@ -48,6 +48,23 @@ class _Finder(ModuleFinder):
             return None
 
 
+_RUNTIME_NO_QT = """
+import importlib
+import json
+import sys
+
+PREFIXES = ("PySide2", "PySide6", "PyQt5", "PyQt6")
+
+importlib.import_module(sys.argv[1])
+loaded = sorted(
+    name
+    for name in sys.modules
+    if any(name == prefix or name.startswith(prefix + ".") for prefix in PREFIXES)
+)
+print(json.dumps(loaded))
+"""
+
+
 _RECORDED = "2026-11-09T00:00:00Z"
 _LATER = "2026-11-09T00:00:01Z"
 
@@ -112,7 +129,18 @@ def test_review_does_not_import_qt_or_benchmark_writers() -> None:
     assert "prw.outline_agreement" not in names
     assert "prw.placement_error" not in names
     assert "prw.assembly_join_presence" not in names
-    assert not any("PySide" in name or "PyQt" in name for name in names)
+    # Qt is banned from the running process, not from third-party sources.
+    # Pillow's own TYPE_CHECKING import of PIL.ImageQt never executes, so
+    # the static walk reaches PySide6 through site-packages; the runtime
+    # check below is the gate, and the walk above still guards prw's edges.
+    completed = subprocess.run(
+        [sys.executable, "-c", _RUNTIME_NO_QT, "prw.review"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert json.loads(completed.stdout) == []
 
 
 def test_ranked_lines_call_every_row_a_hypothesis(tmp_path: Path) -> None:

@@ -10,12 +10,15 @@ build/
 .DS_Store
 
 # CRITICAL: real scans and project data never enter Git or agent context.
-# data/, scans/, real_data/, and TIFF sources stay excluded.
+# data/, scans/, real_data/, and image sources stay excluded.
 data/
 scans/
 real_data/
 *.tiff
 *.tif
+*.png
+*.jpg
+*.jpeg
 
 # Local model weights and generated exports stay on the machine.
 models/

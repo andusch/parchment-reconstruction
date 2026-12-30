@@ -1887,7 +1887,7 @@ def test_project_init_then_verify(tmp_path: Path) -> None:
     assert init.returncode == 0, init.stderr
     created = json.loads(init.stdout)
     assert created["record"] == "ProjectInit"
-    assert created["schema_version"] == 3
+    assert created["schema_version"] == 4
     assert "No known sync folder detected" in init.stderr
     assert not export_dir.exists()
     assert not cache.exists()

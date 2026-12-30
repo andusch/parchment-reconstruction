@@ -7,6 +7,18 @@ is not part of a run id, so a later rank with the same inputs does not
 replace that timestamp. Validation decisions and status events append.
 Each cited source is read, checked against the recorded hash, and stored
 under ``originals/`` by content hash. A checksum mismatch is refused.
+
+``write_source_images`` records one ``source_image`` row per imported
+image. The media type comes from ``prw.ingest``. A TIFF row keeps the
+existing header path: dimensions and the photometric color-space label
+come from ``prw.lossless_tiff`` without a pixel decode. A PNG or JPEG row
+takes its dimensions from ``prw.pillow_raster``, which decodes the pixels
+so a row is never written for bytes no pixel command can read, and its
+``color_space`` is the truthful label of the decoded Pillow mode: ``1``
+is ``Bilevel``, ``L`` is ``Grayscale``, ``LA`` is ``GrayscaleAlpha``,
+``I;16`` is ``Grayscale16``, ``P`` is ``Palette``, ``RGB`` is ``RGB``,
+and ``RGBA`` is ``RGBAlpha``. The label describes the stored mode. It is
+not a color measurement and not a calibration.
 """
 
 from __future__ import annotations
@@ -19,11 +31,16 @@ from typing import Literal
 
 from prw.frames import CoordinateFrame
 from prw.identity import hash_value
-from prw.ingest import MAX_INPUT_BYTES, content_hash_id
+from prw.ingest import MAX_INPUT_BYTES, content_hash_id, sniff_media_type
 from prw.joins import EdgeArc, JoinHypothesis, RigidTransform
 from prw.lossless_tiff import TiffDecodeFailure, read_tiff_header
 from prw.outlines import Fragment, FragmentOutlineRevision
 from prw.pairwise_join import FragmentChords
+from prw.pillow_raster import (
+    RasterDecodeFailure,
+    read_pillow_header,
+    read_pillow_raster,
+)
 from prw.provenance import AlgorithmRun, ProvenanceEnvelope, Score, StatusEvent
 from prw.review import (
     LOCAL_OPERATOR,
@@ -169,7 +186,10 @@ def write_source_images(
 ) -> None:
     """Insert one ``source_image`` row per imported image.
 
-    Dimensions and color space come from the file header. ``face`` and
+    The media type comes from ingest. TIFF dimensions and color space
+    come from the file header; PNG and JPEG dimensions come from
+    ``prw.pillow_raster`` and the color space is the decoded Pillow mode
+    label documented in the module docstring. ``face`` and
     ``protocol_version`` stay ``unknown`` and ``group_scan`` stays false
     unless the operator states otherwise; this path states neither. Source
     URL and licence stay in the operator sidecar; no columns are added.
@@ -185,9 +205,7 @@ def write_source_images(
         path = Path(raw_path)
         data = _read_cited_source(path)
         content_hash = hash_value(data)
-        header = read_tiff_header(data)
-        if isinstance(header, TiffDecodeFailure):
-            raise StoreError(f"{path} does not decode for a source row: {header.kind}.")
+        media_type, width, height, color_space = _source_row_header(path, data)
         fragment = by_label.get(label)
         if fragment is None:
             raise StoreError(f"No stored fragment has label {label}.")
@@ -199,17 +217,44 @@ def write_source_images(
                 "id": content_hash_id(content_hash),
                 "content_hash": content_hash,
                 "byte_length": len(data),
-                "media_type": "image/tiff",
-                "pixel_width": header.width,
-                "pixel_height": header.height,
+                "media_type": media_type,
+                "pixel_width": width,
+                "pixel_height": height,
                 "fragment_id": fragment.id,
                 "face": "unknown",
                 "group_scan": False,
-                "color_space": header.color_space,
+                "color_space": color_space,
                 "protocol_version": "unknown",
                 "storage_path": f"originals/{digest}",
             },
         )
+
+
+def _source_row_header(path: Path, data: bytes) -> tuple[str, int, int, str]:
+    """Return media type, width, height, and color space for a source row.
+
+    TIFF keeps the ``read_tiff_header`` path unchanged. PNG and JPEG are
+    decoded by ``prw.pillow_raster`` for the dimensions, and the color
+    space label comes from the same checked header. Any refusal raises
+    ``StoreError``, mirroring the existing TIFF handling.
+    """
+    media_type = sniff_media_type(data)
+    if media_type is None:
+        raise StoreError(f"{path} has no supported media type for a source row.")
+    if media_type == "image/tiff":
+        header = read_tiff_header(data)
+        if isinstance(header, TiffDecodeFailure):
+            raise StoreError(f"{path} does not decode for a source row: {header.kind}.")
+        return media_type, header.width, header.height, header.color_space
+    raster = read_pillow_raster(data, media_type)
+    if isinstance(raster, RasterDecodeFailure):
+        raise StoreError(f"{path} does not decode for a source row: {raster.kind}.")
+    pillow_header = read_pillow_header(data, media_type)
+    if isinstance(pillow_header, RasterDecodeFailure):
+        raise StoreError(
+            f"{path} does not decode for a source row: {pillow_header.kind}."
+        )
+    return media_type, raster.width, raster.height, pillow_header.color_space
 
 
 def read_join_ids(store: ProjectStore) -> tuple[uuid.UUID, ...]:

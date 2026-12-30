@@ -36,10 +36,12 @@ from prw.identity import (
 from prw.migrate import (
     SCHEMA_V1,
     SCHEMA_V2,
+    SCHEMA_V3,
     expected_schema_sql,
     migrate,
     migrate_1_to_2,
     migrate_2_to_3,
+    migrate_3_to_4,
     schema_sql,
     user_version,
 )
@@ -66,7 +68,7 @@ from prw.syncroot import (
 _HEX_NAME = re.compile(r"^[0-9a-f]{64}\Z")
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}\Z")
 NO_RESTRICTION_NOTE = "No restriction note is stored."
-_OPEN_SCHEMA_VERSIONS = frozenset({SCHEMA_V1, SCHEMA_V2, SCHEMA_VERSION})
+_OPEN_SCHEMA_VERSIONS = frozenset({SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_VERSION})
 
 SyncRole = Literal["project", "export", "model-cache"]
 SqlValue = str | int | float | None
@@ -114,7 +116,7 @@ def init_project(
     export_dir: Path | None = None,
     model_cache: Path | None = None,
 ) -> ProjectStore:
-    """Create a schema-version-3 project in an empty directory."""
+    """Create a schema-version-4 project in an empty directory."""
     notices = sync_notices(
         path,
         home=home,
@@ -140,7 +142,7 @@ def open_project(
     export_dir: Path | None = None,
     model_cache: Path | None = None,
 ) -> ProjectStore:
-    """Open a project. Schema versions 1 and 2 migrate to schema version 3."""
+    """Open a project. Schema versions 1, 2, and 3 migrate to schema version 4."""
     notices = sync_notices(
         path,
         home=home,
@@ -257,9 +259,9 @@ class ProjectStore:
         problems.extend(_verify_layout(self.root))
         problems.extend(_verify_manifest(self.root, self.project_id))
         if user_version(self.connection) != SCHEMA_VERSION:
-            problems.append("records.sqlite user_version is not 3.")
+            problems.append("records.sqlite user_version is not 4.")
         if schema_sql(self.connection) != expected_schema_sql():
-            problems.append("records.sqlite schema is not version 3.")
+            problems.append("records.sqlite schema is not version 4.")
         problems.extend(_verify_original_files(self.root))
         problems.extend(_verify_source_rows(self.connection, self.root))
         return tuple(problems)
@@ -346,7 +348,7 @@ def _open_project(path: Path, notices: tuple[SyncNotice, ...]) -> ProjectStore:
     root = path.resolve()
     project_id, manifest_version = _read_manifest(root)
     if manifest_version not in _OPEN_SCHEMA_VERSIONS:
-        raise StoreError("manifest.json schema_version is not 1, 2, or 3.")
+        raise StoreError("manifest.json schema_version is not 1, 2, 3, or 4.")
     database = root / RECORDS_DB
     if not database.is_file():
         raise StoreError("The project has no records.sqlite.")
@@ -366,11 +368,14 @@ def _migrate_open(connection: sqlite3.Connection, root: Path, project_id: str) -
         version = SCHEMA_V2
     if version == SCHEMA_V2:
         migrate_2_to_3(connection)
+        version = SCHEMA_V3
+    if version == SCHEMA_V3:
+        migrate_3_to_4(connection)
         _overwrite_manifest(root, project_id)
         return
     if version == SCHEMA_VERSION:
         if schema_sql(connection) != expected_schema_sql():
-            raise StoreError("records.sqlite schema is not version 3.")
+            raise StoreError("records.sqlite schema is not version 4.")
         if _read_manifest(root)[1] != SCHEMA_VERSION:
             _overwrite_manifest(root, project_id)
         return
@@ -652,9 +657,9 @@ def _read_manifest(root: Path) -> tuple[str, int]:
         raise StoreError("manifest.json records project_id and schema_version.")
     schema_version = loaded["schema_version"]
     if isinstance(schema_version, bool) or not isinstance(schema_version, int):
-        raise StoreError("manifest.json schema_version is 1, 2, or 3.")
+        raise StoreError("manifest.json schema_version is 1, 2, 3, or 4.")
     if schema_version not in _OPEN_SCHEMA_VERSIONS:
-        raise StoreError("manifest.json schema_version is not 1, 2, or 3.")
+        raise StoreError("manifest.json schema_version is not 1, 2, 3, or 4.")
     project_id = loaded["project_id"]
     if not isinstance(project_id, str):
         raise StoreError("manifest.json project_id is a UUID.")
@@ -665,7 +670,7 @@ def _read_manifest(root: Path) -> tuple[str, int]:
 def _load_manifest(root: Path) -> str:
     project_id, schema_version = _read_manifest(root)
     if schema_version != SCHEMA_VERSION:
-        raise StoreError("manifest.json schema_version is not 3.")
+        raise StoreError("manifest.json schema_version is not 4.")
     return project_id
 
 
