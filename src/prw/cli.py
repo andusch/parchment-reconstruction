@@ -11,13 +11,15 @@ The use cases are ``prw.ingest``, ``prw.frames``, ``prw.provenance``,
 ``prw.synthetic_language_quality``, ``prw.language_quality``,
 ``prw.declared_weighted_sum``, ``prw.declared_sum_comparison``,
 ``prw.syncroot``, ``prw.store``, ``prw.validation``, ``prw.export``,
-and ``prw.model_cache``.
+``prw.sheet_split``, and ``prw.model_cache``.
 Command names and flags are unfrozen. They are not a stable interface.
 The project format is ADR-0007 option 3. ``project init`` writes
 ``manifest.json``, content-addressed ``originals/``, and ``records.sqlite``.
 ``rank --project`` writes that rank and its validation decisions into an
-existing project. ``decide`` records accept, reject, or defer on a
-hypothesis already stored in that project. ``readings add`` appends a
+existing project. ``rank --sheet`` ranks one multi-fragment sheet directly
+from its split outlines, without re-segmenting bounding-box crops; see
+docs/adr/0028-rank-sheet-admission.md. ``decide`` records accept, reject, or
+defer on a hypothesis already stored in that project. ``readings add`` appends a
 human reading in that project, and ``readings list`` prints the readings
 it stores. ``project restriction`` prints the current free-text restriction
 note, or appends one row. ``export`` writes a metadata-only bundle
@@ -1890,6 +1892,10 @@ def _cmd_rank(args: argparse.Namespace) -> int:
         )
     if not args.images:
         raise ValueError("A rank needs --image or --sheet.")
+    if getattr(args, "expected", None) is not None:
+        raise ValueError(
+            "--expected applies only to --sheet; verify each pool image separately."
+        )
     prepared = _pool(
         args,
         "A BenchmarkLabel join file is not a rank path.",
@@ -1961,10 +1967,14 @@ def _sheet_pool(
     Each kept fragment's outer contour is traced by edge_chord directly.
     No bounding-box crop is re-segmented, so specks inside a crop and
     enclosed ink cannot drop a kept piece. The pool entries keep the
-    split's deterministic fragment ids and its detected status; matching
+    split's deterministic fragment ids and its detected status. Matching
     admits only catalogued or confirmed fragments, so the caller proposes
-    on confirmed copies while the stored rows stay byte-identical with a
-    split-sheet --project write.
+    on confirmed in-memory copies; the stored fragment rows keep detected,
+    which is the honest status for a machine proposal no human reviewed.
+    Content-derived rows (fragments, outlines, frames, runs, the source
+    row) stay byte-identical with a split-sheet --project write, so either
+    command order works on one project; status events append with random
+    ids. See docs/adr/0028-rank-sheet-admission.md.
     """
     pool: list[FragmentChords] = []
     for item in split.fragments:

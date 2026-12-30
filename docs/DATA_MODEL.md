@@ -261,6 +261,8 @@ Identity of a physical piece. The label is an inventory label, not a conclusion.
 
 Only `catalogued` and `confirmed` fragments enter matching by default. A fragment has no `face` field. Face is the capture's face, on `SourceImage`. Two captures of one fragment are two `SourceImage` rows with the same `fragment_id` and their own `face`. Face constraints on assembly are [Q-PRD-03](PRD.md#q-prd-03).
 
+`rank --sheet` is the recorded exception for reading matching eligibility back from stored rows. It proposes joins on confirmed in-memory copies of a split's `detected` fragments and stores the rows as `detected`, because no human reviewed the detection ([ADR-0028](adr/0028-rank-sheet-admission.md)). A stored sheet rank is therefore re-derived from the source image by re-running `rank --sheet`, not from the stored fragment rows alone. `rank --image` stores machine-segmented fragments as `confirmed` (pre-existing convention); aligning the two paths is an open evidence-semantics question.
+
 ### FragmentExtent
 
 Observed extent of a physical piece, bound to source bytes. A detector polygon is not this row.

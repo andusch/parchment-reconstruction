@@ -60,6 +60,8 @@ On a calibrated run the raw result is `s_raw`. Each cited source image contribut
 
 Joins in this contract are pairwise. Three fragments meeting at a point are [Q-SCI-07](#q-sci-07). Hair side and flesh side are [Q-SCI-19](#q-sci-19).
 
+`rank --sheet` feeds a sheet split's kept outer contours into this stage directly, without re-segmenting bounding-box crops, so specks inside a crop and enclosed ink cannot drop a kept piece. The proposal runs on confirmed in-memory copies of the split's `detected` fragments while the stored rows keep `detected`; the admission rule and its consequences are recorded in [ADR-0028](adr/0028-rank-sheet-admission.md).
+
 ### 6. Search top-N assemblies
 
 - **Inputs.** Join hypotheses and fragment outlines admitted by the physical stage, plus the project's `PageFrame`. A `ScreeningEvent` with gate `physical` records each admission or exclusion.

@@ -64,3 +64,4 @@ Agent rules that are not given their own ADR remain in force from [AGENTS.md](..
 | [0025](0025-operator-outline-and-skip.md) | Operator outline without a machine predecessor, and the skip flag | Accepted |
 | [0026](0026-png-jpeg-ingest.md) | PNG and JPEG ingest with a Pillow decoder | Accepted |
 | [0027](0027-opencv-sheet-split-fast-segment.md) | OpenCV analysis for large rasters and multi-fragment sheet splitting | Accepted |
+| [0028](0028-rank-sheet-admission.md) | rank --sheet admits split fragments to matching in memory and stores them as detected | Accepted |

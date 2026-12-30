@@ -845,6 +845,20 @@ uv run prw rank \
 
 Use the manifest's `suggested_rank_foreground_threshold` for this flag. A crop of a piece with enclosed background can fail re-segmentation with `hole`; `--skip-failed-mask` skips it and reports it. Every join stays a hypothesis.
 
+Ranking the crops re-segments each bounding box, and a crop that contains a small speck fails with `multiple_components` because the single-fragment segmenter has no minimum-area filter. `rank --sheet` avoids that path entirely: it splits the sheet in memory with the same parameters and traces each kept outer contour directly, so every kept piece is ranked.
+
+```bash
+uv run prw rank --sheet "$SHEET" \
+  --foreground-threshold 128 \
+  --foreground light \
+  --min-area-px 100 \
+  --code-version "$CODE" \
+  --max-candidates-per-pair 4 \
+  --project "$DEMO/project"
+```
+
+Exit `0`. `record` is `physical_join_order` with `length_unit` `px` and `frame` `source_pixels`. No `SkippedFragment` record exists on this path. With `--project`, the split, its `group_scan` source row, and the rank are written into the project; stored fragment rows keep the split's `detected` status, and `split-sheet --project` plus `rank --sheet --project` write identical content-derived rows in either order (status events append). The admission rule is [ADR-0028](adr/0028-rank-sheet-admission.md). Scale flags, `--outline`, `--skip-failed-mask`, and segmentation treatment flags are refused with `--sheet` (exit `2`); `--expected` applies only to `--sheet`. A sheet that keeps one fragment completes with `hypothesis_count` `0`; a sheet that keeps none exits `1` with `record` `FailedSheetSplit`.
+
 ## What this build leaves for later
 
 P7's official exit criteria are met. P6 is Done. P8's official exit criteria are met. [Q-SCI-15](EVALUATION.md#q-sci-15) still blocks an accuracy claim on a real manuscript.
