@@ -559,9 +559,13 @@ def write_fragment_crops(split: SheetSplit, out_dir: Path) -> dict[str, object]:
     When the split polarity is ``dark`` the crop is inverted so the piece
     is bright on a dark background, which is what the rank pool's
     segmenter expects; the manifest records the normalization and the
-    equivalent rank threshold (``256 - foreground_threshold``). Files are
-    created exclusively: an existing path is refused, never overwritten.
-    The source sheet is not modified. Returns the manifest payload.
+    equivalent rank threshold (``256 - foreground_threshold``). The
+    manifest carries the full provenance envelope fields of the split
+    run: source hashes, the full parameter blob and its SHA-256, model
+    hash, algorithm name and version, decoder name and version, OpenCV
+    version, and code version. Files are created exclusively: an existing
+    path is refused, never overwritten. The source sheet is not modified.
+    Returns the manifest payload.
     """
     if not isinstance(split, SheetSplit):
         raise TypeError("Crops are written from a completed SheetSplit.")
@@ -600,6 +604,10 @@ def write_fragment_crops(split: SheetSplit, out_dir: Path) -> dict[str, object]:
         "algorithm_version": ALGORITHM_VERSION,
         "run_id": str(split.run.id),
         "source_hash": split.content_hash,
+        "source_hashes": list(split.run.provenance.source_hashes),
+        "parameter_blob": split.run.provenance.parameter_blob,
+        "parameter_hash": split.run.provenance.parameter_hash,
+        "model_hash": split.run.provenance.model_hash,
         "media_type": split.media_type,
         "pixel_width": split.width,
         "pixel_height": split.height,

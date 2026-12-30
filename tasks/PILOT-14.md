@@ -54,7 +54,7 @@ New command `prw split-sheet IMAGE` with `--foreground-threshold` (required), `-
 
 - [ ] `prw split-sheet` extracts every 4-connected foreground component at or above `--min-area-px` as its own `FragmentOutlineRevision` (producer `machine`, class `interpretation`, deterministic label and id, polygon in `source_pixels`), in both polarities, on TIFF, PNG, and JPEG inputs.
 - [ ] The split records one completed `AlgorithmRun` whose envelope carries the source hash, the full parameter blob and its SHA-256, algorithm name and version, the OpenCV version, decoder name and version, and code version. `random_seed` is omitted.
-- [ ] With `--project`, one `source_image` row is written with `group_scan` true and the documented `fragment_id` placeholder; fragments, outlines, frame, run, and status events are persisted and a repeated write keeps the first rows.
+- [ ] With `--project`, one `source_image` row is written with `group_scan` true when the split keeps more than one fragment, and the documented `fragment_id` placeholder; fragments, outlines, frame, run, and status events are persisted and a repeated write keeps the first rows.
 - [ ] With `--out-dir`, per-fragment PNG crops and a `manifest.json` are written with exclusive creates; dark-polarity crops are inverted and the manifest records the normalization and the equivalent rank threshold.
 - [ ] Rasters above 262,144 pixels segment through the vectorized path in seconds with byte-identical results; `tests/test_segment_fast.py` pins the equivalence and a 1600x1600 raster finishes well under 5 seconds.
 - [ ] `rank --project --skip-failed-mask` exits 0 on a mixed pool, reports each skipped fragment, and stores only the kept sources.

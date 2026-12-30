@@ -267,15 +267,16 @@ def write_sheet_split(
 
     The source bytes are read from ``source_path``, checked against the
     split's content hash, and stored under ``originals/``. One
-    ``source_image`` row is written with ``group_scan`` true, because the
-    machine split found more than one fragment in the frame. Schema
-    version 4 has no capture-to-fragments link, and ``fragment_id`` is a
-    required column, so the row cites the first kept fragment in scan
-    order. That citation is a documented placeholder, not a claim that
-    the capture belongs to that fragment alone; Q-PRD-04 stays open. The
-    run, envelope, frame, fragments, outlines, and proposed status events
-    are inserted with the same helpers a rank uses, so a repeated write
-    of the same content-derived row keeps the first row.
+    ``source_image`` row is written, with ``group_scan`` true when the
+    split kept more than one fragment, as [DATA_MODEL.md](../DATA_MODEL.md)
+    defines the field. Schema version 4 has no capture-to-fragments link
+    and ``fragment_id`` is a required column, so the row cites the first
+    kept fragment in scan order. That citation is a documented
+    placeholder, not a claim that the capture belongs to that fragment
+    alone; Q-PRD-04 stays open. The run, envelope, frame, fragments,
+    outlines, and proposed status events are inserted with the same
+    helpers a rank uses, so a repeated write of the same content-derived
+    row keeps the first row.
     """
     if not isinstance(store, ProjectStore):
         raise TypeError("A split is written into a ProjectStore.")
@@ -305,7 +306,7 @@ def write_sheet_split(
             "pixel_height": height,
             "fragment_id": first.fragment.id,
             "face": "unknown",
-            "group_scan": True,
+            "group_scan": len(split.fragments) > 1,
             "color_space": color_space,
             "protocol_version": "unknown",
             "storage_path": f"originals/{digest}",

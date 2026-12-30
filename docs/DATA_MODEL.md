@@ -124,7 +124,7 @@ Observed evidence. Pixels are immutable. The product rule is a lossless TIFF mas
 | `fragment_id` | Fragment this capture belongs to. Two captures of one fragment are two rows, linked by this id and `face`. A group-scan row written by `split-sheet` cites the first kept fragment in scan order as a documented placeholder, because schema version 4 has no capture-to-fragments link; [Q-PRD-04](OPEN_QUESTIONS.md#q-prd-04) stays open |
 | `claimed_resolution_ppi` | Header or operator claim. The importer warns and leaves calibration null. It never populates calibration |
 | `face` | `recto`, `verso`, or `unknown`. This is the face of this capture |
-| `group_scan` | True when more than one fragment is in the frame. A fact about the capture. Not a confidence value, and not a second epistemic class |
+| `group_scan` | True when more than one fragment is in the frame. A fact about the capture. Not a confidence value, and not a second epistemic class. A `split-sheet` row sets it when the split keeps more than one fragment |
 | `color_space` | Color space label from the file or the sidecar |
 | `color_profile_ref` | Reference to the color-profile sidecar, when one exists |
 | `protocol_version` | Scan-protocol version the capture claims to follow |

@@ -133,6 +133,22 @@ def _cases() -> list[tuple[bytes, int, int, int, str | None, str | None]]:
     for array, threshold, treatment, mount in structured:
         height, width = array.shape
         cases.append((array.tobytes(), width, height, threshold, treatment, mount))
+    # Tiny rasters, extreme thresholds, and uniform fields under every
+    # treatment, the cases a size-dispatched path could otherwise miss.
+    for width, height in ((1, 1), (1, 5), (5, 1), (2, 2), (2, 3)):
+        for fill in (0, 255):
+            array = np.full((height, width), fill, dtype=np.uint8)
+            cases.append((array.tobytes(), width, height, 128, None, None))
+    extremes = np.full((7, 9), 200, dtype=np.uint8)
+    extremes[3, 4] = 0
+    for threshold in (0, 255):
+        for mount in _MOUNTS:
+            cases.append((extremes.tobytes(), 9, 7, threshold, None, mount))
+    for fill in (0, 255):
+        array = np.full((9, 7), fill, dtype=np.uint8)
+        for mount in _MOUNTS:
+            for treatment in _TREATMENTS:
+                cases.append((array.tobytes(), 7, 9, 128, treatment, mount))
     return cases
 
 
@@ -269,6 +285,47 @@ def test_dispatch_bound_routes_small_and_large_rasters(
     )
     assert isinstance(result, SegmentedOutline)
     assert calls == [(600, 600)]
+
+
+def test_dispatch_bound_is_exact(monkeypatch: pytest.MonkeyPatch) -> None:
+    """512x512 is exactly the bound (pure); 513x512 is above it (fast)."""
+    calls: list[tuple[int, int]] = []
+    real_analyse_large = segment_fast.analyse_large
+
+    def spy(
+        samples: bytes,
+        width: int,
+        height: int,
+        threshold: int,
+        treatment: str | None,
+        mount: str | None,
+    ) -> object:
+        calls.append((width, height))
+        return real_analyse_large(samples, width, height, threshold, treatment, mount)
+
+    monkeypatch.setattr(segment, "analyse_large", spy)
+    at_bound = np.zeros((512, 512), dtype=np.uint8)
+    at_bound[64:448, 64:448] = 230
+    payload = _uncompressed_grayscale_tiff(512, 512, at_bound.tobytes())
+    result = _segment_with_dispatch(
+        payload,
+        threshold=100,
+        fast_path_min_pixels=segment.FAST_PATH_MIN_PIXELS,
+        monkeypatch=monkeypatch,
+    )
+    assert isinstance(result, SegmentedOutline)
+    assert calls == []
+    above = np.zeros((512, 513), dtype=np.uint8)
+    above[64:448, 64:448] = 230
+    payload = _uncompressed_grayscale_tiff(513, 512, above.tobytes())
+    result = _segment_with_dispatch(
+        payload,
+        threshold=100,
+        fast_path_min_pixels=segment.FAST_PATH_MIN_PIXELS,
+        monkeypatch=monkeypatch,
+    )
+    assert isinstance(result, SegmentedOutline)
+    assert calls == [(513, 512)]
 
 
 def test_large_raster_segments_well_under_five_seconds(

@@ -1710,6 +1710,9 @@ def _cmd_segment(args: argparse.Namespace) -> int:
 
 
 def _cmd_split_sheet(args: argparse.Namespace) -> int:
+    _refuse_join_label_path(
+        args.path, "A BenchmarkLabel join file is not a split-sheet path."
+    )
     presented = _presented_bytes(args.path)
     prefix = args.label_prefix if args.label_prefix else args.path.stem
     store: ProjectStore | None = None
@@ -1755,7 +1758,7 @@ def _cmd_split_sheet(args: argparse.Namespace) -> int:
             "foreground": result.foreground,
             "foreground_threshold": result.foreground_threshold,
             "min_component_area_px": result.min_component_area_px,
-            "group_scan": True,
+            "group_scan": len(result.fragments) > 1,
             "fragment_count": len(result.fragments),
             "component_count": result.component_count,
             "excluded_below_min_area": result.excluded_below_min_area,
