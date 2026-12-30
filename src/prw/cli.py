@@ -68,7 +68,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, cast
 
 from prw.assembly_coverage import write_assembly_coverage
 from prw.assembly_join_presence import AssemblyFixture, write_assembly_join_presence
@@ -120,7 +120,7 @@ from prw.ingest import (
 )
 from prw.join_rank import HUMAN_REVIEW_COUNT, physical_join_order, require_review_count
 from prw.join_recall import write_join_recall
-from prw.joins import JoinHypothesis
+from prw.joins import JoinHypothesis, RigidTransform
 from prw.language import (
     LanguageAnnotation,
     LanguageScoreLog,
@@ -150,7 +150,6 @@ from prw.pairwise_join import (
     FailedPairwiseJoin,
     FragmentChords,
     PairwiseJoinLog,
-    PairwiseJoins,
 )
 from prw.pillow_raster import DECODER_NAME as PILLOW_DECODER_NAME
 from prw.pillow_raster import DECODER_VERSION as PILLOW_DECODER_VERSION
@@ -503,7 +502,18 @@ def _parser() -> argparse.ArgumentParser:
         help=(
             "Store at most K candidates per fragment pair, chosen by the "
             "existing v4 order and tie-break. Recorded in the parameter "
-            "blob. Omit for unchanged output."
+            "blob. Omit for unchanged output. Applies to --matcher v4 only; "
+            "v5 and v6 keep their own bounded top-K per pair."
+        ),
+    )
+    rank.add_argument(
+        "--matcher",
+        choices=("v4", "v5", "v6"),
+        default="v4",
+        help=(
+            "Join matcher version. v4 is the original chord-alignment "
+            "baseline. v5 is the least-squares contour fit. v6 is the "
+            "vectorized coarse-to-fine matcher (NumPy/OpenCV). Default v4."
         ),
     )
     rank.add_argument(
@@ -917,6 +927,36 @@ def _parser() -> argparse.ArgumentParser:
         help="Written bundle directory.",
     )
 
+    render_assembly = commands.add_parser(
+        "render-assembly",
+        help=(
+            "Render a stored assembly to a composite PNG preview. "
+            "Unfrozen; not a stable interface."
+        ),
+        description=(
+            "Load the original fragment images and warp each placed fragment "
+            "onto a clean canvas at its assembled pose. Reads only stored "
+            "hypotheses and source bytes; never draws ground truth."
+        ),
+    )
+    render_assembly.add_argument(
+        "--project",
+        type=Path,
+        required=True,
+        help="Project directory with a stored assembly.",
+    )
+    render_assembly.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Output PNG path for the composite preview.",
+    )
+    render_assembly.add_argument(
+        "--assembly-id",
+        default=None,
+        help="Assembly UUID to render. Default: the top-scoring assembly.",
+    )
+
     sync_check = commands.add_parser(
         "sync-check",
         help=(
@@ -1076,6 +1116,53 @@ def _add_assemble_arguments(parser: argparse.ArgumentParser) -> None:
             "assembly run, assemblies, poses, screening events, and a "
             "proposed status event per assembly are persisted. Without "
             "--project, assemble behaves as before."
+        ),
+    )
+    parser.add_argument(
+        "--pixel-space",
+        action="store_true",
+        default=False,
+        help=(
+            "Assemble in source_pixels when the project has no measured "
+            "pixels_per_mm calibration. Never invents a millimetre scale: "
+            "the page frame is source_pixels (unit px), the parameter blob "
+            "records length_unit px and calibration absent, and overlap "
+            "limits are enforced in square pixels. Requires --project. "
+            "Without this flag, assemble --project still reports "
+            "MissingScale when no calibration exists."
+        ),
+    )
+    parser.add_argument(
+        "--min-width-px",
+        type=float,
+        default=None,
+        help="Pixel-space page minimum width in px. Required by --pixel-space.",
+    )
+    parser.add_argument(
+        "--max-width-px",
+        type=float,
+        default=None,
+        help="Pixel-space page maximum width in px. Required by --pixel-space.",
+    )
+    parser.add_argument(
+        "--min-height-px",
+        type=float,
+        default=None,
+        help="Pixel-space page minimum height in px. Required by --pixel-space.",
+    )
+    parser.add_argument(
+        "--max-height-px",
+        type=float,
+        default=None,
+        help="Pixel-space page maximum height in px. Required by --pixel-space.",
+    )
+    parser.add_argument(
+        "--overlap-tolerance-px2",
+        type=float,
+        default=1.0,
+        help=(
+            "Maximum allowed pairwise overlap in square pixels for "
+            "--pixel-space. Default %(default)s."
         ),
     )
 
@@ -1875,6 +1962,73 @@ def _cmd_edge(args: argparse.Namespace) -> int:
     return 0
 
 
+class _JoinSuccessProtocol(Protocol):
+    """Structural interface shared by all join success result types."""
+
+    run: AlgorithmRun
+    joins: tuple[JoinHypothesis, ...]
+    transforms: tuple[RigidTransform, ...]
+    proposed: tuple[StatusEvent, ...]
+
+
+class _JoinFailureProtocol(Protocol):
+    """Structural interface shared by all join failure result types."""
+
+    run: AlgorithmRun
+
+
+_JoinResult = _JoinSuccessProtocol | _JoinFailureProtocol
+
+
+def _propose_with_matcher(
+    matcher: str,
+    pool: object,
+    *,
+    code_version: str,
+    recorded_at: str,
+    max_candidates_per_pair: int | None,
+) -> _JoinResult:
+    """Propose joins with the selected matcher, normalizing the signature."""
+    if matcher == "v4":
+        log_v4 = PairwiseJoinLog()
+        result_v4 = log_v4.propose(
+            pool,  # type: ignore[arg-type]
+            code_version=code_version,
+            recorded_at=recorded_at,
+            max_candidates_per_pair=max_candidates_per_pair,
+        )
+        return cast(_JoinResult, result_v4)
+    if max_candidates_per_pair is not None:
+        raise ValueError(
+            "--max-candidates-per-pair applies to --matcher v4 only; "
+            "v5 and v6 keep their own bounded top-K per fragment pair."
+        )
+    if matcher == "v5":
+        from prw.pairwise_join_v5 import PairwiseJoinLogV5
+
+        result_v5 = PairwiseJoinLogV5().propose(
+            pool,  # type: ignore[arg-type]
+            code_version=code_version,
+            recorded_at=recorded_at,
+        )
+        return cast(_JoinResult, result_v5)
+    if matcher == "v6":
+        from prw.pairwise_join_v6 import PairwiseJoinLogV6
+
+        result_v6 = PairwiseJoinLogV6().propose(
+            pool,  # type: ignore[arg-type]
+            code_version=code_version,
+            recorded_at=recorded_at,
+        )
+        return cast(_JoinResult, result_v6)
+    raise ValueError(f"Unknown matcher version: {matcher}")
+
+
+def _join_run_failed(result: _JoinResult) -> bool:
+    """True when a join propose result is a failed run."""
+    return result.run.status == "failed"
+
+
 def _cmd_rank(args: argparse.Namespace) -> int:
     review_count = require_review_count(args.n)
     decisions = () if args.decision is None else tuple(args.decision)
@@ -1903,23 +2057,25 @@ def _cmd_rank(args: argparse.Namespace) -> int:
     )
     if isinstance(prepared, int):
         return prepared
-    result = PairwiseJoinLog().propose(
+    result = _propose_with_matcher(
+        getattr(args, "matcher", "v4"),
         prepared,
         code_version=args.code_version,
         recorded_at=_utc_now(),
         max_candidates_per_pair=max_candidates,
     )
-    if isinstance(result, FailedPairwiseJoin):
+    if _join_run_failed(result):
         _print_run_failure(
             "FailedPairwiseJoin",
             result.run.id,
             _claim_for_chords(args, prepared),
         )
         return 1
-    ordered = physical_join_order(result.joins, (result.run,), result.proposed)
+    success = cast(_JoinSuccessProtocol, result)
+    ordered = physical_join_order(success.joins, (success.run,), success.proposed)
     claim = _claim_for_chords(args, prepared)
     if args.project is None:
-        _print_ranked(result, ordered, claim, review_count=review_count)
+        _print_ranked(success, ordered, claim, review_count=review_count)
         return 0
     try:
         store = open_project(args.project, **_rank_project_arguments())
@@ -1930,10 +2086,10 @@ def _cmd_rank(args: argparse.Namespace) -> int:
     try:
         session = session_from_rank(
             prepared,
-            joins=result.joins,
-            transforms=result.transforms,
-            run=result.run,
-            proposed=result.proposed,
+            joins=success.joins,
+            transforms=success.transforms,
+            run=success.run,
+            proposed=success.proposed,
         )
         if decisions:
             apply_rank_decisions(session, decisions, decided_at=_utc_now())
@@ -1949,7 +2105,7 @@ def _cmd_rank(args: argparse.Namespace) -> int:
         write_review_session(store, session, tuple(path for path, _label in kept_pairs))
         write_source_images(store, session, kept_pairs)
         _emit_sync_notices(store.notices)
-        _print_ranked(result, ordered, claim, review_count=review_count)
+        _print_ranked(success, ordered, claim, review_count=review_count)
         return 0
     except StoreError as exc:
         _emit_sync_notices(store.notices)
@@ -2086,37 +2242,39 @@ def _cmd_rank_sheet(
         admitted = tuple(
             replace(item, fragment=item.fragment.confirm()) for item in prepared
         )
-        result = PairwiseJoinLog().propose(
+        result = _propose_with_matcher(
+            getattr(args, "matcher", "v4"),
             admitted,
             code_version=args.code_version,
             recorded_at=_utc_now(),
             max_candidates_per_pair=max_candidates,
         )
-        if isinstance(result, FailedPairwiseJoin):
+        if _join_run_failed(result):
             _print_run_failure(
                 "FailedPairwiseJoin",
                 result.run.id,
                 _claim_for_chords(args, prepared),
             )
             return 1
-        ordered = physical_join_order(result.joins, (result.run,), result.proposed)
+        success = cast(_JoinSuccessProtocol, result)
+        ordered = physical_join_order(success.joins, (success.run,), success.proposed)
         claim = _claim_for_chords(args, prepared)
         if store is None:
-            _print_ranked(result, ordered, claim, review_count=review_count)
+            _print_ranked(success, ordered, claim, review_count=review_count)
             return 0
         session = session_from_rank(
             prepared,
-            joins=result.joins,
-            transforms=result.transforms,
-            run=result.run,
-            proposed=result.proposed,
+            joins=success.joins,
+            transforms=success.transforms,
+            run=success.run,
+            proposed=success.proposed,
         )
         if decisions:
             apply_rank_decisions(session, decisions, decided_at=_utc_now())
         write_sheet_split(store, split, sheet)
         write_review_session(store, session, (sheet,))
         _emit_sync_notices(store.notices)
-        _print_ranked(result, ordered, claim, review_count=review_count)
+        _print_ranked(success, ordered, claim, review_count=review_count)
         return 0
     except StoreError as exc:
         if store is not None:
@@ -2179,6 +2337,9 @@ def _cmd_assemble_project(args: argparse.Namespace) -> int:
 
     if args.images:
         raise ValueError("--image is not used with --project.")
+    pixel_space = getattr(args, "pixel_space", False)
+    if pixel_space:
+        return _cmd_assemble_project_pixel(args)
     try:
         store = open_project(args.project, **_rank_project_arguments())
     except StoreError as exc:
@@ -2213,6 +2374,81 @@ def _cmd_assemble_project(args: argparse.Namespace) -> int:
             _print_run_failure("FailedAssemblySearch", result.run.id)
             return 1
         _print_assembly_search(result)
+        return 0
+    except StoreError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    finally:
+        store.close()
+
+
+def _cmd_assemble_project_pixel(args: argparse.Namespace) -> int:
+    """Assemble in source_pixels from what the project stores.
+
+    Never invents a millimetre scale. The page frame is source_pixels
+    (unit px), the parameter blob records length_unit px and calibration
+    absent, and overlap limits are enforced in square pixels.
+    """
+    from prw.assembly_project_pixel import (
+        FailedPixelAssemblySearch,
+        PixelAssemblySearch,
+        run_stored_assembly_pixel,
+    )
+
+    bounds = (
+        getattr(args, "min_width_px", None),
+        getattr(args, "max_width_px", None),
+        getattr(args, "min_height_px", None),
+        getattr(args, "max_height_px", None),
+    )
+    if any(bound is None for bound in bounds):
+        raise ValueError(
+            "--pixel-space requires --min-width-px, --max-width-px, "
+            "--min-height-px, and --max-height-px."
+        )
+    try:
+        store = open_project(args.project, **_rank_project_arguments())
+    except StoreError as exc:
+        _emit_sync_notices(_notices_from(exc))
+        print(str(exc), file=sys.stderr)
+        return 2
+    try:
+        _emit_sync_notices(store.notices)
+        result = run_stored_assembly_pixel(
+            store,
+            n=args.n,
+            min_width_px=float(bounds[0]),  # type: ignore[arg-type]
+            max_width_px=float(bounds[1]),  # type: ignore[arg-type]
+            min_height_px=float(bounds[2]),  # type: ignore[arg-type]
+            max_height_px=float(bounds[3]),  # type: ignore[arg-type]
+            overlap_tolerance_px2=getattr(args, "overlap_tolerance_px2", 1.0),
+            code_version=args.code_version,
+            recorded_at=_utc_now(),
+        )
+        if isinstance(result, FailedPixelAssemblySearch):
+            _print_run_failure("FailedPixelAssemblySearch", result.run.id)
+            return 1
+        if isinstance(result, PixelAssemblySearch):
+            _print_record(
+                {
+                    "record": "pixel_assembly_order",
+                    "algorithm": "rigid_assembly_search_pixel",
+                    "algorithm_version": "1",
+                    "length_unit": "px",
+                    "calibration": "absent",
+                    "assembly_count": len(result.assemblies),
+                    "assemblies": [
+                        {
+                            "assembly_id": str(assembly.id),
+                            "physical_score": assembly.scores[0].value,
+                            "placed_count": len(assembly.placements),
+                            "unplaced_count": len(assembly.unplaced_fragment_ids),
+                            "join_count": len(assembly.join_ids),
+                        }
+                        for assembly in result.assemblies
+                    ],
+                }
+            )
         return 0
     except StoreError as exc:
         print(str(exc), file=sys.stderr)
@@ -3064,7 +3300,7 @@ def _print_edges(result: ChordEdges) -> None:
 
 
 def _print_ranked(
-    result: PairwiseJoins,
+    result: _JoinSuccessProtocol,
     ordered: Sequence[JoinHypothesis],
     claim: ClaimedResolution | None = None,
     *,
@@ -4108,6 +4344,33 @@ def _cmd_sync_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_render_assembly(args: argparse.Namespace) -> int:
+    """Render a stored assembly to a composite PNG preview."""
+    import uuid as _uuid
+
+    from prw.render_assembly import render_assembly
+
+    try:
+        store = open_project(args.project, **_rank_project_arguments())
+    except StoreError as exc:
+        _emit_sync_notices(_notices_from(exc))
+        print(str(exc), file=sys.stderr)
+        return 2
+    try:
+        _emit_sync_notices(store.notices)
+        assembly_id = (
+            _uuid.UUID(args.assembly_id) if args.assembly_id is not None else None
+        )
+        record = render_assembly(store, args.out, assembly_id=assembly_id)
+        _print_record(record)
+        return 0
+    except StoreError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    finally:
+        store.close()
+
+
 def _model_cache(args: argparse.Namespace) -> Path:
     return resolve_cache_dir(
         args.cache,
@@ -4209,6 +4472,7 @@ _COMMANDS = {
     "project": _cmd_project,
     "export": _cmd_export,
     "export-verify": _cmd_export_verify,
+    "render-assembly": _cmd_render_assembly,
     "sync-check": _cmd_sync_check,
     "decide": _cmd_decide,
     "detect-lines": _cmd_detect_lines,

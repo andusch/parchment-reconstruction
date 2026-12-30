@@ -70,6 +70,7 @@ def test_help_names_the_commands() -> None:
         "recall",
         "recognize",
         "recognize-lines",
+        "render-assembly",
         "segment",
         "split-sheet",
         "sync-check",
