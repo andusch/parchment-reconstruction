@@ -360,11 +360,11 @@ def _parser() -> argparse.ArgumentParser:
     split_sheet_command.add_argument(
         "--foreground",
         choices=("dark", "light"),
-        default="dark",
+        default="light",
         help=(
             "Which samples are fragment foreground: dark marks samples below "
             "the threshold (dark pieces on a light background), light marks "
-            "samples at or above it. Default dark."
+            "samples at or above it, the segment convention. Default light."
         ),
     )
     split_sheet_command.add_argument(

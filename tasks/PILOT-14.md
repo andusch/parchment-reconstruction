@@ -48,7 +48,7 @@ Reason: 4-connected component labeling with statistics, external contour tracing
 
 ## New flags
 
-New command `prw split-sheet IMAGE` with `--foreground-threshold` (required), `--foreground dark|light` (default `dark`), `--min-area-px` (default 100), `--label-prefix` (default: the file stem), `--expected`, `--out-dir`, `--project`, and `--code-version` (required). Existing commands gain no flags. `prw edge` without `--pixels-per-mm` now traces in `source_pixels` with a pixel minimum; a nonzero `--minimum-edge-length-mm` without a measured scale exits 2, the same rule the rank pool already applied.
+New command `prw split-sheet IMAGE` with `--foreground-threshold` (required), `--foreground dark|light` (default `light`, the `segment` convention; both real gate datasets needed `light`), `--min-area-px` (default 100), `--label-prefix` (default: the file stem), `--expected`, `--out-dir`, `--project`, and `--code-version` (required). Existing commands gain no flags. `prw edge` without `--pixels-per-mm` now traces in `source_pixels` with a pixel minimum; a nonzero `--minimum-edge-length-mm` without a measured scale exits 2, the same rule the rank pool already applied.
 
 ## Acceptance criteria
 

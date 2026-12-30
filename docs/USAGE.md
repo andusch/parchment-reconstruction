@@ -820,14 +820,14 @@ Each command exits `0`. `record` is `ExportVerify`. `ok` is true. `problems` is 
 ```bash
 uv run prw split-sheet "$SHEET" \
   --foreground-threshold 128 \
-  --foreground dark \
+  --foreground light \
   --min-area-px 100 \
   --code-version "$CODE" \
   --out-dir "$DEMO/crops" \
   --project "$DEMO/project"
 ```
 
-Exit `0`. `record` is `SheetSplit`. `fragment_count` counts the kept pieces. `group_scan` is true. Each entry of `fragments` carries a deterministic `label` (`<file stem>-NNNN` in scan order), `bounds_px`, `area_px`, `polygon`, `epistemic_class` `interpretation`, and `producer` `machine`. The envelope records the source hash, the full parameter blob with `opencv_version`, and the decoder. `--foreground dark` marks samples below the threshold, for dark pieces on a light background; `--foreground light` marks samples at or above it, the `segment` convention. Components below `--min-area-px` and degenerate contours are excluded and counted in `excluded_below_min_area` and `excluded_degenerate`. A split that keeps no component exits `1` with `record` `FailedSheetSplit`.
+Exit `0`. `record` is `SheetSplit`. `fragment_count` counts the kept pieces. `group_scan` is true. Each entry of `fragments` carries a deterministic `label` (`<file stem>-NNNN` in scan order), `bounds_px`, `area_px`, `polygon`, `epistemic_class` `interpretation`, and `producer` `machine`. The envelope records the source hash, the full parameter blob with `opencv_version`, and the decoder. `--foreground light` (the default) marks samples at or above the threshold, the `segment` convention; `--foreground dark` marks samples below it, for dark pieces on a light background. Components below `--min-area-px` and degenerate contours are excluded and counted in `excluded_below_min_area` and `excluded_degenerate`. A split that keeps no component exits `1` with `record` `FailedSheetSplit`.
 
 `--out-dir` writes one PNG crop per piece plus `manifest.json`, with exclusive creates. Dark-polarity crops are inverted so the piece is bright, and the manifest records `crops_normalized_to_bright_foreground` and `suggested_rank_foreground_threshold`. `--project` writes the run, outlines, fragments, and one `source_image` row with `group_scan` true; its required `fragment_id` cites the first kept fragment as a documented placeholder, because schema version 4 has no capture-to-fragments link. [Q-PRD-04](OPEN_QUESTIONS.md#q-prd-04) stays open.
 
