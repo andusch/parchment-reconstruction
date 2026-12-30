@@ -71,6 +71,7 @@ def test_help_names_the_commands() -> None:
         "recognize",
         "recognize-lines",
         "segment",
+        "split-sheet",
         "sync-check",
         "verify",
     ]
@@ -911,7 +912,7 @@ def _files(directory: Path) -> set[Path]:
     return {path for path in directory.rglob("*") if path.is_file()}
 
 
-def test_edge_prints_millimetre_chords_or_a_pixel_failure(tmp_path: Path) -> None:
+def test_edge_prints_millimetre_chords_or_pixel_chords(tmp_path: Path) -> None:
     _benchmarks, fragment, _payload, _leaf = _synthetic_leaf(tmp_path)
     traced = _run(
         "edge",
@@ -948,16 +949,36 @@ def test_edge_prints_millimetre_chords_or_a_pixel_failure(tmp_path: Path) -> Non
         "--code-version",
         "test-code",
     )
-    assert pixel.returncode == 1
-    failure = json.loads(pixel.stdout)
-    assert failure == {
-        "record": "FailedEdgeChord",
-        "run_id": failure["run_id"],
-        "status": "failed",
+    assert pixel.returncode == 0, pixel.stderr
+    pixel_edges = json.loads(pixel.stdout)
+    assert pixel_edges["record"] == "ChordEdges"
+    assert pixel_edges["edges"]
+    assert {edge["epistemic_class"] for edge in pixel_edges["edges"]} == {
+        "interpretation"
     }
-    assert "geometry" not in pixel.stdout
+    pixel_blob = json.loads(pixel_edges["envelope"]["parameter_blob"])
+    assert pixel_blob["length_unit"] == "px"
+    assert pixel_blob["minimum_edge_length_px"] == 0.0
+    assert "minimum_edge_length_mm" not in pixel_blob
+    assert pixel_edges["envelope"]["algorithm_name"] == "edge_chord"
+    assert "geometry" in pixel.stdout
     assert "pose" not in pixel.stdout
     assert "translation" not in pixel.stdout
+    refused = _run(
+        "edge",
+        str(fragment),
+        "--label",
+        "shelf-4",
+        "--foreground-threshold",
+        "1",
+        "--code-version",
+        "test-code",
+        "--minimum-edge-length-mm",
+        "5",
+    )
+    assert refused.returncode == 2
+    assert refused.stdout == ""
+    assert "pixels_per_mm" in refused.stderr
 
 
 def test_one_repeated_pool_flag_parses() -> None:

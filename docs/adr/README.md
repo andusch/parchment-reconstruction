@@ -63,3 +63,4 @@ Agent rules that are not given their own ADR remain in force from [AGENTS.md](..
 | [0024](0024-restoration-authoring-out-of-p8-v1.md) | Scholarly restoration authoring is out of P8 v1 | Accepted |
 | [0025](0025-operator-outline-and-skip.md) | Operator outline without a machine predecessor, and the skip flag | Accepted |
 | [0026](0026-png-jpeg-ingest.md) | PNG and JPEG ingest with a Pillow decoder | Accepted |
+| [0027](0027-opencv-sheet-split-fast-segment.md) | OpenCV analysis for large rasters and multi-fragment sheet splitting | Accepted |

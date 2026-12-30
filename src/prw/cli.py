@@ -166,6 +166,7 @@ from prw.rank_project import (
     read_join_ids,
     session_from_rank,
     write_review_session,
+    write_sheet_split,
     write_source_images,
 )
 from prw.readings import (
@@ -213,6 +214,14 @@ from prw.segment import (
     SegmentationLog,
     SegmentedOutline,
     pool_project_id,
+)
+from prw.sheet_split import (
+    DEFAULT_MIN_COMPONENT_AREA_PX,
+    FailedSheetSplit,
+    SheetSplit,
+    SheetSplitInputFailure,
+    split_sheet,
+    write_fragment_crops,
 )
 from prw.store import (
     NO_RESTRICTION_NOTE,
@@ -332,6 +341,62 @@ def _parser() -> argparse.ArgumentParser:
     )
     _add_segment_arguments(segment)
     _add_scale_arguments(segment)
+
+    split_sheet_command = commands.add_parser(
+        "split-sheet",
+        help=(
+            "Split one multi-fragment sheet scan into per-fragment outlines. "
+            "Unfrozen; not a stable interface."
+        ),
+    )
+    split_sheet_command.add_argument("path", type=Path)
+    split_sheet_command.add_argument("--expected", default=None)
+    split_sheet_command.add_argument(
+        "--label-prefix",
+        default=None,
+        help="Fragment label prefix. Default: the image file stem.",
+    )
+    split_sheet_command.add_argument("--foreground-threshold", type=int, required=True)
+    split_sheet_command.add_argument(
+        "--foreground",
+        choices=("dark", "light"),
+        default="dark",
+        help=(
+            "Which samples are fragment foreground: dark marks samples below "
+            "the threshold (dark pieces on a light background), light marks "
+            "samples at or above it. Default dark."
+        ),
+    )
+    split_sheet_command.add_argument(
+        "--min-area-px",
+        type=int,
+        default=DEFAULT_MIN_COMPONENT_AREA_PX,
+        help=(
+            "Minimum component area in pixels. Smaller components are "
+            "excluded and counted. Default %(default)s."
+        ),
+    )
+    split_sheet_command.add_argument("--code-version", required=True)
+    split_sheet_command.add_argument(
+        "--out-dir",
+        type=Path,
+        default=None,
+        help=(
+            "Write per-fragment PNG crops and a manifest.json here for "
+            "inspection or for piping into rank --image. Files are created "
+            "exclusively; existing paths are refused."
+        ),
+    )
+    split_sheet_command.add_argument(
+        "--project",
+        type=Path,
+        default=None,
+        help=(
+            "Write the split, its outlines, and one group_scan source_image "
+            "row into an existing project. Omit it and the split stays in "
+            "memory."
+        ),
+    )
 
     agree = commands.add_parser(
         "agree",
@@ -1644,6 +1709,92 @@ def _cmd_segment(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_split_sheet(args: argparse.Namespace) -> int:
+    presented = _presented_bytes(args.path)
+    prefix = args.label_prefix if args.label_prefix else args.path.stem
+    store: ProjectStore | None = None
+    project_id: uuid.UUID | None = None
+    if args.project is not None:
+        try:
+            store = open_project(args.project, **_rank_project_arguments())
+        except StoreError as exc:
+            _emit_sync_notices(_notices_from(exc))
+            print(str(exc), file=sys.stderr)
+            return 2
+        project_id = uuid.UUID(store.project_id)
+    try:
+        result = split_sheet(
+            presented,
+            label_prefix=prefix,
+            foreground_threshold=args.foreground_threshold,
+            foreground=args.foreground,
+            min_component_area_px=args.min_area_px,
+            code_version=args.code_version,
+            recorded_at=_utc_now(),
+            project_id=project_id,
+            expected_hash=args.expected,
+        )
+        if not isinstance(result, SheetSplit):
+            _print_failure(result, args)
+            return 1
+        if store is not None:
+            write_sheet_split(store, result, args.path)
+            _emit_sync_notices(store.notices)
+        manifest: dict[str, Any] | None = None
+        if args.out_dir is not None:
+            manifest = write_fragment_crops(result, args.out_dir)
+        payload: dict[str, Any] = {
+            "record": "SheetSplit",
+            "algorithm_name": result.run.provenance.algorithm_name,
+            "algorithm_version": result.run.provenance.algorithm_version,
+            "run_id": str(result.run.id),
+            "source_hash": result.content_hash,
+            "media_type": result.media_type,
+            "pixel_width": result.width,
+            "pixel_height": result.height,
+            "foreground": result.foreground,
+            "foreground_threshold": result.foreground_threshold,
+            "min_component_area_px": result.min_component_area_px,
+            "group_scan": True,
+            "fragment_count": len(result.fragments),
+            "component_count": result.component_count,
+            "excluded_below_min_area": result.excluded_below_min_area,
+            "excluded_degenerate": result.excluded_degenerate,
+            "enclosed_background_regions": result.enclosed_background_regions,
+            "fragments": [
+                {
+                    "label": item.label,
+                    "fragment_id": str(item.fragment.id),
+                    "outline_id": str(item.outline.id),
+                    "bounds_px": list(item.bounds_px),
+                    "area_px": item.area_px,
+                    "touches_frame": item.touches_frame,
+                    "frame": result.frame.kind,
+                    "epistemic_class": item.outline.epistemic_class,
+                    "producer": item.outline.producer,
+                    "polygon": item.outline.polygon,
+                }
+                for item in result.fragments
+            ],
+            "envelope": _envelope_payload(result.run.provenance),
+        }
+        if args.project is not None:
+            payload["project"] = str(args.project)
+        if manifest is not None:
+            payload["out_dir"] = str(args.out_dir)
+            payload["manifest"] = manifest
+        _print_record(payload)
+        return 0
+    except StoreError as exc:
+        if store is not None:
+            _emit_sync_notices(store.notices)
+        print(str(exc), file=sys.stderr)
+        return 2
+    finally:
+        if store is not None:
+            store.close()
+
+
 def _cmd_edge(args: argparse.Namespace) -> int:
     _require_scale_choice(args)
     presented = _presented_bytes(args.path)
@@ -1718,13 +1869,17 @@ def _cmd_rank(args: argparse.Namespace) -> int:
         )
         if decisions:
             apply_rank_decisions(session, decisions, decided_at=_utc_now())
-        sources = tuple(path for path, _label in _image_pairs(args.images))
-        write_review_session(store, session, sources)
-        write_source_images(
-            store,
-            session,
-            _image_pairs(args.images),
+        # A fragment skipped by --skip-failed-mask cites no source hash, so
+        # only the kept fragments' paths are stored. Passing a skipped path
+        # would fail the cited-hash check in _store_cited_originals.
+        kept_labels = {item.fragment.label for item in prepared}
+        kept_pairs = tuple(
+            (path, label)
+            for path, label in _image_pairs(args.images)
+            if label in kept_labels
         )
+        write_review_session(store, session, tuple(path for path, _label in kept_pairs))
+        write_source_images(store, session, kept_pairs)
         _emit_sync_notices(store.notices)
         _print_ranked(result, ordered, claim, review_count=review_count)
         return 0
@@ -2211,15 +2366,29 @@ def _trace(
     """Trace chords. ``tractable`` subsamples a contour that would not finish.
 
     ``prw edge`` and assembly search leave ``tractable`` false, so a zero
-    millimetre minimum still lists every positive-length side.
+    millimetre minimum still lists every positive-length side. A
+    ``source_pixels`` frame traces with a pixel minimum: the millimetre
+    flag stays at its default and a nonzero value is refused, the same
+    rule the rank pool applies.
     """
     recorded_at = _utc_now()
+    if frame.kind == "source_pixels":
+        if args.minimum_edge_length_mm != 0.0:
+            raise ValueError(
+                "minimum_edge_length_mm applies only when pixels_per_mm is measured."
+            )
+        minimum_mm: float | None = None
+        minimum_px: float | None = 0.0
+    else:
+        minimum_mm = args.minimum_edge_length_mm
+        minimum_px = None
     if tractable:
         return EdgeChordLog().build_tractable(
             outline,
             frame,
             envelope,
-            minimum_edge_length_mm=args.minimum_edge_length_mm,
+            minimum_edge_length_mm=minimum_mm,
+            minimum_edge_length_px=minimum_px,
             code_version=args.code_version,
             recorded_at=recorded_at,
         )
@@ -2227,7 +2396,8 @@ def _trace(
         outline,
         frame,
         envelope,
-        minimum_edge_length_mm=args.minimum_edge_length_mm,
+        minimum_edge_length_mm=minimum_mm,
+        minimum_edge_length_px=minimum_px,
         code_version=args.code_version,
         recorded_at=recorded_at,
     )
@@ -2786,6 +2956,28 @@ def _print_failure(result: object, args: argparse.Namespace | None = None) -> No
             if claim is not None:
                 payload["claimed_resolution"] = _claimed_payload(claim)
         _print_record(payload)
+        return
+    if isinstance(result, SheetSplitInputFailure):
+        _print_record(
+            {
+                "record": "SheetSplitInputFailure",
+                "stage": result.stage,
+                "kind": result.kind,
+                "presented_hash": result.presented_hash,
+                "envelope": _envelope_payload(result.provenance),
+            }
+        )
+        return
+    if isinstance(result, FailedSheetSplit):
+        _print_record(
+            {
+                "record": "FailedSheetSplit",
+                "kind": result.kind,
+                "run_id": result.run.id,
+                "status": "failed",
+                "envelope": _envelope_payload(result.run.provenance),
+            }
+        )
         return
     raise ValueError("Segmentation returned an unknown record.")
 
@@ -3759,6 +3951,7 @@ _COMMANDS = {
     "provenance": _cmd_provenance,
     "generate": _cmd_generate,
     "segment": _cmd_segment,
+    "split-sheet": _cmd_split_sheet,
     "agree": _cmd_agree,
     "edge": _cmd_edge,
     "rank": _cmd_rank,

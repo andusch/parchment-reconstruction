@@ -52,6 +52,7 @@ from prw.review import (
 )
 from prw.scale import CalibrationObservation, CalibrationTransform
 from prw.schema import StoreError
+from prw.sheet_split import SheetSplit
 from prw.store import ProjectStore
 
 _DECISION = re.compile(r"\A([1-9][0-9]*)=(accept|reject|defer)\Z")
@@ -255,6 +256,67 @@ def _source_row_header(path: Path, data: bytes) -> tuple[str, int, int, str]:
             f"{path} does not decode for a source row: {pillow_header.kind}."
         )
     return media_type, raster.width, raster.height, pillow_header.color_space
+
+
+def write_sheet_split(
+    store: ProjectStore,
+    split: SheetSplit,
+    source_path: Path,
+) -> None:
+    """Insert one split sheet and its source row into an open project.
+
+    The source bytes are read from ``source_path``, checked against the
+    split's content hash, and stored under ``originals/``. One
+    ``source_image`` row is written with ``group_scan`` true, because the
+    machine split found more than one fragment in the frame. Schema
+    version 4 has no capture-to-fragments link, and ``fragment_id`` is a
+    required column, so the row cites the first kept fragment in scan
+    order. That citation is a documented placeholder, not a claim that
+    the capture belongs to that fragment alone; Q-PRD-04 stays open. The
+    run, envelope, frame, fragments, outlines, and proposed status events
+    are inserted with the same helpers a rank uses, so a repeated write
+    of the same content-derived row keeps the first row.
+    """
+    if not isinstance(store, ProjectStore):
+        raise TypeError("A split is written into a ProjectStore.")
+    if not isinstance(split, SheetSplit):
+        raise TypeError("A stored split is a SheetSplit.")
+    first = split.fragments[0]
+    if str(first.fragment.project_id) != store.project_id:
+        raise StoreError("The split fragments belong to a different project.")
+    data = _read_cited_source(source_path)
+    presented = hash_value(data)
+    if presented != split.content_hash:
+        raise StoreError(
+            f"{source_path} does not match the split source hash. "
+            f"Presented {presented}."
+        )
+    store.store_original(data)
+    media_type, width, height, color_space = _source_row_header(source_path, data)
+    digest = split.content_hash.removeprefix("sha256:")
+    store.insert(
+        "source_image",
+        {
+            "id": content_hash_id(split.content_hash),
+            "content_hash": split.content_hash,
+            "byte_length": len(data),
+            "media_type": media_type,
+            "pixel_width": width,
+            "pixel_height": height,
+            "fragment_id": first.fragment.id,
+            "face": "unknown",
+            "group_scan": True,
+            "color_space": color_space,
+            "protocol_version": "unknown",
+            "storage_path": f"originals/{digest}",
+        },
+    )
+    _insert_run(store, split.run)
+    _insert_frame(store, split.frame)
+    for item in split.fragments:
+        _insert_fragment(store, item.fragment)
+        _insert_outline(store, item.outline)
+        _insert_status(store, item.proposed)
 
 
 def read_join_ids(store: ProjectStore) -> tuple[uuid.UUID, ...]:

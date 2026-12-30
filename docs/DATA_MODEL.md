@@ -121,7 +121,7 @@ Observed evidence. Pixels are immutable. The product rule is a lossless TIFF mas
 | `byte_length` | Length of those bytes |
 | `media_type` | One of `image/tiff`, `image/png`, or `image/jpeg`. `prw verify` enforces the classic TIFF magic, the PNG signature, or the JPEG marker. Pixel commands decode TIFF layouts per [ADR-0014](adr/0014-stdlib-lossless-tiff.md) and PNG and JPEG per [ADR-0026](adr/0026-png-jpeg-ingest.md) |
 | `pixel_width`, `pixel_height` | Dimensions in pixels |
-| `fragment_id` | Fragment this capture belongs to. Two captures of one fragment are two rows, linked by this id and `face` |
+| `fragment_id` | Fragment this capture belongs to. Two captures of one fragment are two rows, linked by this id and `face`. A group-scan row written by `split-sheet` cites the first kept fragment in scan order as a documented placeholder, because schema version 4 has no capture-to-fragments link; [Q-PRD-04](OPEN_QUESTIONS.md#q-prd-04) stays open |
 | `claimed_resolution_ppi` | Header or operator claim. The importer warns and leaves calibration null. It never populates calibration |
 | `face` | `recto`, `verso`, or `unknown`. This is the face of this capture |
 | `group_scan` | True when more than one fragment is in the frame. A fact about the capture. Not a confidence value, and not a second epistemic class |
