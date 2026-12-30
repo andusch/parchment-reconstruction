@@ -63,6 +63,7 @@ import os
 import sys
 import uuid
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -425,7 +426,9 @@ def _parser() -> argparse.ArgumentParser:
         "rank",
         help="Print the top join hypotheses in physical order. Unfrozen.",
     )
-    _add_pool_arguments(rank)
+    # --sheet can replace the image pool on rank; the handler validates
+    # which set applies, the same pattern _add_assemble_arguments uses.
+    _add_pool_arguments(rank, require_image=False)
     rank.add_argument(
         "--n",
         type=int,
@@ -500,6 +503,51 @@ def _parser() -> argparse.ArgumentParser:
             "existing v4 order and tie-break. Recorded in the parameter "
             "blob. Omit for unchanged output."
         ),
+    )
+    rank.add_argument(
+        "--sheet",
+        type=Path,
+        default=None,
+        metavar="IMAGE",
+        help=(
+            "Rank one multi-fragment sheet scan directly from its split "
+            "outlines. The sheet is split in memory with sheet_split and "
+            "each kept outer contour is traced and ranked without "
+            "re-segmenting bounding-box crops, so specks inside a crop and "
+            "enclosed ink cannot drop a kept piece. Cannot be combined "
+            "with --image. With --project, the split, its group_scan "
+            "source row, and this rank are written into the project. The "
+            "rank traces in source pixels; scale flags are refused."
+        ),
+    )
+    rank.add_argument(
+        "--foreground",
+        choices=("dark", "light"),
+        default="light",
+        help=(
+            "Sheet split polarity for --sheet: dark marks samples below "
+            "the threshold, light marks samples at or above it, the "
+            "segment convention. Default light."
+        ),
+    )
+    rank.add_argument(
+        "--min-area-px",
+        type=int,
+        default=DEFAULT_MIN_COMPONENT_AREA_PX,
+        help=(
+            "Minimum split component area in pixels for --sheet. Smaller "
+            "components are excluded and counted. Default %(default)s."
+        ),
+    )
+    rank.add_argument(
+        "--label-prefix",
+        default=None,
+        help="Fragment label prefix for --sheet. Default: the image file stem.",
+    )
+    rank.add_argument(
+        "--expected",
+        default=None,
+        help="Expected hash of the --sheet source bytes, checked at ingest.",
     )
 
     recall = commands.add_parser(
@@ -1035,12 +1083,14 @@ def _add_report_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--correspondence", action="append", default=None)
 
 
-def _add_pool_arguments(parser: argparse.ArgumentParser) -> None:
+def _add_pool_arguments(
+    parser: argparse.ArgumentParser, *, require_image: bool = True
+) -> None:
     parser.add_argument(
         "--image",
         action="append",
         nargs=2,
-        required=True,
+        required=require_image,
         metavar=("LABEL", "PATH"),
         dest="images",
         help=("One pool image: a label and an existing path. Repeat for each image."),
@@ -1831,6 +1881,15 @@ def _cmd_rank(args: argparse.Namespace) -> int:
     max_candidates = getattr(args, "max_candidates_per_pair", None)
     if max_candidates is not None and max_candidates < 1:
         raise ValueError("max_candidates_per_pair is at least 1.")
+    if getattr(args, "sheet", None) is not None:
+        return _cmd_rank_sheet(
+            args,
+            review_count=review_count,
+            decisions=decisions,
+            max_candidates=max_candidates,
+        )
+    if not args.images:
+        raise ValueError("A rank needs --image or --sheet.")
     prepared = _pool(
         args,
         "A BenchmarkLabel join file is not a rank path.",
@@ -1892,6 +1951,171 @@ def _cmd_rank(args: argparse.Namespace) -> int:
         return 2
     finally:
         store.close()
+
+
+def _sheet_pool(
+    split: SheetSplit, args: argparse.Namespace
+) -> tuple[FragmentChords, ...] | int:
+    """Build rank pool chords from a split's kept outlines, in source pixels.
+
+    Each kept fragment's outer contour is traced by edge_chord directly.
+    No bounding-box crop is re-segmented, so specks inside a crop and
+    enclosed ink cannot drop a kept piece. The pool entries keep the
+    split's deterministic fragment ids and its detected status; matching
+    admits only catalogued or confirmed fragments, so the caller proposes
+    on confirmed copies while the stored rows stay byte-identical with a
+    split-sheet --project write.
+    """
+    pool: list[FragmentChords] = []
+    for item in split.fragments:
+        traced = EdgeChordLog().build_tractable(
+            item.outline,
+            split.frame,
+            split.run.provenance,
+            minimum_edge_length_px=0.0,
+            code_version=args.code_version,
+            recorded_at=_utc_now(),
+        )
+        if isinstance(traced, FailedEdgeChord):
+            _print_run_failure("FailedEdgeChord", traced.run.id)
+            return 1
+        pool.append(
+            FragmentChords(
+                fragment=item.fragment,
+                frame=traced.frame,
+                edges=traced.edges,
+                envelope=traced.run.provenance,
+                outline=item.outline.polygon,
+                records=ChordRecords(
+                    edge_run=traced.run,
+                    edge_status=traced.proposed,
+                    ranked_outline=traced.outline,
+                    ranked_outline_status=item.proposed,
+                    source_frame=split.frame,
+                    source_outline=item.outline,
+                    source_outline_status=item.proposed,
+                    source_run=split.run,
+                ),
+            )
+        )
+    return tuple(pool)
+
+
+def _cmd_rank_sheet(
+    args: argparse.Namespace,
+    *,
+    review_count: int,
+    decisions: tuple[str, ...],
+    max_candidates: int | None,
+) -> int:
+    """Rank one sheet's kept split outlines, without crop re-segmentation."""
+    if args.images:
+        raise ValueError("--sheet cannot be combined with --image.")
+    if (
+        getattr(args, "outline", None)
+        or getattr(args, "operator_id", None)
+        or getattr(args, "session_id", None)
+    ):
+        raise ValueError(
+            "--outline is not used with --sheet; the split supplies the outlines."
+        )
+    if getattr(args, "skip_failed_mask", False):
+        raise ValueError(
+            "--skip-failed-mask does not apply to --sheet; every kept split "
+            "fragment is ranked."
+        )
+    _require_scale_choice(args)
+    if args.pixels_per_mm is not None or _claimed_ppi(args) is not None:
+        raise ValueError(
+            "A sheet rank traces in source pixels; scale flags are not "
+            "accepted with --sheet."
+        )
+    if args.minimum_edge_length_mm != 0.0:
+        raise ValueError(
+            "minimum_edge_length_mm applies only when pixels_per_mm is measured."
+        )
+    if (
+        getattr(args, "enclosed_background_treatment", None) is not None
+        or getattr(args, "border_mount_treatment", None) is not None
+    ):
+        raise ValueError("Segmentation treatment flags do not apply to --sheet.")
+    sheet = args.sheet
+    _refuse_join_label_path(
+        sheet, "A BenchmarkLabel join file is not a rank --sheet path."
+    )
+    presented = _presented_bytes(sheet)
+    prefix = args.label_prefix if args.label_prefix else sheet.stem
+    store: ProjectStore | None = None
+    project_id: uuid.UUID | None = None
+    if args.project is not None:
+        try:
+            store = open_project(args.project, **_rank_project_arguments())
+        except StoreError as exc:
+            _emit_sync_notices(_notices_from(exc))
+            print(str(exc), file=sys.stderr)
+            return 2
+        project_id = uuid.UUID(store.project_id)
+    try:
+        split = split_sheet(
+            presented,
+            label_prefix=prefix,
+            foreground_threshold=args.foreground_threshold,
+            foreground=args.foreground,
+            min_component_area_px=args.min_area_px,
+            code_version=args.code_version,
+            recorded_at=_utc_now(),
+            project_id=project_id,
+            expected_hash=args.expected,
+        )
+        if not isinstance(split, SheetSplit):
+            _print_failure(split, args)
+            return 1
+        prepared = _sheet_pool(split, args)
+        if isinstance(prepared, int):
+            return prepared
+        admitted = tuple(
+            replace(item, fragment=item.fragment.confirm()) for item in prepared
+        )
+        result = PairwiseJoinLog().propose(
+            admitted,
+            code_version=args.code_version,
+            recorded_at=_utc_now(),
+            max_candidates_per_pair=max_candidates,
+        )
+        if isinstance(result, FailedPairwiseJoin):
+            _print_run_failure(
+                "FailedPairwiseJoin",
+                result.run.id,
+                _claim_for_chords(args, prepared),
+            )
+            return 1
+        ordered = physical_join_order(result.joins, (result.run,), result.proposed)
+        claim = _claim_for_chords(args, prepared)
+        if store is None:
+            _print_ranked(result, ordered, claim, review_count=review_count)
+            return 0
+        session = session_from_rank(
+            prepared,
+            joins=result.joins,
+            transforms=result.transforms,
+            run=result.run,
+            proposed=result.proposed,
+        )
+        if decisions:
+            apply_rank_decisions(session, decisions, decided_at=_utc_now())
+        write_sheet_split(store, split, sheet)
+        write_review_session(store, session, (sheet,))
+        _emit_sync_notices(store.notices)
+        _print_ranked(result, ordered, claim, review_count=review_count)
+        return 0
+    except StoreError as exc:
+        if store is not None:
+            _emit_sync_notices(store.notices)
+        print(str(exc), file=sys.stderr)
+        return 2
+    finally:
+        if store is not None:
+            store.close()
 
 
 def _cmd_recall(args: argparse.Namespace) -> int:
