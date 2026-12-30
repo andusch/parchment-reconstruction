@@ -69,6 +69,8 @@ Full stdout, stderr, and per-step command logs are outside the repo under `$REPA
 
 ## Limitations
 
+Update, 30 December 2026: the first, second, and fourth items below are addressed by [PILOT-14](../tasks/PILOT-14.md) and recorded with real runs in [pilot-sheet-split.md](pilot-sheet-split.md). This note still records the original run unchanged.
+
 - Canvases above roughly 700 px are too slow for the pure-Python segmenter on this machine. The largest RePAIR 2D group is 6483 by 6483 px.
 - 8 of the 22 probed fragments fail `multiple_components` in every configuration. Multi-component single-sheet splitting is Ticket 2.
 - The HTR and line commands remain TIFF-only.

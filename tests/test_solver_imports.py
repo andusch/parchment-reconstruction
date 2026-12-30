@@ -18,6 +18,7 @@ from modulefinder import ModuleFinder
 
 _SOLVERS = (
     "prw.segment",
+    "prw.sheet_split",
     "prw.edge_chord",
     "prw.edge_arc",
     "prw.pairwise_join",

@@ -71,6 +71,7 @@ def test_help_names_the_commands() -> None:
         "recognize",
         "recognize-lines",
         "segment",
+        "split-sheet",
         "sync-check",
         "verify",
     ]
@@ -911,7 +912,7 @@ def _files(directory: Path) -> set[Path]:
     return {path for path in directory.rglob("*") if path.is_file()}
 
 
-def test_edge_prints_millimetre_chords_or_a_pixel_failure(tmp_path: Path) -> None:
+def test_edge_prints_millimetre_chords_or_pixel_chords(tmp_path: Path) -> None:
     _benchmarks, fragment, _payload, _leaf = _synthetic_leaf(tmp_path)
     traced = _run(
         "edge",
@@ -948,16 +949,36 @@ def test_edge_prints_millimetre_chords_or_a_pixel_failure(tmp_path: Path) -> Non
         "--code-version",
         "test-code",
     )
-    assert pixel.returncode == 1
-    failure = json.loads(pixel.stdout)
-    assert failure == {
-        "record": "FailedEdgeChord",
-        "run_id": failure["run_id"],
-        "status": "failed",
+    assert pixel.returncode == 0, pixel.stderr
+    pixel_edges = json.loads(pixel.stdout)
+    assert pixel_edges["record"] == "ChordEdges"
+    assert pixel_edges["edges"]
+    assert {edge["epistemic_class"] for edge in pixel_edges["edges"]} == {
+        "interpretation"
     }
-    assert "geometry" not in pixel.stdout
+    pixel_blob = json.loads(pixel_edges["envelope"]["parameter_blob"])
+    assert pixel_blob["length_unit"] == "px"
+    assert pixel_blob["minimum_edge_length_px"] == 0.0
+    assert "minimum_edge_length_mm" not in pixel_blob
+    assert pixel_edges["envelope"]["algorithm_name"] == "edge_chord"
+    assert "geometry" in pixel.stdout
     assert "pose" not in pixel.stdout
     assert "translation" not in pixel.stdout
+    refused = _run(
+        "edge",
+        str(fragment),
+        "--label",
+        "shelf-4",
+        "--foreground-threshold",
+        "1",
+        "--code-version",
+        "test-code",
+        "--minimum-edge-length-mm",
+        "5",
+    )
+    assert refused.returncode == 2
+    assert refused.stdout == ""
+    assert "pixels_per_mm" in refused.stderr
 
 
 def test_one_repeated_pool_flag_parses() -> None:
@@ -1013,64 +1034,77 @@ def test_one_repeated_pool_flag_parses() -> None:
 def test_interleaved_pool_argv_is_rejected() -> None:
     import prw.cli as cli
 
+    # rank accepts --sheet as an alternative to --image, so --image is no
+    # longer parser-required on rank and the old positional syntax is
+    # refused as unrecognized arguments. recall still requires --image at
+    # parse time. Every entry must still exit 2 with no traceback.
     commands = (
-        [
-            "rank",
-            "a.tif",
-            "--label",
-            "piece-a",
-            "b.tif",
-            "--label",
-            "piece-b",
-            "--foreground-threshold",
-            "1",
-            "--code-version",
-            "test-code",
-            "--pixels-per-mm",
-            "10",
-            "--uncertainty",
-            "0.1",
-        ],
-        [
-            "rank",
-            "a.tif",
-            "b.tif",
-            "--label",
-            "piece-a",
-            "--label",
-            "piece-b",
-            "--foreground-threshold",
-            "1",
-            "--code-version",
-            "test-code",
-            "--pixels-per-mm",
-            "10",
-            "--uncertainty",
-            "0.1",
-        ],
-        [
-            "recall",
-            "a.tif",
-            "--label",
-            "piece-a",
-            "b.tif",
-            "--label",
-            "piece-b",
-            "--benchmarks",
-            "benchmarks",
-            "--k",
-            "1",
-            "--foreground-threshold",
-            "1",
-            "--code-version",
-            "test-code",
-            "--pixels-per-mm",
-            "10",
-            "--uncertainty",
-            "0.1",
-        ],
+        (
+            [
+                "rank",
+                "a.tif",
+                "--label",
+                "piece-a",
+                "b.tif",
+                "--label",
+                "piece-b",
+                "--foreground-threshold",
+                "1",
+                "--code-version",
+                "test-code",
+                "--pixels-per-mm",
+                "10",
+                "--uncertainty",
+                "0.1",
+            ],
+            "unrecognized arguments",
+        ),
+        (
+            [
+                "rank",
+                "a.tif",
+                "b.tif",
+                "--label",
+                "piece-a",
+                "--label",
+                "piece-b",
+                "--foreground-threshold",
+                "1",
+                "--code-version",
+                "test-code",
+                "--pixels-per-mm",
+                "10",
+                "--uncertainty",
+                "0.1",
+            ],
+            "unrecognized arguments",
+        ),
+        (
+            [
+                "recall",
+                "a.tif",
+                "--label",
+                "piece-a",
+                "b.tif",
+                "--label",
+                "piece-b",
+                "--benchmarks",
+                "benchmarks",
+                "--k",
+                "1",
+                "--foreground-threshold",
+                "1",
+                "--code-version",
+                "test-code",
+                "--pixels-per-mm",
+                "10",
+                "--uncertainty",
+                "0.1",
+            ],
+            "the following arguments are required: --image",
+        ),
     )
-    for argv in commands:
+    for argv, expected in commands:
         stderr = io.StringIO()
         with (
             pytest.raises(SystemExit) as caught,
@@ -1079,7 +1113,7 @@ def test_interleaved_pool_argv_is_rejected() -> None:
             cli._parser().parse_args(argv)
         assert caught.value.code == 2
         message = stderr.getvalue()
-        assert "the following arguments are required: --image" in message
+        assert expected in message
         assert "Traceback" not in message
 
 
@@ -1158,7 +1192,10 @@ def test_rank_prints_physical_order_and_refuses_a_join_file(tmp_path: Path) -> N
     )
     assert interleaved.returncode == 2
     assert interleaved.stdout == ""
-    assert "the following arguments are required: --image" in interleaved.stderr
+    # rank takes --sheet as an alternative to --image, so the old positional
+    # syntax is refused as unrecognized arguments instead of a missing
+    # --image flag.
+    assert "unrecognized arguments" in interleaved.stderr
     assert "Traceback" not in interleaved.stderr
     assert "physical_join_order" not in interleaved.stdout
     assert (benchmarks / "labels.json").read_bytes() == labels

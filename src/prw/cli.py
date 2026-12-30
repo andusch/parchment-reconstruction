@@ -11,13 +11,15 @@ The use cases are ``prw.ingest``, ``prw.frames``, ``prw.provenance``,
 ``prw.synthetic_language_quality``, ``prw.language_quality``,
 ``prw.declared_weighted_sum``, ``prw.declared_sum_comparison``,
 ``prw.syncroot``, ``prw.store``, ``prw.validation``, ``prw.export``,
-and ``prw.model_cache``.
+``prw.sheet_split``, and ``prw.model_cache``.
 Command names and flags are unfrozen. They are not a stable interface.
 The project format is ADR-0007 option 3. ``project init`` writes
 ``manifest.json``, content-addressed ``originals/``, and ``records.sqlite``.
 ``rank --project`` writes that rank and its validation decisions into an
-existing project. ``decide`` records accept, reject, or defer on a
-hypothesis already stored in that project. ``readings add`` appends a
+existing project. ``rank --sheet`` ranks one multi-fragment sheet directly
+from its split outlines, without re-segmenting bounding-box crops; see
+docs/adr/0028-rank-sheet-admission.md. ``decide`` records accept, reject, or
+defer on a hypothesis already stored in that project. ``readings add`` appends a
 human reading in that project, and ``readings list`` prints the readings
 it stores. ``project restriction`` prints the current free-text restriction
 note, or appends one row. ``export`` writes a metadata-only bundle
@@ -63,6 +65,7 @@ import os
 import sys
 import uuid
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -166,6 +169,7 @@ from prw.rank_project import (
     read_join_ids,
     session_from_rank,
     write_review_session,
+    write_sheet_split,
     write_source_images,
 )
 from prw.readings import (
@@ -213,6 +217,14 @@ from prw.segment import (
     SegmentationLog,
     SegmentedOutline,
     pool_project_id,
+)
+from prw.sheet_split import (
+    DEFAULT_MIN_COMPONENT_AREA_PX,
+    FailedSheetSplit,
+    SheetSplit,
+    SheetSplitInputFailure,
+    split_sheet,
+    write_fragment_crops,
 )
 from prw.store import (
     NO_RESTRICTION_NOTE,
@@ -333,6 +345,62 @@ def _parser() -> argparse.ArgumentParser:
     _add_segment_arguments(segment)
     _add_scale_arguments(segment)
 
+    split_sheet_command = commands.add_parser(
+        "split-sheet",
+        help=(
+            "Split one multi-fragment sheet scan into per-fragment outlines. "
+            "Unfrozen; not a stable interface."
+        ),
+    )
+    split_sheet_command.add_argument("path", type=Path)
+    split_sheet_command.add_argument("--expected", default=None)
+    split_sheet_command.add_argument(
+        "--label-prefix",
+        default=None,
+        help="Fragment label prefix. Default: the image file stem.",
+    )
+    split_sheet_command.add_argument("--foreground-threshold", type=int, required=True)
+    split_sheet_command.add_argument(
+        "--foreground",
+        choices=("dark", "light"),
+        default="light",
+        help=(
+            "Which samples are fragment foreground: dark marks samples below "
+            "the threshold (dark pieces on a light background), light marks "
+            "samples at or above it, the segment convention. Default light."
+        ),
+    )
+    split_sheet_command.add_argument(
+        "--min-area-px",
+        type=int,
+        default=DEFAULT_MIN_COMPONENT_AREA_PX,
+        help=(
+            "Minimum component area in pixels. Smaller components are "
+            "excluded and counted. Default %(default)s."
+        ),
+    )
+    split_sheet_command.add_argument("--code-version", required=True)
+    split_sheet_command.add_argument(
+        "--out-dir",
+        type=Path,
+        default=None,
+        help=(
+            "Write per-fragment PNG crops and a manifest.json here for "
+            "inspection or for piping into rank --image. Files are created "
+            "exclusively; existing paths are refused."
+        ),
+    )
+    split_sheet_command.add_argument(
+        "--project",
+        type=Path,
+        default=None,
+        help=(
+            "Write the split, its outlines, and one group_scan source_image "
+            "row into an existing project. Omit it and the split stays in "
+            "memory."
+        ),
+    )
+
     agree = commands.add_parser(
         "agree",
         help=("Score the segmented outline against a caller polygon. Unfrozen."),
@@ -360,7 +428,9 @@ def _parser() -> argparse.ArgumentParser:
         "rank",
         help="Print the top join hypotheses in physical order. Unfrozen.",
     )
-    _add_pool_arguments(rank)
+    # --sheet can replace the image pool on rank; the handler validates
+    # which set applies, the same pattern _add_assemble_arguments uses.
+    _add_pool_arguments(rank, require_image=False)
     rank.add_argument(
         "--n",
         type=int,
@@ -435,6 +505,51 @@ def _parser() -> argparse.ArgumentParser:
             "existing v4 order and tie-break. Recorded in the parameter "
             "blob. Omit for unchanged output."
         ),
+    )
+    rank.add_argument(
+        "--sheet",
+        type=Path,
+        default=None,
+        metavar="IMAGE",
+        help=(
+            "Rank one multi-fragment sheet scan directly from its split "
+            "outlines. The sheet is split in memory with sheet_split and "
+            "each kept outer contour is traced and ranked without "
+            "re-segmenting bounding-box crops, so specks inside a crop and "
+            "enclosed ink cannot drop a kept piece. Cannot be combined "
+            "with --image. With --project, the split, its group_scan "
+            "source row, and this rank are written into the project. The "
+            "rank traces in source pixels; scale flags are refused."
+        ),
+    )
+    rank.add_argument(
+        "--foreground",
+        choices=("dark", "light"),
+        default="light",
+        help=(
+            "Sheet split polarity for --sheet: dark marks samples below "
+            "the threshold, light marks samples at or above it, the "
+            "segment convention. Default light."
+        ),
+    )
+    rank.add_argument(
+        "--min-area-px",
+        type=int,
+        default=DEFAULT_MIN_COMPONENT_AREA_PX,
+        help=(
+            "Minimum split component area in pixels for --sheet. Smaller "
+            "components are excluded and counted. Default %(default)s."
+        ),
+    )
+    rank.add_argument(
+        "--label-prefix",
+        default=None,
+        help="Fragment label prefix for --sheet. Default: the image file stem.",
+    )
+    rank.add_argument(
+        "--expected",
+        default=None,
+        help="Expected hash of the --sheet source bytes, checked at ingest.",
     )
 
     recall = commands.add_parser(
@@ -970,12 +1085,14 @@ def _add_report_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--correspondence", action="append", default=None)
 
 
-def _add_pool_arguments(parser: argparse.ArgumentParser) -> None:
+def _add_pool_arguments(
+    parser: argparse.ArgumentParser, *, require_image: bool = True
+) -> None:
     parser.add_argument(
         "--image",
         action="append",
         nargs=2,
-        required=True,
+        required=require_image,
         metavar=("LABEL", "PATH"),
         dest="images",
         help=("One pool image: a label and an existing path. Repeat for each image."),
@@ -1644,6 +1761,95 @@ def _cmd_segment(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_split_sheet(args: argparse.Namespace) -> int:
+    _refuse_join_label_path(
+        args.path, "A BenchmarkLabel join file is not a split-sheet path."
+    )
+    presented = _presented_bytes(args.path)
+    prefix = args.label_prefix if args.label_prefix else args.path.stem
+    store: ProjectStore | None = None
+    project_id: uuid.UUID | None = None
+    if args.project is not None:
+        try:
+            store = open_project(args.project, **_rank_project_arguments())
+        except StoreError as exc:
+            _emit_sync_notices(_notices_from(exc))
+            print(str(exc), file=sys.stderr)
+            return 2
+        project_id = uuid.UUID(store.project_id)
+    try:
+        result = split_sheet(
+            presented,
+            label_prefix=prefix,
+            foreground_threshold=args.foreground_threshold,
+            foreground=args.foreground,
+            min_component_area_px=args.min_area_px,
+            code_version=args.code_version,
+            recorded_at=_utc_now(),
+            project_id=project_id,
+            expected_hash=args.expected,
+        )
+        if not isinstance(result, SheetSplit):
+            _print_failure(result, args)
+            return 1
+        if store is not None:
+            write_sheet_split(store, result, args.path)
+            _emit_sync_notices(store.notices)
+        manifest: dict[str, Any] | None = None
+        if args.out_dir is not None:
+            manifest = write_fragment_crops(result, args.out_dir)
+        payload: dict[str, Any] = {
+            "record": "SheetSplit",
+            "algorithm_name": result.run.provenance.algorithm_name,
+            "algorithm_version": result.run.provenance.algorithm_version,
+            "run_id": str(result.run.id),
+            "source_hash": result.content_hash,
+            "media_type": result.media_type,
+            "pixel_width": result.width,
+            "pixel_height": result.height,
+            "foreground": result.foreground,
+            "foreground_threshold": result.foreground_threshold,
+            "min_component_area_px": result.min_component_area_px,
+            "group_scan": len(result.fragments) > 1,
+            "fragment_count": len(result.fragments),
+            "component_count": result.component_count,
+            "excluded_below_min_area": result.excluded_below_min_area,
+            "excluded_degenerate": result.excluded_degenerate,
+            "enclosed_background_regions": result.enclosed_background_regions,
+            "fragments": [
+                {
+                    "label": item.label,
+                    "fragment_id": str(item.fragment.id),
+                    "outline_id": str(item.outline.id),
+                    "bounds_px": list(item.bounds_px),
+                    "area_px": item.area_px,
+                    "touches_frame": item.touches_frame,
+                    "frame": result.frame.kind,
+                    "epistemic_class": item.outline.epistemic_class,
+                    "producer": item.outline.producer,
+                    "polygon": item.outline.polygon,
+                }
+                for item in result.fragments
+            ],
+            "envelope": _envelope_payload(result.run.provenance),
+        }
+        if args.project is not None:
+            payload["project"] = str(args.project)
+        if manifest is not None:
+            payload["out_dir"] = str(args.out_dir)
+            payload["manifest"] = manifest
+        _print_record(payload)
+        return 0
+    except StoreError as exc:
+        if store is not None:
+            _emit_sync_notices(store.notices)
+        print(str(exc), file=sys.stderr)
+        return 2
+    finally:
+        if store is not None:
+            store.close()
+
+
 def _cmd_edge(args: argparse.Namespace) -> int:
     _require_scale_choice(args)
     presented = _presented_bytes(args.path)
@@ -1677,6 +1883,19 @@ def _cmd_rank(args: argparse.Namespace) -> int:
     max_candidates = getattr(args, "max_candidates_per_pair", None)
     if max_candidates is not None and max_candidates < 1:
         raise ValueError("max_candidates_per_pair is at least 1.")
+    if getattr(args, "sheet", None) is not None:
+        return _cmd_rank_sheet(
+            args,
+            review_count=review_count,
+            decisions=decisions,
+            max_candidates=max_candidates,
+        )
+    if not args.images:
+        raise ValueError("A rank needs --image or --sheet.")
+    if getattr(args, "expected", None) is not None:
+        raise ValueError(
+            "--expected applies only to --sheet; verify each pool image separately."
+        )
     prepared = _pool(
         args,
         "A BenchmarkLabel join file is not a rank path.",
@@ -1718,13 +1937,17 @@ def _cmd_rank(args: argparse.Namespace) -> int:
         )
         if decisions:
             apply_rank_decisions(session, decisions, decided_at=_utc_now())
-        sources = tuple(path for path, _label in _image_pairs(args.images))
-        write_review_session(store, session, sources)
-        write_source_images(
-            store,
-            session,
-            _image_pairs(args.images),
+        # A fragment skipped by --skip-failed-mask cites no source hash, so
+        # only the kept fragments' paths are stored. Passing a skipped path
+        # would fail the cited-hash check in _store_cited_originals.
+        kept_labels = {item.fragment.label for item in prepared}
+        kept_pairs = tuple(
+            (path, label)
+            for path, label in _image_pairs(args.images)
+            if label in kept_labels
         )
+        write_review_session(store, session, tuple(path for path, _label in kept_pairs))
+        write_source_images(store, session, kept_pairs)
         _emit_sync_notices(store.notices)
         _print_ranked(result, ordered, claim, review_count=review_count)
         return 0
@@ -1734,6 +1957,175 @@ def _cmd_rank(args: argparse.Namespace) -> int:
         return 2
     finally:
         store.close()
+
+
+def _sheet_pool(
+    split: SheetSplit, args: argparse.Namespace
+) -> tuple[FragmentChords, ...] | int:
+    """Build rank pool chords from a split's kept outlines, in source pixels.
+
+    Each kept fragment's outer contour is traced by edge_chord directly.
+    No bounding-box crop is re-segmented, so specks inside a crop and
+    enclosed ink cannot drop a kept piece. The pool entries keep the
+    split's deterministic fragment ids and its detected status. Matching
+    admits only catalogued or confirmed fragments, so the caller proposes
+    on confirmed in-memory copies; the stored fragment rows keep detected,
+    which is the honest status for a machine proposal no human reviewed.
+    Content-derived rows (fragments, outlines, frames, runs, the source
+    row) stay byte-identical with a split-sheet --project write, so either
+    command order works on one project; status events append with random
+    ids. See docs/adr/0028-rank-sheet-admission.md.
+    """
+    pool: list[FragmentChords] = []
+    for item in split.fragments:
+        traced = EdgeChordLog().build_tractable(
+            item.outline,
+            split.frame,
+            split.run.provenance,
+            minimum_edge_length_px=0.0,
+            code_version=args.code_version,
+            recorded_at=_utc_now(),
+        )
+        if isinstance(traced, FailedEdgeChord):
+            _print_run_failure("FailedEdgeChord", traced.run.id)
+            return 1
+        pool.append(
+            FragmentChords(
+                fragment=item.fragment,
+                frame=traced.frame,
+                edges=traced.edges,
+                envelope=traced.run.provenance,
+                outline=item.outline.polygon,
+                records=ChordRecords(
+                    edge_run=traced.run,
+                    edge_status=traced.proposed,
+                    ranked_outline=traced.outline,
+                    ranked_outline_status=item.proposed,
+                    source_frame=split.frame,
+                    source_outline=item.outline,
+                    source_outline_status=item.proposed,
+                    source_run=split.run,
+                ),
+            )
+        )
+    return tuple(pool)
+
+
+def _cmd_rank_sheet(
+    args: argparse.Namespace,
+    *,
+    review_count: int,
+    decisions: tuple[str, ...],
+    max_candidates: int | None,
+) -> int:
+    """Rank one sheet's kept split outlines, without crop re-segmentation."""
+    if args.images:
+        raise ValueError("--sheet cannot be combined with --image.")
+    if (
+        getattr(args, "outline", None)
+        or getattr(args, "operator_id", None)
+        or getattr(args, "session_id", None)
+    ):
+        raise ValueError(
+            "--outline is not used with --sheet; the split supplies the outlines."
+        )
+    if getattr(args, "skip_failed_mask", False):
+        raise ValueError(
+            "--skip-failed-mask does not apply to --sheet; every kept split "
+            "fragment is ranked."
+        )
+    _require_scale_choice(args)
+    if args.pixels_per_mm is not None or _claimed_ppi(args) is not None:
+        raise ValueError(
+            "A sheet rank traces in source pixels; scale flags are not "
+            "accepted with --sheet."
+        )
+    if args.minimum_edge_length_mm != 0.0:
+        raise ValueError(
+            "minimum_edge_length_mm applies only when pixels_per_mm is measured."
+        )
+    if (
+        getattr(args, "enclosed_background_treatment", None) is not None
+        or getattr(args, "border_mount_treatment", None) is not None
+    ):
+        raise ValueError("Segmentation treatment flags do not apply to --sheet.")
+    sheet = args.sheet
+    _refuse_join_label_path(
+        sheet, "A BenchmarkLabel join file is not a rank --sheet path."
+    )
+    presented = _presented_bytes(sheet)
+    prefix = args.label_prefix if args.label_prefix else sheet.stem
+    store: ProjectStore | None = None
+    project_id: uuid.UUID | None = None
+    if args.project is not None:
+        try:
+            store = open_project(args.project, **_rank_project_arguments())
+        except StoreError as exc:
+            _emit_sync_notices(_notices_from(exc))
+            print(str(exc), file=sys.stderr)
+            return 2
+        project_id = uuid.UUID(store.project_id)
+    try:
+        split = split_sheet(
+            presented,
+            label_prefix=prefix,
+            foreground_threshold=args.foreground_threshold,
+            foreground=args.foreground,
+            min_component_area_px=args.min_area_px,
+            code_version=args.code_version,
+            recorded_at=_utc_now(),
+            project_id=project_id,
+            expected_hash=args.expected,
+        )
+        if not isinstance(split, SheetSplit):
+            _print_failure(split, args)
+            return 1
+        prepared = _sheet_pool(split, args)
+        if isinstance(prepared, int):
+            return prepared
+        admitted = tuple(
+            replace(item, fragment=item.fragment.confirm()) for item in prepared
+        )
+        result = PairwiseJoinLog().propose(
+            admitted,
+            code_version=args.code_version,
+            recorded_at=_utc_now(),
+            max_candidates_per_pair=max_candidates,
+        )
+        if isinstance(result, FailedPairwiseJoin):
+            _print_run_failure(
+                "FailedPairwiseJoin",
+                result.run.id,
+                _claim_for_chords(args, prepared),
+            )
+            return 1
+        ordered = physical_join_order(result.joins, (result.run,), result.proposed)
+        claim = _claim_for_chords(args, prepared)
+        if store is None:
+            _print_ranked(result, ordered, claim, review_count=review_count)
+            return 0
+        session = session_from_rank(
+            prepared,
+            joins=result.joins,
+            transforms=result.transforms,
+            run=result.run,
+            proposed=result.proposed,
+        )
+        if decisions:
+            apply_rank_decisions(session, decisions, decided_at=_utc_now())
+        write_sheet_split(store, split, sheet)
+        write_review_session(store, session, (sheet,))
+        _emit_sync_notices(store.notices)
+        _print_ranked(result, ordered, claim, review_count=review_count)
+        return 0
+    except StoreError as exc:
+        if store is not None:
+            _emit_sync_notices(store.notices)
+        print(str(exc), file=sys.stderr)
+        return 2
+    finally:
+        if store is not None:
+            store.close()
 
 
 def _cmd_recall(args: argparse.Namespace) -> int:
@@ -2211,15 +2603,29 @@ def _trace(
     """Trace chords. ``tractable`` subsamples a contour that would not finish.
 
     ``prw edge`` and assembly search leave ``tractable`` false, so a zero
-    millimetre minimum still lists every positive-length side.
+    millimetre minimum still lists every positive-length side. A
+    ``source_pixels`` frame traces with a pixel minimum: the millimetre
+    flag stays at its default and a nonzero value is refused, the same
+    rule the rank pool applies.
     """
     recorded_at = _utc_now()
+    if frame.kind == "source_pixels":
+        if args.minimum_edge_length_mm != 0.0:
+            raise ValueError(
+                "minimum_edge_length_mm applies only when pixels_per_mm is measured."
+            )
+        minimum_mm: float | None = None
+        minimum_px: float | None = 0.0
+    else:
+        minimum_mm = args.minimum_edge_length_mm
+        minimum_px = None
     if tractable:
         return EdgeChordLog().build_tractable(
             outline,
             frame,
             envelope,
-            minimum_edge_length_mm=args.minimum_edge_length_mm,
+            minimum_edge_length_mm=minimum_mm,
+            minimum_edge_length_px=minimum_px,
             code_version=args.code_version,
             recorded_at=recorded_at,
         )
@@ -2227,7 +2633,8 @@ def _trace(
         outline,
         frame,
         envelope,
-        minimum_edge_length_mm=args.minimum_edge_length_mm,
+        minimum_edge_length_mm=minimum_mm,
+        minimum_edge_length_px=minimum_px,
         code_version=args.code_version,
         recorded_at=recorded_at,
     )
@@ -2786,6 +3193,28 @@ def _print_failure(result: object, args: argparse.Namespace | None = None) -> No
             if claim is not None:
                 payload["claimed_resolution"] = _claimed_payload(claim)
         _print_record(payload)
+        return
+    if isinstance(result, SheetSplitInputFailure):
+        _print_record(
+            {
+                "record": "SheetSplitInputFailure",
+                "stage": result.stage,
+                "kind": result.kind,
+                "presented_hash": result.presented_hash,
+                "envelope": _envelope_payload(result.provenance),
+            }
+        )
+        return
+    if isinstance(result, FailedSheetSplit):
+        _print_record(
+            {
+                "record": "FailedSheetSplit",
+                "kind": result.kind,
+                "run_id": result.run.id,
+                "status": "failed",
+                "envelope": _envelope_payload(result.run.provenance),
+            }
+        )
         return
     raise ValueError("Segmentation returned an unknown record.")
 
@@ -3759,6 +4188,7 @@ _COMMANDS = {
     "provenance": _cmd_provenance,
     "generate": _cmd_generate,
     "segment": _cmd_segment,
+    "split-sheet": _cmd_split_sheet,
     "agree": _cmd_agree,
     "edge": _cmd_edge,
     "rank": _cmd_rank,

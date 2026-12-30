@@ -121,10 +121,10 @@ Observed evidence. Pixels are immutable. The product rule is a lossless TIFF mas
 | `byte_length` | Length of those bytes |
 | `media_type` | One of `image/tiff`, `image/png`, or `image/jpeg`. `prw verify` enforces the classic TIFF magic, the PNG signature, or the JPEG marker. Pixel commands decode TIFF layouts per [ADR-0014](adr/0014-stdlib-lossless-tiff.md) and PNG and JPEG per [ADR-0026](adr/0026-png-jpeg-ingest.md) |
 | `pixel_width`, `pixel_height` | Dimensions in pixels |
-| `fragment_id` | Fragment this capture belongs to. Two captures of one fragment are two rows, linked by this id and `face` |
+| `fragment_id` | Fragment this capture belongs to. Two captures of one fragment are two rows, linked by this id and `face`. A group-scan row written by `split-sheet` cites the first kept fragment in scan order as a documented placeholder, because schema version 4 has no capture-to-fragments link; [Q-PRD-04](OPEN_QUESTIONS.md#q-prd-04) stays open |
 | `claimed_resolution_ppi` | Header or operator claim. The importer warns and leaves calibration null. It never populates calibration |
 | `face` | `recto`, `verso`, or `unknown`. This is the face of this capture |
-| `group_scan` | True when more than one fragment is in the frame. A fact about the capture. Not a confidence value, and not a second epistemic class |
+| `group_scan` | True when more than one fragment is in the frame. A fact about the capture. Not a confidence value, and not a second epistemic class. A `split-sheet` row sets it when the split keeps more than one fragment |
 | `color_space` | Color space label from the file or the sidecar |
 | `color_profile_ref` | Reference to the color-profile sidecar, when one exists |
 | `protocol_version` | Scan-protocol version the capture claims to follow |
@@ -260,6 +260,8 @@ Identity of a physical piece. The label is an inventory label, not a conclusion.
 | `identification_status` | `catalogued` (from an owner inventory or manifest), `detected` (machine-proposed), or `confirmed` (human-reviewed detection) |
 
 Only `catalogued` and `confirmed` fragments enter matching by default. A fragment has no `face` field. Face is the capture's face, on `SourceImage`. Two captures of one fragment are two `SourceImage` rows with the same `fragment_id` and their own `face`. Face constraints on assembly are [Q-PRD-03](PRD.md#q-prd-03).
+
+`rank --sheet` is the recorded exception for reading matching eligibility back from stored rows. It proposes joins on confirmed in-memory copies of a split's `detected` fragments and stores the rows as `detected`, because no human reviewed the detection ([ADR-0028](adr/0028-rank-sheet-admission.md)). A stored sheet rank is therefore re-derived from the source image by re-running `rank --sheet`, not from the stored fragment rows alone. `rank --image` stores machine-segmented fragments as `confirmed` (pre-existing convention); aligning the two paths is an open evidence-semantics question.
 
 ### FragmentExtent
 

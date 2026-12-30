@@ -37,7 +37,7 @@ Stdout of each command below is one JSON object, with sorted keys and no insigni
 uv run prw --help
 ```
 
-The help text names these twenty-seven commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `decide`, `declared-sum`, `detect-lines`, `edge`, `export`, `export-verify`, `frame`, `generate`, `join-presence`, `language`, `language-quality`, `model`, `placement-error`, `project`, `provenance`, `rank`, `readings`, `recall`, `recognize`, `recognize-lines`, `segment`, `sync-check`, `verify`.
+The help text names these twenty-eight commands: `agree`, `assemble`, `assembly-rank`, `character-error`, `decide`, `declared-sum`, `detect-lines`, `edge`, `export`, `export-verify`, `frame`, `generate`, `join-presence`, `language`, `language-quality`, `model`, `placement-error`, `project`, `provenance`, `rank`, `readings`, `recall`, `recognize`, `recognize-lines`, `segment`, `split-sheet`, `sync-check`, `verify`.
 
 ## 2. Generate a synthetic leaf
 
@@ -203,6 +203,8 @@ uv run prw segment "$PIECE_A" \
 
 Exit `1`. `record` is `IntegrityFailure`. The object has no `polygon` key.
 
+A raster that holds several pieces fails here with `multiple_components` by design. `split-sheet` (section 27) is the path that outlines each piece. Rasters above 262,144 pixels are analyzed by a vectorized path that returns byte-identical results, so large canvases finish in seconds with the same run id.
+
 ## 5. Name a millimetre frame
 
 This command reads no image. The square is four vertices in order:
@@ -226,7 +228,7 @@ uv run prw edge "$PIECE_A" \
 
 Exit `0`. `record` is `ChordEdges`. `edges` is non-empty. Each `epistemic_class` is `interpretation`. `envelope.algorithm_name` is `edge_chord`. `envelope.model_hash` is `absent`. The envelope omits `random_seed`.
 
-The same command without the scale pair exits `1`. `record` is `FailedEdgeChord`. `status` is `failed`.
+The same command without the scale pair traces in `source_pixels` and exits `0`. The parameter blob records `length_unit` `px` and `minimum_edge_length_px`. Pixel lengths are not millimetres and create no calibration. Passing a nonzero `--minimum-edge-length-mm` without `--pixels-per-mm` exits `2`, because a millimetre minimum applies only to a measured scale.
 
 ## 7. Rank joins
 
@@ -810,6 +812,52 @@ uv run prw export-verify "$DEMO/audit-bundle"
 ```
 
 Each command exits `0`. `record` is `ExportVerify`. `ok` is true. `problems` is empty. `label` is `non-auditable` for the metadata-only bundle and `audit` for the audit bundle. Each listed file's recomputed `sha256` matches the hash recorded in `bundle_manifest.json`.
+
+## 27. Split a multi-fragment sheet scan
+
+`segment` fails a raster that holds several pieces with `multiple_components`. `split-sheet` is the path for that raster. It thresholds with an explicit polarity, finds every 4-connected component at or above a minimum area, and writes one outline per piece in the sheet's `source_pixels` frame. The algorithm is `sheet_split` version `1`. It is unfrozen and is not a stable interface.
+
+```bash
+uv run prw split-sheet "$SHEET" \
+  --foreground-threshold 128 \
+  --foreground light \
+  --min-area-px 100 \
+  --code-version "$CODE" \
+  --out-dir "$DEMO/crops" \
+  --project "$DEMO/project"
+```
+
+Exit `0`. `record` is `SheetSplit`. `fragment_count` counts the kept pieces. `group_scan` is true. Each entry of `fragments` carries a deterministic `label` (`<file stem>-NNNN` in scan order), `bounds_px`, `area_px`, `polygon`, `epistemic_class` `interpretation`, and `producer` `machine`. The envelope records the source hash, the full parameter blob with `opencv_version`, and the decoder. `--foreground light` (the default) marks samples at or above the threshold, the `segment` convention; `--foreground dark` marks samples below it, for dark pieces on a light background. Components below `--min-area-px` and degenerate contours are excluded and counted in `excluded_below_min_area` and `excluded_degenerate`. A split that keeps no component exits `1` with `record` `FailedSheetSplit`.
+
+`--out-dir` writes one PNG crop per piece plus `manifest.json`, with exclusive creates. Dark-polarity crops are inverted so the piece is bright, and the manifest records `crops_normalized_to_bright_foreground` and `suggested_rank_foreground_threshold`, plus the full envelope fields of the split run. `--project` writes the run, outlines, fragments, and one `source_image` row whose `group_scan` is true when the split keeps more than one fragment; its required `fragment_id` cites the first kept fragment as a documented placeholder, because schema version 4 has no capture-to-fragments link. [Q-PRD-04](OPEN_QUESTIONS.md#q-prd-04) stays open.
+
+The crops pipe into bounded ranking through the manifest labels:
+
+```bash
+uv run prw rank \
+  --image sheet-0001 "$DEMO/crops/sheet-0001.png" \
+  --image sheet-0002 "$DEMO/crops/sheet-0002.png" \
+  --foreground-threshold 128 \
+  --code-version "$CODE" \
+  --max-candidates-per-pair 4 \
+  --project "$DEMO/project"
+```
+
+Use the manifest's `suggested_rank_foreground_threshold` for this flag. A crop of a piece with enclosed background can fail re-segmentation with `hole`; `--skip-failed-mask` skips it and reports it. Every join stays a hypothesis.
+
+Ranking the crops re-segments each bounding box, and a crop that contains a small speck fails with `multiple_components` because the single-fragment segmenter has no minimum-area filter. `rank --sheet` avoids that path entirely: it splits the sheet in memory with the same parameters and traces each kept outer contour directly, so every kept piece is ranked.
+
+```bash
+uv run prw rank --sheet "$SHEET" \
+  --foreground-threshold 128 \
+  --foreground light \
+  --min-area-px 100 \
+  --code-version "$CODE" \
+  --max-candidates-per-pair 4 \
+  --project "$DEMO/project"
+```
+
+Exit `0`. `record` is `physical_join_order` with `length_unit` `px` and `frame` `source_pixels`. No `SkippedFragment` record exists on this path. With `--project`, the split, its `group_scan` source row, and the rank are written into the project; stored fragment rows keep the split's `detected` status, and `split-sheet --project` plus `rank --sheet --project` write identical content-derived rows in either order (status events append). The admission rule is [ADR-0028](adr/0028-rank-sheet-admission.md). Scale flags, `--outline`, `--skip-failed-mask`, and segmentation treatment flags are refused with `--sheet` (exit `2`); `--expected` applies only to `--sheet`. A sheet that keeps one fragment completes with `hypothesis_count` `0`; a sheet that keeps none exits `1` with `record` `FailedSheetSplit`.
 
 ## What this build leaves for later
 
