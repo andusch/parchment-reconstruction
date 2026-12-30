@@ -18,7 +18,7 @@ Stages run in order. A later stage consumes the records the earlier stage actual
 
 - **Inputs.** A source path and the stored SHA-256 and byte length, when a previous ingest stored them.
 - **Outputs.** A verified `SourceImage`, or an `IntegrityFailure`. No hypothesis.
-- **Failure.** On mismatch or unreadable bytes, stop for that file. Do not emit outlines, joins, or readings. The failure is an `IntegrityFailure`, not observed evidence. The bytes are not repaired in place. `prw verify` accepts classic TIFF magic. A pixel command refuses a compression that is not lossless, and that refusal is not an outline. After ingest, the `originals/` copy is the byte source the later stages read. The decoder name and version go into the provenance envelope.
+- **Failure.** On mismatch or unreadable bytes, stop for that file. Do not emit outlines, joins, or readings. The failure is an `IntegrityFailure`, not observed evidence. The bytes are not repaired in place. `prw verify` accepts three magics and records the media type: classic TIFF `II*\x00` or `MM\x00*` as `image/tiff`, the PNG signature `89 50 4E 47 0D 0A 1A 0A` as `image/png`, and the JPEG marker `FF D8 FF` as `image/jpeg`. A pixel command still refuses a TIFF compression that is not lossless, and that refusal is not an outline. PNG decodes losslessly, and JPEG is decoded as stored, which is lossy. After ingest, the `originals/` copy is the byte source the later stages read. The decoder name and version go into the provenance envelope.
 
 
 

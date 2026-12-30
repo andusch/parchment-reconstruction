@@ -167,7 +167,7 @@ Renaming the stored status `ocr_inferred` to `htr_inferred` is an evidence-seman
 - **Question.** Which calibration target and scale-error bound are required?
 - **Why it matters.** Join ranking in millimetres is only as good as the scale observation. A number stated too early becomes a false standard.
 - **Options.** A ruler; a dot grid or checker target; an institution-specific target. Separately, the scale-error bound may be unset until a study, or set to a percent before P1 calibration tests. A file-header resolution is not an option. It never populates calibration.
-- **Blocks.** Treating any numeric imaging threshold as validated. Blocks P1 calibration acceptance tests that would enforce a specific target or error bound. Lossless TIFF is already required at ingest and is not part of this question. A scale target in frame and at least 600 ppi at object scale remain a provisional bar, not a decision.
+- **Blocks.** Treating any numeric imaging threshold as validated. Blocks P1 calibration acceptance tests that would enforce a specific target or error bound. The accepted media types are decided ([ADR-0014](adr/0014-stdlib-lossless-tiff.md) for TIFF, [ADR-0026](adr/0026-png-jpeg-ingest.md) for PNG and JPEG) and are not part of this question. A scale target in frame and at least 600 ppi at object scale remain a provisional bar, not a decision.
 
 ### Q-SCI-11
 

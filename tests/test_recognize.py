@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import tomllib
 import unicodedata
 import uuid
 from contextlib import redirect_stderr, redirect_stdout
@@ -344,11 +345,21 @@ def test_checksum_mismatch_stores_no_reading() -> None:
 
 
 def test_htr_group_is_optional_in_pyproject() -> None:
-    text = Path("pyproject.toml").read_text(encoding="utf-8")
-    assert "dependencies = []" in text
-    assert 'default-groups = ["dev", "ui"]' in text
-    assert "kraken>=7.1.0" in text
-    assert "htr" in text
+    """The HTR stack stays out of the default install.
+
+    Runtime dependencies are the imaging libraries only. kraken and its
+    PyTorch chain live in the optional htr group, which is not a default
+    group.
+    """
+    with Path("pyproject.toml").open("rb") as handle:
+        config = tomllib.load(handle)
+    dependencies = config["project"]["dependencies"]
+    assert any(item.startswith("pillow") for item in dependencies)
+    assert any(item.startswith("numpy") for item in dependencies)
+    assert all("kraken" not in item for item in dependencies)
+    assert all("torch" not in item for item in dependencies)
+    assert config["tool"]["uv"]["default-groups"] == ["dev", "ui"]
+    assert any(item.startswith("kraken") for item in config["dependency-groups"]["htr"])
 
 
 def _live_weight_path() -> str | None:

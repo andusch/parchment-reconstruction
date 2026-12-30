@@ -2,8 +2,9 @@
 
 This module is the bridge between the headless use cases and the canvas.
 It calls only existing use cases: ``prw.review.load_ranked_joins`` for the
-ranked session, ``prw.lossless_tiff.read_lossless_tiff`` for the real
-fragment pixels, and ``prw.segment.SegmentationLog.segment`` for the
+ranked session, ``prw.lossless_tiff.read_lossless_tiff`` and
+``prw.pillow_raster.read_pillow_raster`` for the real fragment pixels,
+and ``prw.segment.SegmentationLog.segment`` for the
 source-pixel outline a calibrated canvas needs to place pixels in
 ``fragment_local_mm``. It never scores, ranks, or re-orders a join; the
 rank order stays ``physical_join_order`` inside the session.
@@ -31,8 +32,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from prw.frames import FrameKind, Unit, polygon_centroid
-from prw.ingest import MAX_INPUT_BYTES
-from prw.lossless_tiff import TiffDecodeFailure, read_lossless_tiff
+from prw.ingest import MAX_INPUT_BYTES, sniff_media_type
+from prw.lossless_tiff import DecodedRaster, TiffDecodeFailure, read_lossless_tiff
+from prw.pillow_raster import (
+    PillowRaster,
+    RasterDecodeFailure,
+    read_pillow_raster,
+)
 from prw.review import RankRequest, ReviewFailure, ReviewSession, load_ranked_joins
 from prw.segment import (
     FailedSegmentation,
@@ -49,11 +55,12 @@ FRAME_MM: tuple[FrameKind, Unit] = ("fragment_local_mm", "mm")
 
 @dataclass(frozen=True, slots=True)
 class PoolRaster:
-    """One decoded fragment image: the real TIFF pixels, one byte per pixel.
+    """One decoded fragment image: the real pixels, one byte per pixel.
 
-    ``samples`` is row-major 8-bit grayscale from the stdlib lossless TIFF
-    decoder. ``source_hash`` is the SHA-256 of the presented bytes, with
-    the ``sha256:`` algorithm identifier.
+    ``samples`` is row-major 8-bit grayscale from the decoder that read the
+    source (``lossless_tiff`` for TIFF, ``pillow`` for PNG and JPEG).
+    ``source_hash`` is the SHA-256 of the presented bytes, with the
+    ``sha256:`` algorithm identifier.
     """
 
     label: str
@@ -196,8 +203,15 @@ def assemble_workbench_load(
             raise ValueError(
                 f"The image path exceeds the {MAX_INPUT_BYTES}-byte input cap."
             )
-        decoded = read_lossless_tiff(payload)
-        if isinstance(decoded, TiffDecodeFailure):
+        media_type = sniff_media_type(payload)
+        decoded: DecodedRaster | TiffDecodeFailure | PillowRaster | RasterDecodeFailure
+        if media_type == "image/tiff":
+            decoded = read_lossless_tiff(payload)
+        elif media_type in ("image/png", "image/jpeg"):
+            decoded = read_pillow_raster(payload, media_type)
+        else:
+            raise ValueError(f"{image.path} is not an accepted image.")
+        if isinstance(decoded, TiffDecodeFailure | RasterDecodeFailure):
             raise ValueError(f"{image.path} did not decode: {decoded.kind}")
         rasters.append(
             PoolRaster(

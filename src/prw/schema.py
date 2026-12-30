@@ -1,4 +1,4 @@
-"""Schema version 3 for the project store.
+"""Schema version 4 for the project store.
 
 Schema version 1 is the frozen DDL in ``prw.schema_v1``. Schema version 2 is
 the frozen DDL in ``prw.schema_v2``. This module is the current row shape.
@@ -6,7 +6,10 @@ the frozen DDL in ``prw.schema_v2``. This module is the current row shape.
 have: optional ``supersedes_id`` and ``text_line_id`` on readings, optional
 ``supersedes_id``, ``operator_id``, and ``session_id`` on assemblies, and
 ``working_reconstruction``. ``migrate_2_to_3`` adds the append-only
-``restriction_note`` table.
+``restriction_note`` table. ``migrate_3_to_4`` widens the ``source_image``
+``media_type`` vocabulary to ``image/tiff``, ``image/png``, and
+``image/jpeg``. SQLite cannot alter a CHECK constraint, so that migration
+rebuilds the ``source_image`` table and copies the rows unchanged.
 
 Three columns are the id inputs the data model already describes and the
 entity tables there do not list as their own rows: ``fragment.project_id``,
@@ -23,7 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 RECORDS_DB = "records.sqlite"
 MANIFEST_NAME = "manifest.json"
 ORIGINALS_DIR = "originals"
@@ -79,7 +82,7 @@ _AXIS_X = ("+x right",)
 _AXIS_Y = ("+y down",)
 _GATE = ("physical", "language", "human")
 _OUTCOME = ("admitted", "excluded")
-_MEDIA = ("image/tiff",)
+_MEDIA = ("image/tiff", "image/png", "image/jpeg")
 _LEIDEN = ("leiden",)
 
 
@@ -582,12 +585,14 @@ def _migration_table_sql() -> str:
 
 
 def statements() -> tuple[str, ...]:
-    """Return logical CREATE statements for schema version 3.
+    """Return logical CREATE statements for schema version 4.
 
     ``migrate_0_to_1`` executes the frozen version 1 text. ``migrate_1_to_2``
     appends columns, so ``sqlite_master`` for those two tables is not this
     text. Column names still match ``TABLES``. ``migrate_2_to_3`` adds
-    ``restriction_note``.
+    ``restriction_note``. ``migrate_3_to_4`` rebuilds ``source_image`` with
+    the wider ``media_type`` vocabulary, so its ``sqlite_master`` text is
+    not the frozen version 1 text either.
     """
     created = [_migration_table_sql()]
     created.extend(create_table_sql(table) for table in TABLES)

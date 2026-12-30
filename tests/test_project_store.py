@@ -1,4 +1,4 @@
-"""Schema version 3: frozen earlier DDL, migrations, append-only rows."""
+"""Schema version 4: frozen earlier DDL, migrations, append-only rows."""
 
 import hashlib
 import json
@@ -14,6 +14,7 @@ from prw.migrate import (
     expected_schema_sql,
     expected_v1_schema_sql,
     expected_v2_schema_sql,
+    expected_v3_schema_sql,
     migrate,
     migrate_0_to_1,
     migrate_1_to_2,
@@ -105,7 +106,7 @@ def _create_sql(statements: tuple[str, ...], name: str) -> str:
 def test_schema_version_2_adds_the_accepted_fields_and_keeps_version_1_frozen() -> None:
     digest = hashlib.sha256("\n".join(V1_STATEMENTS).encode()).hexdigest()
     assert digest == _V1_DDL_SHA256
-    assert SCHEMA_VERSION == 3
+    assert SCHEMA_VERSION == 4
     assert len(ENTITY_TABLES) == 28
     assert "working_reconstruction" in ENTITY_TABLES
     assert "working_reconstruction" not in "\n".join(V1_STATEMENTS)
@@ -172,7 +173,7 @@ def test_migrate_0_to_1_from_a_frozen_empty_database_matches_a_built_project(
     try:
         assert user_version(connection) == 1
         assert schema_sql(connection) == expected_v1_schema_sql()
-        assert user_version(built.connection) == 3
+        assert user_version(built.connection) == 4
         assert schema_sql(built.connection) == expected_schema_sql()
         migrated = connection.execute(
             'SELECT "version", "name" FROM "schema_migration"'
@@ -185,13 +186,14 @@ def test_migrate_0_to_1_from_a_frozen_empty_database_matches_a_built_project(
             (1, "migrate_0_to_1"),
             (2, "migrate_1_to_2"),
             (3, "migrate_2_to_3"),
+            (4, "migrate_3_to_4"),
         ]
-        assert migrate(built.connection) == 3
+        assert migrate(built.connection) == 4
         count = built.connection.execute(
             'SELECT COUNT(*) FROM "schema_migration"'
         ).fetchone()
         assert count is not None
-        assert tuple(count) == (3,)
+        assert tuple(count) == (4,)
     finally:
         built.close()
         connection.close()
@@ -441,10 +443,10 @@ def test_open_migrates_a_frozen_v1_project_and_a_revision_is_a_new_row(
     connection.close()
     project = open_project(root, **_open_kwargs(home))
     try:
-        assert user_version(project.connection) == 3
+        assert user_version(project.connection) == 4
         assert project.verify() == ()
         stored = json.loads((root / MANIFEST_NAME).read_text(encoding="utf-8"))
-        assert stored["schema_version"] == 3
+        assert stored["schema_version"] == 4
         assert stored["project_id"] == _ROW_ID
         reading = project.fetch("reading_hypothesis", _ROW_ID)
         assert reading is not None
@@ -550,7 +552,7 @@ def test_migrate_2_to_3_from_frozen_v2_ddl_keeps_rows_and_rejects_rewrites(
     migrate_2_to_3(connection)
     try:
         assert user_version(connection) == 3
-        assert schema_sql(connection) == expected_schema_sql()
+        assert schema_sql(connection) == expected_v3_schema_sql()
         assert "restriction_note" in application_tables(connection)
         current = connection.execute('SELECT * FROM "reading_hypothesis"').fetchall()
         assert len(current) == 1
@@ -591,10 +593,10 @@ def test_open_migrates_a_frozen_v2_project_and_rewrites_schema_version(
     connection.close()
     project = open_project(root, **_open_kwargs(home))
     try:
-        assert user_version(project.connection) == 3
+        assert user_version(project.connection) == 4
         assert project.verify() == ()
         stored = json.loads((root / MANIFEST_NAME).read_text(encoding="utf-8"))
-        assert stored == {"project_id": _ROW_ID, "schema_version": 3}
+        assert stored == {"project_id": _ROW_ID, "schema_version": 4}
         assert project.current_restriction_note() is None
         first = project.append_restriction_note("First restriction.")
         second = project.append_restriction_note("Second restriction.")

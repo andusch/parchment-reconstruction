@@ -56,11 +56,13 @@ use these constants.
 The algorithm name ``fragment_outline`` and version ``2`` are provenance
 labels. They are not a public CLI contract. ``random_seed`` is omitted.
 Samples come from ``prw.fixture_tiff`` when the bytes are that writer's
-layout, and from ``prw.lossless_tiff`` otherwise. Unsupported and corrupt
-inputs return their structured failure with a provenance envelope whose
-``input_failure`` names the ingest or decode stage. A checksum mismatch
-returns ``IntegrityFailure`` before segmentation and creates no run. No
-failure returns an outline.
+TIFF layout, from ``prw.lossless_tiff`` for other TIFF masters, and from
+``prw.pillow_raster`` for PNG and JPEG inputs, dispatched on the media
+type that ingest recorded. Unsupported and corrupt inputs return their
+structured failure with a provenance envelope whose ``input_failure``
+names the ingest or decode stage. A checksum mismatch returns
+``IntegrityFailure`` before segmentation and creates no run. No failure
+returns an outline.
 """
 
 from __future__ import annotations
@@ -77,6 +79,7 @@ from prw.frames import CoordinateFrame
 from prw.identity import ABSENT, content_id
 from prw.ingest import (
     IntegrityFailure,
+    MediaType,
     UnsupportedMediaType,
     VerifiedBytes,
     ingest_bytes,
@@ -93,6 +96,17 @@ from prw.lossless_tiff import (
     read_lossless_tiff,
 )
 from prw.outlines import Fragment, FragmentOutlineRevision, OutlineRevisionLog
+from prw.pillow_raster import (
+    DECODER_NAME as PILLOW_DECODER_NAME,
+)
+from prw.pillow_raster import (
+    DECODER_VERSION as PILLOW_DECODER_VERSION,
+)
+from prw.pillow_raster import (
+    PillowRaster,
+    RasterDecodeFailure,
+    read_pillow_raster,
+)
 from prw.provenance import (
     AlgorithmRun,
     ProvenanceEnvelope,
@@ -968,6 +982,18 @@ class _ProvenancedDecodeFailure(TiffDecodeFailure):
 
 
 @dataclass(frozen=True, slots=True)
+class _ProvenancedRasterDecodeFailure(RasterDecodeFailure):
+    """A PNG or JPEG decode refusal with the boundary's provenance."""
+
+    provenance: ProvenanceEnvelope
+
+    def __post_init__(self) -> None:
+        RasterDecodeFailure.__post_init__(self)
+        if not isinstance(self.provenance, ProvenanceEnvelope):
+            raise TypeError("A decode failure cites its provenance envelope.")
+
+
+@dataclass(frozen=True, slots=True)
 class _ProvenancedUnsupportedMediaType(UnsupportedMediaType):
     """An unsupported input with its presented hash and full envelope."""
 
@@ -1009,14 +1035,14 @@ def _input_envelope(
 
 
 def _provenanced_input_failure(
-    result: UnsupportedMediaType | TiffDecodeFailure,
+    result: UnsupportedMediaType | TiffDecodeFailure | RasterDecodeFailure,
     *,
     content_hash: str,
     threshold: int,
     treatment: str | None,
     mount: str | None,
     code_version: str,
-) -> UnsupportedMediaType | TiffDecodeFailure:
+) -> UnsupportedMediaType | TiffDecodeFailure | RasterDecodeFailure:
     if isinstance(result, TiffDecodeFailure):
         envelope = _input_envelope(
             content_hash,
@@ -1030,6 +1056,19 @@ def _provenanced_input_failure(
             kind=result.kind,
         )
         return _ProvenancedDecodeFailure(kind=result.kind, provenance=envelope)
+    if isinstance(result, RasterDecodeFailure):
+        envelope = _input_envelope(
+            content_hash,
+            threshold,
+            treatment,
+            mount,
+            code_version,
+            PILLOW_DECODER_NAME,
+            PILLOW_DECODER_VERSION,
+            stage="decode",
+            kind=result.kind,
+        )
+        return _ProvenancedRasterDecodeFailure(kind=result.kind, provenance=envelope)
     envelope = _input_envelope(
         content_hash,
         threshold,
@@ -1052,11 +1091,12 @@ SegmentResult = (
     IntegrityFailure
     | UnsupportedMediaType
     | TiffDecodeFailure
+    | RasterDecodeFailure
     | FailedSegmentation
     | SegmentedOutline
 )
 
-type _Raster = FixtureSamples | DecodedRaster
+type _Raster = FixtureSamples | DecodedRaster | PillowRaster
 
 
 class SegmentationLog:
@@ -1116,8 +1156,8 @@ class SegmentationLog:
                 mount=mount,
                 code_version=code_version,
             )
-        raster = _read_raster(presented)
-        if not isinstance(raster, FixtureSamples | DecodedRaster):
+        raster = _read_raster(presented, ingested.media_type)
+        if not isinstance(raster, FixtureSamples | DecodedRaster | PillowRaster):
             return _provenanced_input_failure(
                 raster,
                 content_hash=ingested.content_hash,
@@ -1227,16 +1267,20 @@ class SegmentationLog:
         return result
 
 
-def _read_raster(presented: bytes | bytearray) -> _Raster | TiffDecodeFailure:
-    """Use the fixture decoder when the bytes are that layout.
+def _read_raster(
+    presented: bytes | bytearray, media_type: MediaType
+) -> _Raster | TiffDecodeFailure | RasterDecodeFailure:
+    """Read the raster with the decoder the ingested media type names.
 
-    Any other TIFF is read by ``lossless_tiff``. A fixture match keeps
-    decoder name ``synthetic_uncompressed_tiff`` version ``1``.
+    A TIFF keeps the fixture-then-lossless path, byte-identical to the
+    pre-PNG behavior. PNG and JPEG are read by ``prw.pillow_raster``.
     """
-    fixture = read_fixture_tiff(presented)
-    if isinstance(fixture, FixtureSamples):
-        return fixture
-    return read_lossless_tiff(presented)
+    if media_type == "image/tiff":
+        fixture = read_fixture_tiff(presented)
+        if isinstance(fixture, FixtureSamples):
+            return fixture
+        return read_lossless_tiff(presented)
+    return read_pillow_raster(presented, media_type)
 
 
 def _failure_kind_from_analysis(

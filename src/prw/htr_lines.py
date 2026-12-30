@@ -40,6 +40,7 @@ from prw.identity import (
 from prw.ingest import IntegrityFailure, UnsupportedMediaType
 from prw.lossless_tiff import DecodedRaster, TiffDecodeFailure, read_lossless_tiff
 from prw.model_cache import LABEL_NOT_PINNED, LABEL_PINNED, PINNED_SHA256
+from prw.pillow_raster import RasterDecodeFailure
 from prw.provenance import (
     AlgorithmRun,
     ProvenanceEnvelope,
@@ -67,7 +68,11 @@ from prw.text_lines import Point, TextLineHypothesis, TextLineOrder
 type Predictor = Callable[[bytes, Path], str]
 type Raster = FixtureSamples | DecodedRaster
 type Stop = (
-    IntegrityFailure | UnsupportedMediaType | TiffDecodeFailure | FailedSegmentation
+    IntegrityFailure
+    | UnsupportedMediaType
+    | TiffDecodeFailure
+    | RasterDecodeFailure
+    | FailedSegmentation
 )
 
 SEGMENTER_VERSION = "none"

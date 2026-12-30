@@ -923,7 +923,7 @@ class WorkbenchWindow(QMainWindow):
             self,
             "Fragment image",
             "",
-            "TIFF (*.tif *.tiff)",
+            "Images (*.tif *.tiff *.png *.jpg *.jpeg)",
         )
         if selected == "":
             return

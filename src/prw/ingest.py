@@ -1,20 +1,24 @@
 """Ingest caller-supplied bytes.
 
 ``SourceImage`` and ``IntegrityFailure`` are defined in
-``docs/DATA_MODEL.md#sourceimage``. The product rule is a lossless TIFF.
-Current ingest accepts the 4-byte magic ``II*\\x00`` or ``MM\\x00*`` and
-records media type ``image/tiff``. Any other prefix is rejected, including
-BigTIFF. This function does not decode pixels. Lossless compression is
-enforced by ``prw.lossless_tiff`` when a pixel command reads the file.
-A checksum mismatch is an
+``docs/DATA_MODEL.md#sourceimage``. The product rule for masters is a
+lossless TIFF; ingest also accepts PNG and JPEG. Current ingest accepts
+three magics: the 4-byte classic TIFF magic
+``II*\\x00`` or ``MM\\x00*`` (media type ``image/tiff``), the 8-byte PNG
+signature ``89 50 4E 47 0D 0A 1A 0A`` (media type ``image/png``), and the
+3-byte JPEG marker ``FF D8 FF`` (media type ``image/jpeg``). Any other
+prefix is rejected, including BigTIFF, GIF, and WebP. This function does
+not decode pixels. Lossless compression is enforced by
+``prw.lossless_tiff`` when a pixel command reads a TIFF; PNG and JPEG
+pixels are decoded by ``prw.pillow_raster``. A checksum mismatch is an
 ``IntegrityFailure``: a protocol event with a random UUID, the presented
 hash, the expected hash, and a UTC timestamp. It is not observed evidence,
 it is not a hypothesis, and it has no epistemic class. The presented bytes
 are not modified.
 
-This module does not parse an IFD, read header PPI, create a calibration,
-or write a project directory. Decoder name and version are recorded by
-the pixel command that reads the samples.
+This module does not parse an IFD, read header PPI or PNG/JPEG metadata,
+create a calibration, or write a project directory. Decoder name and
+version are recorded by the pixel command that reads the samples.
 """
 
 from __future__ import annotations
@@ -33,8 +37,15 @@ from prw.identity import (
 )
 
 TIFF_MEDIA_TYPE: Literal["image/tiff"] = "image/tiff"
+PNG_MEDIA_TYPE: Literal["image/png"] = "image/png"
+JPEG_MEDIA_TYPE: Literal["image/jpeg"] = "image/jpeg"
+
+MediaType = Literal["image/tiff", "image/png", "image/jpeg"]
+
 _LITTLE_ENDIAN_TIFF = b"II*\x00"
 _BIG_ENDIAN_TIFF = b"MM\x00*"
+_PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+_JPEG_MAGIC = b"\xff\xd8\xff"
 
 # Largest presented file accepted at ingest. The cap runs before the payload
 # is copied and hashed, so an oversized input is rejected without a full
@@ -59,11 +70,11 @@ def ingest_bytes(
     *,
     expected_hash: str | None = None,
 ) -> VerifiedBytes | IntegrityFailure | UnsupportedMediaType:
-    """Hash ``presented`` and accept it only when it is a TIFF master.
+    """Hash ``presented`` and accept it only when its magic is supported.
 
     When ``expected_hash`` is supplied and differs, the result is an
-    ``IntegrityFailure`` and not a hypothesis. A non-TIFF prefix is an
-    unsupported media type and not a hypothesis. ``presented`` is left
+    ``IntegrityFailure`` and not a hypothesis. An unrecognized prefix is
+    an unsupported media type and not a hypothesis. ``presented`` is left
     unchanged.
     """
     if not isinstance(presented, bytes | bytearray):
@@ -74,7 +85,8 @@ def ingest_bytes(
         )
     payload = bytes(presented)
     presented_hash = hash_value(payload)
-    if not _is_tiff(payload):
+    media_type = sniff_media_type(payload)
+    if media_type is None:
         return UnsupportedMediaType(
             presented_hash=presented_hash,
             byte_length=len(payload),
@@ -95,13 +107,25 @@ def ingest_bytes(
         id=content_hash_id(presented_hash),
         content_hash=presented_hash,
         byte_length=len(payload),
-        media_type=TIFF_MEDIA_TYPE,
+        media_type=media_type,
     )
 
 
-def _is_tiff(presented: bytes) -> bool:
-    prefix = presented[:4]
-    return prefix in (_LITTLE_ENDIAN_TIFF, _BIG_ENDIAN_TIFF)
+def sniff_media_type(payload: bytes) -> MediaType | None:
+    """Return the media type of a recognized magic prefix, or ``None``.
+
+    Classic TIFF keeps the 4-byte magics ``II*\\x00`` and ``MM\\x00*``,
+    PNG is the 8-byte signature, and JPEG is the 3-byte ``FF D8 FF``
+    marker. Any other prefix, including BigTIFF, GIF, and WebP, returns
+    ``None``. The payload is not decoded and no header field is read.
+    """
+    if payload[:4] in (_LITTLE_ENDIAN_TIFF, _BIG_ENDIAN_TIFF):
+        return TIFF_MEDIA_TYPE
+    if payload[:8] == _PNG_MAGIC:
+        return PNG_MEDIA_TYPE
+    if payload[:3] == _JPEG_MAGIC:
+        return JPEG_MEDIA_TYPE
+    return None
 
 
 def _utc_now() -> str:
@@ -120,7 +144,7 @@ def _require_utc(value: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class VerifiedBytes:
-    """Hash record for TIFF bytes. This is the start of an observed source.
+    """Hash record for accepted image bytes. Start of an observed source.
 
     Pixel width, pixel height, ``fragment_id``, face, and ``storage_path``
     are absent. Header PPI is not read, and no calibration is created.
@@ -129,11 +153,11 @@ class VerifiedBytes:
     id: uuid.UUID
     content_hash: str
     byte_length: int
-    media_type: Literal["image/tiff"]
+    media_type: MediaType
 
     def __post_init__(self) -> None:
-        if self.media_type != TIFF_MEDIA_TYPE:
-            raise ValueError("The media type is the lossless TIFF type image/tiff.")
+        if self.media_type not in (TIFF_MEDIA_TYPE, PNG_MEDIA_TYPE, JPEG_MEDIA_TYPE):
+            raise ValueError("The media type is image/tiff, image/png, or image/jpeg.")
         if self.byte_length < 0:
             raise ValueError("byte_length is the number of presented bytes.")
         if self.id != content_hash_id(self.content_hash):
@@ -172,7 +196,7 @@ class IntegrityFailure:
 
 @dataclass(frozen=True, slots=True)
 class UnsupportedMediaType:
-    """Rejected non-TIFF bytes.
+    """Rejected bytes with an unrecognized magic prefix.
 
     Not a hypothesis, not observed evidence, and not an ``IntegrityFailure``.
     """

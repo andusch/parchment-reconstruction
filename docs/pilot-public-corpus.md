@@ -37,7 +37,7 @@ For each file, write a text sidecar beside it. The sidecar is an operator note. 
 
 Leave the downloaded bytes unchanged. CC0 would allow redistribution. This repository still refuses the files. Do not place the directory under a cloud-sync folder when the copy should stay on the machine. [Q-PRI-01](SECURITY_AND_PRIVACY.md#q-pri-01) is closed by [ADR-0018](adr/0018-sync-root-warning.md): warn when the path is under a known sync root. `prw sync-check` reports a known root and does not refuse. This note does not call it.
 
-`prw verify` accepts a file whose first four bytes are `II*\x00` or `MM\x00*` and records media type `image/tiff`. Any other prefix is an unsupported media type. The command hashes bytes. It does not decode pixels.
+`prw verify` accepts three magics. A file whose first four bytes are `II*\x00` or `MM\x00*` records media type `image/tiff`. The 8-byte PNG signature `89 50 4E 47 0D 0A 1A 0A` records `image/png`, and the 3-byte JPEG marker `FF D8 FF` records `image/jpeg`. Any other prefix is an unsupported media type. The command hashes bytes. It does not decode pixels.
 
 ```bash
 uv run prw verify "$PILOT/downloads/object.tif" --expected "sha256:…"

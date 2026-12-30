@@ -24,7 +24,7 @@ These rules are already decided:
 - A lossy derivative is never the source of record.
 - Cropping, tonal change, or other enhancement creates a new derived file with a provenance envelope. The derived file cites the source hash and does not replace it.
 
-Lossless TIFF is the required master. `prw verify` accepts classic TIFF magic and rejects any other prefix. A pixel command then refuses a compression that is not lossless. After ingest, the `originals/` copy is the authoritative byte source. The decoder name and version are recorded in provenance. The accepted and refused layouts are [ADR-0014](adr/0014-stdlib-lossless-tiff.md).
+Lossless TIFF is the required master. `prw verify` accepts classic TIFF magic `II*\x00` or `MM\x00*`, the 8-byte PNG signature `89 50 4E 47 0D 0A 1A 0A`, and the 3-byte JPEG marker `FF D8 FF`, and rejects any other prefix. Accepting PNG and JPEG bytes does not change the master rule, and a JPEG is recorded as lossy `image/jpeg` source bytes. A pixel command then refuses a TIFF compression that is not lossless. After ingest, the `originals/` copy is the authoritative byte source. The decoder name and version are recorded in provenance. The accepted and refused TIFF layouts are [ADR-0014](adr/0014-stdlib-lossless-tiff.md). PNG and JPEG decoding is [ADR-0026](adr/0026-png-jpeg-ingest.md).
 
 The imaging bar below, other than the TIFF rule, is a working assumption, not a validated standard. It retires with [Q-SCI-10](#q-sci-10).
 
@@ -94,7 +94,7 @@ A capture is acceptable for later millimetre work when all of the following hold
 - The file name does not state a reconstruction conclusion.
 - Any deviation is stored as a protocol exception.
 
-Ingest rejects any media type other than lossless TIFF. A capture that fails a checklist item other than the master can still be imported. Ingest then stores the exception and withholds millimetre claims that the missing item would have supported.
+Ingest accepts the classic TIFF, PNG, and JPEG magics and rejects any other prefix. A capture that fails a checklist item other than the master can still be imported. Ingest then stores the exception and withholds millimetre claims that the missing item would have supported.
 
 ## Protocol exceptions
 
@@ -109,7 +109,7 @@ Which calibration target and scale-error bound are required?
 Join ranking in millimetres is only as good as the scale observation. A number stated too early becomes a false standard.
 
 - Options: a ruler; a dot grid or checker target; an institution-specific target. Separately, the scale-error bound may be unset until a study, or set to a percent before P1 calibration tests. Scale is not taken from the file header.
-- Lossless TIFF is already required at ingest. This question does not reopen the media type. A scale target in frame and at least 600 ppi at object scale remain a provisional bar, not a decision. Bit depth and scanner-versus-camera stay inside this question.
+- The accepted media types are decided ([ADR-0014](adr/0014-stdlib-lossless-tiff.md) for TIFF, [ADR-0026](adr/0026-png-jpeg-ingest.md) for PNG and JPEG). This question does not reopen the media type. A scale target in frame and at least 600 ppi at object scale remain a provisional bar, not a decision. Bit depth and scanner-versus-camera stay inside this question.
 - Blocks: treating any numeric imaging threshold as validated. Blocks P1 calibration acceptance tests that would enforce a specific target or error bound.
 
 ### Q-SCI-18
